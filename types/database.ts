@@ -2,7 +2,7 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
-
+  
   "graphql_public": {
           Tables: {
             [_ in never]: never
@@ -35,7 +35,7 @@ export type Database = {
                     "couple_name"?: string,"created_at"?: string,"discount_amount"?: number,"event_date"?: string,"featured_slugs"?: (string)[],"id"?: string,"valid_until"?: string,"venue"?: string
                   }
                   Relationships: [
-
+                    
                   ]
                 },"inventory_lots": {
                   Row: {
@@ -75,7 +75,7 @@ isOneToOne: false
                     "id"?: string,"name"?: string,"type"?: string
                   }
                   Relationships: [
-
+                    
                   ]
                 },"members": {
                   Row: {
@@ -89,7 +89,7 @@ isOneToOne: false
                     "created_at"?: string,"display_name"?: string,"id"?: string,"line_user_id"?: string | null,"phone"?: string | null,"points"?: number,"role"?: string
                   }
                   Relationships: [
-
+                    
                   ]
                 },"notifications": {
                   Row: {
@@ -233,7 +233,7 @@ isOneToOne: false
                     "allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredients"?: (string)[],"is_active"?: boolean,"name"?: string,"net_weight_g"?: number | null,"price"?: number,"servings"?: string,"shelf_life_days"?: number | null,"slug"?: string,"status"?: string,"storage"?: string,"tone"?: string
                   }
                   Relationships: [
-
+                    
                   ]
                 },"stock_adjustments": {
                   Row: {
@@ -296,11 +296,35 @@ isOneToOne: false
             "_add_points":
 { Args: { "p_delta": number,"p_member": string,"p_order": string,"p_reason": string }; Returns: undefined
                            },
+"_allocate_inventory":
+{ Args: { "p_location": string,"p_product": string,"p_quantity": number }; Returns: {
+              "lot_id": string,"qty": number
+            }[]
+                           },
+"_compute_order_quote":
+{ Args: { "p_event_discount": number,"p_fulfillment": string,"p_member_points": number,"p_subtotal": number,"p_use_points": boolean }; Returns: {
+              "discount": number,"points_used": number,"shipping_fee": number,"total": number
+            }[]
+                           },
+"_deduct_order_reservations":
+{ Args: { "p_order_id": string }; Returns: undefined
+                           },
+"_fulfill_paid_order":
+{ Args: { "p_order_id": string }; Returns: undefined
+                           },
+"_inventory_lot_availability":
+{ Args: { "p_location": string,"p_product": string }; Returns: {
+              "expires_on": string,"free": number,"location_id": string,"lot_id": string,"product_id": string
+            }[]
+                           },
 "_location_for":
 { Args: { "p_fulfillment": string }; Returns: string
                            },
 "_next_order_number":
 { Args: { "p_prefix"?: string }; Returns: string
+                           },
+"_points_earned_for":
+{ Args: { "p_amount": number }; Returns: number
                            },
 "adjust_stock":
 { Args: { "p_delta": number,"p_lot": string,"p_reason": string }; Returns: Json
@@ -455,11 +479,11 @@ export type CompositeTypes<
 export const Constants = {
   "graphql_public": {
           Enums: {
-
+            
           }
         },"public": {
           Enums: {
-
+            
           }
         }
 } as const

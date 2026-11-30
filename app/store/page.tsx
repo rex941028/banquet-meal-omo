@@ -1,5 +1,5 @@
 import { getRepo } from '@/lib/data';
-import { STORE_ID } from '@/lib/data/seed';
+import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import { formatDateTime } from '@/lib/utils';
 import { confirmPickup } from '@/app/actions/store';
 import { buttonClass } from '@/components/ui/button';
@@ -14,7 +14,8 @@ type Search = { code?: string; result?: string; invalid?: string };
 export default async function StorePickupPage({ searchParams }: { searchParams: Promise<Search> }) {
   const { code, result, invalid } = await searchParams;
   const repo = getRepo();
-  const [queue, lookup] = await Promise.all([repo.listPickupQueue(STORE_ID), code ? repo.lookupPickup(code, STORE_ID) : Promise.resolve(null)]);
+  const storeId = resolveStoreLocationId();
+  const [queue, lookup] = await Promise.all([repo.listPickupQueue(storeId), code ? repo.lookupPickup(code, storeId) : Promise.resolve(null)]);
   const waiting = queue.filter((q) => q.order.status === 'ready_for_pickup');
 
   let panel: React.ReactNode;

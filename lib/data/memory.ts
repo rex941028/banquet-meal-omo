@@ -170,6 +170,52 @@ function sweepExpired(s: Store, now = new Date()): number {
   return n;
 }
 
+function verifyAndRecordPayment(s: Store, n: PaymentNotification): CommitResult | { ok: true; order: Order; proceed: true } {
+  const order = s.orders.find((o) => o.number === n.merchantTradeNo);
+  if (!order) return { ok: false, reason: 'NOT_FOUND' };
+  if (s.payments.has(n.merchantTradeNo)) return { ok: true, order: clone(order), alreadyProcessed: true };
+  if (order.status !== 'pending_payment') return { ok: false, reason: 'NOT_PENDING' };
+  if (order.total !== n.tradeAmount) return { ok: false, reason: 'AMOUNT_MISMATCH' };
+  s.payments.add(n.merchantTradeNo);
+  return { ok: true, order, proceed: true };
+}
+
+function consumeOrderReservations(s: Store, orderId: string): void {
+  for (const r of s.reservations.filter((x) => x.orderId === orderId)) {
+    const lot = s.lots.find((l) => l.id === r.lotId);
+    if (lot) lot.qty -= r.qty;
+  }
+  s.reservations = s.reservations.filter((x) => x.orderId !== orderId);
+}
+
+function fulfillPaidOrder(s: Store, order: Order): void {
+  order.expiresAt = null;
+  if (order.fulfillment === 'pickup') {
+    order.status = 'ready_for_pickup';
+    order.pickupToken = uniquePickupToken(s);
+  } else {
+    order.status = 'paid';
+  }
+  if (order.memberId) {
+    addPoints(s, order.memberId, pointsEarnedFor(order.total), `訂單 ${order.number} 累點`, order.id);
+    s.notifications.unshift({
+      id: randomUUID(),
+      memberId: order.memberId,
+      kind: order.fulfillment === 'pickup' ? 'ready_for_pickup' : 'order_paid',
+      orderId: order.id,
+      createdAt: new Date().toISOString(),
+    });
+  }
+}
+
+function resolvePickupOrder(s: Store, token: string, locationId: string): { result: RedeemResult; order?: Order } {
+  const order = s.orders.find((o) => o.pickupToken === token.trim() && o.pickupLocationId === locationId);
+  if (!order) return { result: { status: 'not_found' } };
+  if (order.status === 'picked_up') return { result: { status: 'already', order: clone(order) } };
+  if (order.status !== 'ready_for_pickup') return { result: { status: 'not_ready', order: clone(order) } };
+  return { result: { status: 'ok', order: clone(order) }, order };
+}
+
 export const memoryRepo: Repo = {
   mode: 'memory',
 
@@ -281,36 +327,11 @@ export const memoryRepo: Repo = {
 
   async commitPayment(n: PaymentNotification): Promise<CommitResult> {
     const s = db();
-    const order = s.orders.find((o) => o.number === n.merchantTradeNo);
-    if (!order) return { ok: false, reason: 'NOT_FOUND' };
-    if (s.payments.has(n.merchantTradeNo)) return { ok: true, order: clone(order), alreadyProcessed: true };
-    if (order.status !== 'pending_payment') return { ok: false, reason: 'NOT_PENDING' };
-    if (order.total !== n.tradeAmount) return { ok: false, reason: 'AMOUNT_MISMATCH' };
-
-    s.payments.add(n.merchantTradeNo);
-    for (const r of s.reservations.filter((x) => x.orderId === order.id)) {
-      const lot = s.lots.find((l) => l.id === r.lotId);
-      if (lot) lot.qty -= r.qty;
-    }
-    s.reservations = s.reservations.filter((x) => x.orderId !== order.id);
-    order.expiresAt = null;
-    if (order.fulfillment === 'pickup') {
-      order.status = 'ready_for_pickup';
-      order.pickupToken = uniquePickupToken(s);
-    } else {
-      order.status = 'paid';
-    }
-    if (order.memberId) {
-      addPoints(s, order.memberId, pointsEarnedFor(order.total), `訂單 ${order.number} 累點`, order.id);
-      s.notifications.unshift({
-        id: randomUUID(),
-        memberId: order.memberId,
-        kind: order.fulfillment === 'pickup' ? 'ready_for_pickup' : 'order_paid',
-        orderId: order.id,
-        createdAt: new Date().toISOString(),
-      });
-    }
-    return { ok: true, order: clone(order), alreadyProcessed: false };
+    const verified = verifyAndRecordPayment(s, n);
+    if (!('proceed' in verified)) return verified;
+    consumeOrderReservations(s, verified.order.id);
+    fulfillPaidOrder(s, verified.order);
+    return { ok: true, order: clone(verified.order), alreadyProcessed: false };
   },
 
   async failPayment(no) {
@@ -362,23 +383,15 @@ export const memoryRepo: Repo = {
   },
 
   async lookupPickup(token, locationId): Promise<RedeemResult> {
-    const s = db();
-    const order = s.orders.find((o) => o.pickupToken === token.trim() && o.pickupLocationId === locationId);
-    if (!order) return { status: 'not_found' };
-    if (order.status === 'picked_up') return { status: 'already', order: clone(order) };
-    if (order.status !== 'ready_for_pickup') return { status: 'not_ready', order: clone(order) };
-    return { status: 'ok', order: clone(order) };
+    return resolvePickupOrder(db(), token, locationId).result;
   },
 
   async redeemPickup(token, locationId): Promise<RedeemResult> {
-    const s = db();
-    const order = s.orders.find((o) => o.pickupToken === token.trim() && o.pickupLocationId === locationId);
-    if (!order) return { status: 'not_found' };
-    if (order.status === 'picked_up') return { status: 'already', order: clone(order) };
-    if (order.status !== 'ready_for_pickup') return { status: 'not_ready', order: clone(order) };
-    order.status = 'picked_up';
-    order.pickedUpAt = new Date().toISOString();
-    return { status: 'ok', order: clone(order) };
+    const resolved = resolvePickupOrder(db(), token, locationId);
+    if (!resolved.order) return resolved.result;
+    resolved.order.status = 'picked_up';
+    resolved.order.pickedUpAt = new Date().toISOString();
+    return { status: 'ok', order: clone(resolved.order) };
   },
 
   async posSale(lines: CartLine[], locationId, memberPhone): Promise<PosSaleResult> {

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { getRepo } from '@/lib/data';
 import { requireRole } from '@/lib/auth/session';
 import { STORE_ID } from '@/lib/data/seed';
+import { pointsEarnedFor } from '@/lib/orders/pricing';
 import { normalizeTwPhone } from '@/lib/utils';
 import type { CartLine } from '@/types/contracts';
 
@@ -43,5 +44,5 @@ export async function posCheckout(_prev: PosState, formData: FormData): Promise<
   const res = await getRepo().posSale(lines, STORE_ID, phone, staff.id);
   if (!res.ok) return res;
   revalidatePath('/store/pos');
-  return { ok: true, number: res.order.number, total: res.order.total, points: phone ? Math.floor(res.order.total / 100) : 0 };
+  return { ok: true, number: res.order.number, total: res.order.total, points: phone ? pointsEarnedFor(res.order.total) : 0 };
 }

@@ -28,6 +28,38 @@ describe('demo data driver mirrors the database functions', () => {
     expect(second).toMatchObject({ ok: false, code: 'OUT_OF_STOCK', remaining: 0 });
   });
 
+  it('keeps pickup reservations out of the stock POS can sell', async () => {
+    const hold = await memoryRepo.placeOrder(order({
+      lines: [{ slug: 'fo-tiao-qiang', qty: 3 }],
+      fulfillment: 'pickup',
+      shippingAddress: null,
+    }));
+    expect(hold.ok).toBe(true);
+    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.availableByLocation[STORE_ID]).toBe(1);
+
+    const over = await memoryRepo.posSale([{ slug: 'fo-tiao-qiang', qty: 2 }], STORE_ID, null, staff.id);
+    expect(over.ok).toBe(false);
+    const sale = await memoryRepo.posSale([{ slug: 'fo-tiao-qiang', qty: 1 }], STORE_ID, null, staff.id);
+    expect(sale.ok).toBe(true);
+    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.availableByLocation[STORE_ID]).toBe(0);
+    expect((await memoryRepo.listLots()).find((lot) => lot.id === 'lot-3')?.qty).toBe(3);
+  });
+
+  it('consumes the earliest reserved batch first when a delivery is paid', async () => {
+    const held = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 5 }] }));
+    if (!held.ok) throw new Error(held.message);
+    const paid = await memoryRepo.commitPayment({
+      merchantTradeNo: held.order.number,
+      tradeAmount: held.order.total,
+      success: true,
+      raw: {},
+    });
+    expect(paid).toMatchObject({ ok: true, order: { status: 'paid', expiresAt: null } });
+    const lots = await memoryRepo.listLots();
+    expect(lots.find((lot) => lot.id === 'lot-2')?.qty).toBe(0);
+    expect(lots.find((lot) => lot.id === 'lot-1')?.qty).toBe(9);
+  });
+
   it('records channel qr and applies the event discount (US-5.1, US-5.2)', async () => {
     const res = await memoryRepo.placeOrder(order({ eventId: 'ajie-xiaowen', channel: 'qr' }));
     expect(res.ok && res.order).toMatchObject({ channel: 'qr', discount: 100, total: 520 + 180 - 100 });
@@ -50,6 +82,10 @@ describe('demo data driver mirrors the database functions', () => {
     const b = await memoryRepo.commitPayment(n);
     expect(a).toMatchObject({ ok: true, alreadyProcessed: false });
     expect(b).toMatchObject({ ok: true, alreadyProcessed: true });
+    expect(a.ok && a.order.pickupToken).toMatch(/^\d{6}$/);
+    expect(b.ok && b.order.pickupToken).toBe(a.ok && a.order.pickupToken);
+    expect((await memoryRepo.listPointEntries(shopper.id)).filter((entry) => entry.orderId === res.order.id)).toHaveLength(1);
+    expect((await memoryRepo.listNotifications(shopper.id)).filter((notice) => notice.orderId === res.order.id)).toHaveLength(1);
     const product = await memoryRepo.getProduct('fo-tiao-qiang');
     expect(product?.availableByLocation[STORE_ID]).toBe(2);
   });

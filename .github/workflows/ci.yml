@@ -48,6 +48,8 @@ jobs:
       - run: supabase db start
       - run: supabase db reset --local
       - run: supabase test db
+      - name: Verify concurrent pickup and POS
+        run: node supabase/tests/stock-concurrency.mjs
       - name: Generated types are up to date
         run: |
           supabase gen types typescript --local > /tmp/database.ts

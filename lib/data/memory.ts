@@ -96,10 +96,16 @@ function reservedQty(s: Store, lotId: string): number {
   return s.reservations.filter((r) => r.lotId === lotId).reduce((sum, r) => sum + r.qty, 0);
 }
 
+function lotsAt(s: Store, productId: string, locationId: string): InventoryLot[] {
+  return s.lots.filter((lot) => lot.productId === productId && lot.locationId === locationId);
+}
+
+function unreservedQty(s: Store, lot: InventoryLot): number {
+  return lot.qty - reservedQty(s, lot.id);
+}
+
 function availableAt(s: Store, productId: string, locationId: string): number {
-  return s.lots
-    .filter((l) => l.productId === productId && l.locationId === locationId)
-    .reduce((sum, l) => sum + l.qty - reservedQty(s, l.id), 0);
+  return lotsAt(s, productId, locationId).reduce((sum, lot) => sum + unreservedQty(s, lot), 0);
 }
 
 function withStock(s: Store, p: Product): ProductWithStock {
@@ -108,11 +114,21 @@ function withStock(s: Store, p: Product): ProductWithStock {
   return { ...clone(p), available: Object.values(byLoc).reduce((a, b) => a + b, 0), availableByLocation: byLoc };
 }
 
-/** First-expiry-first-out lots with free quantity at a location. */
-function fefoLots(s: Store, productId: string, locationId: string): InventoryLot[] {
-  return s.lots
-    .filter((l) => l.productId === productId && l.locationId === locationId && l.qty - reservedQty(s, l.id) > 0)
-    .sort((a, b) => a.expiresOn.localeCompare(b.expiresOn));
+function allocateStock(s: Store, productId: string, locationId: string, quantity: number) {
+  const lots = lotsAt(s, productId, locationId).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn));
+  const allocations: { lot: InventoryLot; qty: number }[] = [];
+  let remaining = quantity;
+
+  for (const lot of lots) {
+    if (remaining === 0) break;
+    const free = unreservedQty(s, lot);
+    if (free <= 0) continue;
+    const qty = Math.min(remaining, free);
+    allocations.push({ lot, qty });
+    remaining -= qty;
+  }
+
+  return allocations;
 }
 
 function nextOrderNumber(s: Store, prefix = ''): string {
@@ -218,12 +234,8 @@ export const memoryRepo: Repo = {
 
     const id = randomUUID();
     for (const { product, qty } of priced) {
-      let need = qty;
-      for (const lot of fefoLots(s, product.id, locationId)) {
-        if (need === 0) break;
-        const take = Math.min(need, lot.qty - reservedQty(s, lot.id));
-        s.reservations.push({ orderId: id, lotId: lot.id, qty: take });
-        need -= take;
+      for (const allocation of allocateStock(s, product.id, locationId, qty)) {
+        s.reservations.push({ orderId: id, lotId: allocation.lot.id, qty: allocation.qty });
       }
     }
 
@@ -384,12 +396,8 @@ export const memoryRepo: Repo = {
       priced.push({ product, qty: l.qty });
     }
     for (const { product, qty } of priced) {
-      let need = qty;
-      for (const lot of fefoLots(s, product.id, locationId)) {
-        if (need === 0) break;
-        const take = Math.min(need, lot.qty - reservedQty(s, lot.id));
-        lot.qty -= take;
-        need -= take;
+      for (const allocation of allocateStock(s, product.id, locationId, qty)) {
+        allocation.lot.qty -= allocation.qty;
       }
     }
     const subtotal = priced.reduce((sum, p) => sum + p.product.price * p.qty, 0);

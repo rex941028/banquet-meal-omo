@@ -6,7 +6,7 @@ import { getCurrentEvent } from '@/lib/events/current';
 import { eventDiscount } from '@/lib/events/rules';
 import { isDemo } from '@/lib/env';
 import { maskPhone } from '@/lib/utils';
-import { STORE_ID, WAREHOUSE_ID } from '@/lib/data/seed';
+import { resolveStoreLocationId, resolveWarehouseLocationId } from '@/lib/locations/resolve';
 import { Card, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/common/empty-state';
 import { IconCheck } from '@/components/common/icons';
@@ -18,10 +18,12 @@ export const metadata: Metadata = { title: '結帳' };
 
 export default async function CheckoutPage() {
   const [member, cart, products, event] = await Promise.all([getSession(), readCart(), getRepo().listProducts(), getCurrentEvent()]);
+  const warehouseId = resolveWarehouseLocationId();
+  const storeId = resolveStoreLocationId();
   const lines: CheckoutLine[] = cart.flatMap((l) => {
     const p = products.find((x) => x.slug === l.slug);
     return p
-      ? [{ slug: p.slug, name: p.name, qty: l.qty, unitPrice: p.price, availableDelivery: p.availableByLocation[WAREHOUSE_ID] ?? 0, availablePickup: p.availableByLocation[STORE_ID] ?? 0 }]
+      ? [{ slug: p.slug, name: p.name, qty: l.qty, unitPrice: p.price, availableDelivery: p.availableByLocation[warehouseId] ?? 0, availablePickup: p.availableByLocation[storeId] ?? 0 }]
       : [];
   });
   if (lines.length === 0) return <EmptyState title="購物車是空的" body="先挑選商品再結帳。" actionHref="/" actionLabel="回到首頁" />;

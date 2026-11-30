@@ -17,7 +17,8 @@ import type { CartLine, CommitResult, CreateOrderInput, CreateOrderResult, Payme
 import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
 import { eventDiscount } from '@/lib/events/rules';
 import { isLabelComplete } from '@/lib/products/label';
-import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, STORE_ID, WAREHOUSE_ID, seedEvents, seedLots } from './seed';
+import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedEvents, seedLots } from './seed';
+import { resolveFulfillmentLocationId } from '@/lib/locations/resolve';
 import { NEXT_STATUS, type AdminOrderRow, type EventStats, type LabelUpdate, type PickupQueueItem, type PosSaleResult, type Repo } from './repo';
 
 interface Reservation {
@@ -248,7 +249,7 @@ export const memoryRepo: Repo = {
     const member = s.members.find((m) => m.id === input.memberId);
     if (!member) return { ok: false, code: 'PRODUCT_UNAVAILABLE', message: '請先登入' };
 
-    const locationId = input.fulfillment === 'pickup' ? STORE_ID : WAREHOUSE_ID;
+    const locationId = resolveFulfillmentLocationId(input.fulfillment, s.locations);
     const priced: { product: Product; qty: number }[] = [];
     for (const line of lines) {
       const product = s.products.find((p) => p.slug === line.slug);
@@ -300,7 +301,7 @@ export const memoryRepo: Repo = {
       discount: quote.discount,
       pointsUsed: quote.pointsUsed,
       total: quote.total,
-      pickupLocationId: input.fulfillment === 'pickup' ? STORE_ID : null,
+      pickupLocationId: input.fulfillment === 'pickup' ? locationId : null,
       pickupToken: null,
       pickedUpAt: null,
       shippingAddress: input.shippingAddress,

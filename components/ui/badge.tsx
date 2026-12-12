@@ -1,13 +1,14 @@
 import type { HTMLAttributes } from 'react';
 import { cn } from '@/lib/utils';
 
-export type BadgeTone = 'neutral' | 'warning' | 'success' | 'danger';
+export type BadgeTone = 'neutral' | 'warning' | 'success' | 'danger' | 'brand';
 
 const tones: Record<BadgeTone, string> = {
   neutral: 'bg-subtle text-muted',
   warning: 'bg-warning-soft text-warning',
   success: 'bg-success-soft text-success',
   danger: 'bg-primary-soft text-primary-hover',
+  brand: 'bg-primary-soft text-primary-hover',
 };
 
 export function Badge({ tone = 'neutral', className, ...props }: HTMLAttributes<HTMLSpanElement> & { tone?: BadgeTone }) {

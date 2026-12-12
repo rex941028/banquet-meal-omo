@@ -15,7 +15,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /** US-5.1: banquet table-card landing page. Middleware stores the event id for channel tracking. */
 export default async function EventLandingPage({ params }: Props) {
   const { eventId } = await params;
-  const [event, products] = await Promise.all([getRepo().getEvent(eventId), getRepo().listProducts()]);
+  const repo = getRepo();
+  const [event, products, reviewSummaries] = await Promise.all([
+    repo.getEvent(eventId),
+    repo.listProducts(),
+    repo.listReviewSummaries(),
+  ]);
   const featured = event ? products.filter((p) => event.featuredSlugs.includes(p.slug)) : products;
 
   return (
@@ -43,7 +48,7 @@ export default async function EventLandingPage({ params }: Props) {
         <EventBanner event={{ id: '', venue: '', coupleName: '', eventDate: '2000-01-01', discountAmount: 0, validUntil: '2000-01-01T00:00:00Z', featuredSlugs: [] }} />
       )}
       <h2 className="mt-2 text-lg font-bold">{event ? '今天桌上的菜' : '熱賣商品'}</h2>
-      <ProductGrid products={featured.length ? featured : products} />
+      <ProductGrid products={featured.length ? featured : products} reviewSummaries={reviewSummaries} />
     </>
   );
 }

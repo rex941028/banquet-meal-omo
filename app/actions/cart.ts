@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getRepo } from '@/lib/data';
 import { readCart, writeCart } from '@/lib/cart/cookie';
+import { BANQUET_BUNDLES } from '@/lib/products/bundles';
 
 export type CartActionState = { ok: boolean; message: string; at: number } | null;
 
@@ -23,6 +24,48 @@ export async function addToCart(_prev: CartActionState, formData: FormData): Pro
   await writeCart(next);
   revalidatePath('/', 'layout');
   return { ok: true, message: `已加入購物車（${current + 1} 份）`, at: Date.now() };
+}
+
+export async function addBundleToCart(_prev: CartActionState, formData: FormData): Promise<CartActionState> {
+  const bundleId = String(formData.get('bundleId') ?? '');
+  const bundle = BANQUET_BUNDLES.find((b) => b.id === bundleId);
+  if (!bundle) return { ok: false, message: '找不到此精選套餐', at: Date.now() };
+
+  const products = await getRepo().listProducts();
+  const bySlug = new Map(products.filter((p) => p.isActive).map((p) => [p.slug, p]));
+  const cart = [...(await readCart())];
+
+  let addedCount = 0;
+  const skippedNames: string[] = [];
+
+  for (const slug of bundle.slugs) {
+    const product = bySlug.get(slug);
+    if (!product || product.available <= 0) {
+      if (product) skippedNames.push(product.name);
+      continue;
+    }
+    const existing = cart.find((l) => l.slug === slug);
+    const currQty = existing?.qty ?? 0;
+    if (currQty + 1 > product.available) {
+      skippedNames.push(product.name);
+      continue;
+    }
+    if (existing) {
+      existing.qty += 1;
+    } else {
+      cart.push({ slug, qty: 1 });
+    }
+    addedCount += 1;
+  }
+
+  if (addedCount === 0) {
+    return { ok: false, message: `${bundle.name}內的菜色目前皆已售完或已達購物車上限`, at: Date.now() };
+  }
+
+  await writeCart(cart);
+  revalidatePath('/', 'layout');
+  const note = skippedNames.length > 0 ? `（${skippedNames.join('、')}已達庫存上限未加入）` : '，已達免運門檻！';
+  return { ok: true, message: `已加入「${bundle.name}」共 ${addedCount} 道菜${note}`, at: Date.now() };
 }
 
 export async function setCartQty(formData: FormData): Promise<void> {

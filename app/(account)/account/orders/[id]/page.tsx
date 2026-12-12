@@ -5,6 +5,7 @@ import { getRepo } from '@/lib/data';
 import { requireRole } from '@/lib/auth/session';
 import { DEFAULT_VENUE_NAME, formatDateTime, formatTWD } from '@/lib/utils';
 import { CHANNEL_LABEL, STATUS_LABEL, STATUS_TONE, orderTimeline } from '@/lib/orders/status';
+import { isReviewableStatus } from '@/lib/reviews/mask';
 import { cancelMyOrder } from '@/app/actions/orders';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
@@ -12,15 +13,19 @@ import { buttonClass } from '@/components/ui/button';
 import { SubmitButton } from '@/components/common/submit-button';
 import { QrCode } from '@/components/common/qr-code';
 import { IconCheck } from '@/components/common/icons';
+import { OrderReviewPanel } from '@/components/features/reviews/order-review-panel';
 
 export const metadata: Metadata = { title: '訂單明細' };
 
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const member = await requireRole(['customer', 'staff', 'admin'], `/account/orders/${id}`);
-  const order = await getRepo().getOrder(id);
+  const repo = getRepo();
+  const order = await repo.getOrder(id);
   // RLS already hides other members' orders; this check keeps demo mode equally strict.
   if (!order || order.memberId !== member.id) notFound();
+  const canReview = isReviewableStatus(order.status);
+  const existingReviews = canReview ? await repo.listOrderReviews(order.id) : [];
   const steps = orderTimeline(order);
 
   return (
@@ -137,6 +142,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           </p>
         ) : null}
       </Card>
+      {canReview ? (
+        <OrderReviewPanel orderId={order.id} items={order.items} existingReviews={existingReviews} />
+      ) : null}
       <Link href="/account" className={buttonClass('secondary', 'md')}>
         回會員中心
       </Link>

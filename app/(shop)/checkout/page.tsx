@@ -13,6 +13,7 @@ import { IconCheck } from '@/components/common/icons';
 import { OtpForm } from '@/components/features/account/otp-form';
 import { EventBanner } from '@/components/features/catalog/event-banner';
 import { CheckoutForm, type CheckoutLine } from '@/components/features/checkout/checkout-form';
+import { FreeShippingBar } from '@/components/features/checkout/free-shipping-bar';
 
 export const metadata: Metadata = { title: '結帳' };
 
@@ -36,10 +37,12 @@ export default async function CheckoutPage() {
       : [];
   });
   if (lines.length === 0) return <EmptyState title="購物車是空的" body="先挑選商品再結帳。" actionHref="/" actionLabel="回到首頁" />;
+  const subtotal = lines.reduce((sum, l) => sum + l.unitPrice * l.qty, 0);
 
   return (
     <>
       <h1 className="text-xl font-bold">結帳</h1>
+      <FreeShippingBar subtotal={subtotal} />
       {event ? <EventBanner event={event} /> : null}
       <Card>
         <CardTitle>1. 手機驗證</CardTitle>

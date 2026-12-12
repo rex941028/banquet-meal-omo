@@ -11,6 +11,7 @@ import { StickyActionBar } from '@/components/common/sticky-action-bar';
 import { SubmitButton } from '@/components/common/submit-button';
 import { IconMinus, IconPlus, IconSnow, IconTrash } from '@/components/common/icons';
 import { ProductVisual } from '@/components/common/product-visual';
+import { FreeShippingBar } from '@/components/features/checkout/free-shipping-bar';
 import { buttonClass } from '@/components/ui/button';
 
 export const metadata: Metadata = { title: '購物車' };
@@ -42,6 +43,7 @@ export default async function CartPage() {
   return (
     <>
       <h1 className="text-xl font-bold">購物車</h1>
+      <FreeShippingBar subtotal={subtotal} />
       <ul className="flex flex-col gap-3">
         {lines.map(({ product, qty }) => {
           const over = qty > product.available;

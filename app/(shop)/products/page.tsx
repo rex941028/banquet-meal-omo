@@ -25,7 +25,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const { cat = '', q = '', sort: rawSort } = await searchParams;
   const sort: ProductSort = VALID_SORTS.includes(rawSort as ProductSort) ? (rawSort as ProductSort) : 'featured';
 
-  const all = await getRepo().listProducts();
+  const repo = getRepo();
+  const [all, reviewSummaries] = await Promise.all([repo.listProducts(), repo.listReviewSummaries()]);
   const categories = [...new Set(all.map((p) => p.category))];
   const products = filterAndSortProducts(all, { category: cat, q, sort });
   const hasFilter = Boolean(cat || q.trim() || sort !== 'featured');
@@ -94,7 +95,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       </nav>
 
       {products.length ? (
-        <ProductGrid products={products} />
+        <ProductGrid products={products} reviewSummaries={reviewSummaries} />
       ) : (
         <EmptyState title="找不到符合條件的商品" body="換個關鍵字或看看全部喜宴招牌菜吧。" actionHref="/products" actionLabel="看全部商品" />
       )}

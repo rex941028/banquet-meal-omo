@@ -66,14 +66,35 @@ insert into public.events (id, venue, couple_name, event_date, discount_amount, 
    '{fo-tiao-qiang,yu-chi-geng}');
 
 -- Demo accounts. supabase/config.toml maps these phones to the test OTP 123456.
-insert into auth.users (id, instance_id, aud, role, phone, phone_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+-- GoTrue queries by nil instance_id (00000000-0000-0000-0000-000000000000) and scans
+-- token/change columns as non-null Go strings, so seed them with ''.
+insert into auth.users (
+  id, instance_id, aud, role, phone, phone_confirmed_at,
+  encrypted_password, confirmation_token, recovery_token, email_change_token_new, email_change,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+)
 values
   ('22222222-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', '886912345678', now(),
+   '', '', '', '', '',
    '{"provider":"phone","providers":["phone"]}', '{"display_name":"陳小美"}', now(), now()),
   ('22222222-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', '886922000111', now(),
+   '', '', '', '', '',
    '{"provider":"phone","providers":["phone"]}', '{"display_name":"王姐"}', now(), now()),
   ('22222222-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', '886933000222', now(),
+   '', '', '', '', '',
    '{"provider":"phone","providers":["phone"]}', '{"display_name":"林經理"}', now(), now());
+
+insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at)
+values
+  (gen_random_uuid(), '22222222-0000-4000-8000-000000000001', '22222222-0000-4000-8000-000000000001', 'phone',
+   '{"sub":"22222222-0000-4000-8000-000000000001","phone":"886912345678","email_verified":false,"phone_verified":true}'::jsonb,
+   now(), now(), now()),
+  (gen_random_uuid(), '22222222-0000-4000-8000-000000000002', '22222222-0000-4000-8000-000000000002', 'phone',
+   '{"sub":"22222222-0000-4000-8000-000000000002","phone":"886922000111","email_verified":false,"phone_verified":true}'::jsonb,
+   now(), now(), now()),
+  (gen_random_uuid(), '22222222-0000-4000-8000-000000000003', '22222222-0000-4000-8000-000000000003', 'phone',
+   '{"sub":"22222222-0000-4000-8000-000000000003","phone":"886933000222","email_verified":false,"phone_verified":true}'::jsonb,
+   now(), now(), now());
 
 update public.members set role = 'staff' where phone = '0922000111';
 update public.members set role = 'admin' where phone = '0933000222';

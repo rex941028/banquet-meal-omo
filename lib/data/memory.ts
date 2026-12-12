@@ -91,14 +91,40 @@ export function resetMemoryStore(): void {
   globalForStore.__bmoStore = createStore();
 }
 
+/** Test helper: insert an inventory lot directly into the demo store. */
+export function addMemoryLot(lot: InventoryLot): void {
+  db().lots.push(structuredClone(lot));
+}
+
 const clone = <T>(v: T): T => structuredClone(v);
+
+function todayTaipeiDate(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+function normalizeLines(lines: CartLine[]): CartLine[] {
+  const merged = new Map<string, number>();
+  for (const line of lines) {
+    if (!line.slug || !Number.isInteger(line.qty) || line.qty <= 0) continue;
+    merged.set(line.slug, (merged.get(line.slug) ?? 0) + line.qty);
+  }
+  return Array.from(merged.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([slug, qty]) => ({ slug, qty }));
+}
 
 function reservedQty(s: Store, lotId: string): number {
   return s.reservations.filter((r) => r.lotId === lotId).reduce((sum, r) => sum + r.qty, 0);
 }
 
-function lotsAt(s: Store, productId: string, locationId: string): InventoryLot[] {
-  return s.lots.filter((lot) => lot.productId === productId && lot.locationId === locationId);
+function sellableLotsAt(s: Store, productId: string, locationId: string, now = new Date()): InventoryLot[] {
+  const today = todayTaipeiDate(now);
+  return s.lots.filter((lot) => lot.productId === productId && lot.locationId === locationId && lot.expiresOn >= today);
 }
 
 function unreservedQty(s: Store, lot: InventoryLot): number {
@@ -106,7 +132,7 @@ function unreservedQty(s: Store, lot: InventoryLot): number {
 }
 
 function availableAt(s: Store, productId: string, locationId: string): number {
-  return lotsAt(s, productId, locationId).reduce((sum, lot) => sum + unreservedQty(s, lot), 0);
+  return sellableLotsAt(s, productId, locationId).reduce((sum, lot) => sum + unreservedQty(s, lot), 0);
 }
 
 function withStock(s: Store, p: Product): ProductWithStock {
@@ -116,7 +142,7 @@ function withStock(s: Store, p: Product): ProductWithStock {
 }
 
 function allocateStock(s: Store, productId: string, locationId: string, quantity: number) {
-  const lots = lotsAt(s, productId, locationId).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn));
+  const lots = sellableLotsAt(s, productId, locationId).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn));
   const allocations: { lot: InventoryLot; qty: number }[] = [];
   let remaining = quantity;
 
@@ -241,7 +267,7 @@ export const memoryRepo: Repo = {
   async placeOrder(input: CreateOrderInput): Promise<CreateOrderResult> {
     const s = db();
     sweepExpired(s);
-    const lines = input.lines.filter((l) => l.qty > 0);
+    const lines = normalizeLines(input.lines);
     if (lines.length === 0) return { ok: false, code: 'EMPTY_CART', message: '購物車是空的' };
     if (input.fulfillment === 'delivery' && !input.shippingAddress) {
       return { ok: false, code: 'ADDRESS_REQUIRED', message: '請填寫收件地址' };
@@ -397,7 +423,7 @@ export const memoryRepo: Repo = {
 
   async posSale(lines: CartLine[], locationId, memberPhone): Promise<PosSaleResult> {
     const s = db();
-    const wanted = lines.filter((l) => l.qty > 0);
+    const wanted = normalizeLines(lines);
     if (wanted.length === 0) return { ok: false, message: '請先選擇商品' };
     const member = memberPhone ? (s.members.find((m) => m.phone === memberPhone) ?? null) : null;
     if (memberPhone && !member) return { ok: false, message: '查無此會員手機，可不填直接結帳' };

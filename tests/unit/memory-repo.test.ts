@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { memoryRepo, resetMemoryStore } from '@/lib/data/memory';
-import { DEMO_MEMBERS, STORE_ID } from '@/lib/data/seed';
+import { addMemoryLot, memoryRepo, resetMemoryStore } from '@/lib/data/memory';
+import { DEMO_MEMBERS, SEED_PRODUCTS, STORE_ID, WAREHOUSE_ID } from '@/lib/data/seed';
 import type { CreateOrderInput } from '@/types/contracts';
 
 const shopper = DEMO_MEMBERS[0]!;
@@ -122,5 +122,67 @@ describe('demo data driver mirrors the database functions', () => {
     expect(res.ok).toBe(true);
     expect((await memoryRepo.getProduct('hong-xun-mi-gao'))?.availableByLocation[STORE_ID]).toBe(1);
     expect((await memoryRepo.getMember(shopper.id))?.points).toBe(120 + 17);
+  });
+
+  it('excludes expired lots from sellable stock and FEFO allocation while keeping them in admin lots', async () => {
+    addMemoryLot({
+      id: 'lot-expired',
+      productId: SEED_PRODUCTS[2]!.id,
+      locationId: WAREHOUSE_ID,
+      lotNo: 'DPR-EXP',
+      expiresOn: '2020-01-01',
+      qty: 5,
+    });
+    expect((await memoryRepo.getProduct('dong-po-rou'))?.availableByLocation[WAREHOUSE_ID]).toBe(1);
+    const lots = await memoryRepo.listLots();
+    expect(lots.find((l) => l.id === 'lot-expired')?.qty).toBe(5);
+
+    const over = await memoryRepo.placeOrder(order({ lines: [{ slug: 'dong-po-rou', qty: 2 }] }));
+    expect(over).toMatchObject({ ok: false, code: 'OUT_OF_STOCK', remaining: 1 });
+
+    const ok = await memoryRepo.placeOrder(order({ lines: [{ slug: 'dong-po-rou', qty: 1 }] }));
+    expect(ok.ok).toBe(true);
+    if (!ok.ok) return;
+    await memoryRepo.commitPayment({ merchantTradeNo: ok.order.number, tradeAmount: ok.order.total, success: true, raw: {} });
+    const after = await memoryRepo.listLots();
+    expect(after.find((l) => l.id === 'lot-expired')?.qty).toBe(5);
+    expect(after.find((l) => l.id === 'lot-6')?.qty).toBe(0);
+  });
+
+  it('merges duplicate product slugs in placeOrder and posSale before checking stock', async () => {
+    const overOrder = await memoryRepo.placeOrder(
+      order({
+        lines: [
+          { slug: 'dong-po-rou', qty: 1 },
+          { slug: 'dong-po-rou', qty: 1 },
+        ],
+      }),
+    );
+    expect(overOrder).toMatchObject({ ok: false, code: 'OUT_OF_STOCK', remaining: 1 });
+
+    const okOrder = await memoryRepo.placeOrder(
+      order({
+        lines: [
+          { slug: 'yu-chi-geng', qty: 1 },
+          { slug: 'yu-chi-geng', qty: 2 },
+        ],
+      }),
+    );
+    expect(okOrder.ok).toBe(true);
+    if (okOrder.ok) {
+      expect(okOrder.order.items).toHaveLength(1);
+      expect(okOrder.order.items[0]?.qty).toBe(3);
+    }
+
+    const overPos = await memoryRepo.posSale(
+      [
+        { slug: 'dong-po-rou', qty: 1 },
+        { slug: 'dong-po-rou', qty: 1 },
+      ],
+      STORE_ID,
+      null,
+      staff.id,
+    );
+    expect(overPos.ok).toBe(false);
   });
 });

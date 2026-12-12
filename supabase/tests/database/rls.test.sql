@@ -1,6 +1,6 @@
 -- US-8.1 / US-8.2 / domain rule 8: who can read and write what.
 begin;
-select plan(10);
+select plan(14);
 
 -- 小美 places an order so there is something to protect.
 set local role authenticated;
@@ -21,6 +21,12 @@ select is((select count(*)::int from public.inventory_lots), 0, 'anon cannot rea
 select throws_ok(
   $$ select public.place_order('[{"slug":"fo-tiao-qiang","qty":1}]', 'pickup', null, false, 'card', null) $$,
   '42501', null, 'anon cannot call place_order');
+select throws_ok(
+  $$ select public._fulfill_paid_order('00000000-0000-4000-8000-000000000001') $$,
+  '42501', null, 'anon cannot call internal _fulfill_paid_order');
+select throws_ok(
+  $$ select public._deduct_order_reservations('00000000-0000-4000-8000-000000000001') $$,
+  '42501', null, 'anon cannot call internal _deduct_order_reservations');
 
 -- Another member (the store clerk acting as a shopper) cannot see 小美's order or profile
 reset role;
@@ -36,6 +42,12 @@ reset role;
 set local role authenticated;
 set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
 select throws_ok($$ update public.members set points = 99999 $$, '42501', null, 'members cannot edit points');
+select throws_ok(
+  $$ select public._fulfill_paid_order('00000000-0000-4000-8000-000000000001') $$,
+  '42501', null, 'authenticated member cannot call internal _fulfill_paid_order');
+select throws_ok(
+  $$ select public._deduct_order_reservations('00000000-0000-4000-8000-000000000001') $$,
+  '42501', null, 'authenticated member cannot call internal _deduct_order_reservations');
 update public.inventory_lots set qty = 999;
 reset role;
 select is((select qty from public.inventory_lots where id = 'lot-1'), 10, 'members cannot edit stock');

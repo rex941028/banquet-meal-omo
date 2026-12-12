@@ -323,6 +323,11 @@ isOneToOne: false
 "_next_order_number":
 { Args: { "p_prefix"?: string }; Returns: string
                            },
+"_normalize_order_lines":
+{ Args: { "p_lines": Json }; Returns: {
+              "qty": number,"slug": string
+            }[]
+                           },
 "_points_earned_for":
 { Args: { "p_amount": number }; Returns: number
                            },

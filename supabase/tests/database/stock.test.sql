@@ -1,6 +1,6 @@
 -- US-4.1, US-3.5, US-3.6, US-5.2, US-6.2, US-6.3, US-7.1, US-7.2: stock, payments and points.
 begin;
-select plan(17);
+select plan(20);
 
 create temp table t (k text primary key, v jsonb) on commit drop;
 grant all on t to authenticated, service_role;
@@ -64,6 +64,29 @@ select is(public.redeem_pickup((select v #>> '{}' from t where k = 'tok'), 'st-h
 select is(public.redeem_pickup((select v #>> '{}' from t where k = 'tok'), 'st-hall') ->> 'status', 'already',
   'scanning the same code again is reported, not redeemed twice');
 select is((select qty from public.inventory_lots where id = 'lot-3'), 2, 'redeeming does not deduct stock again');
+
+-- Expired lots are excluded from sellable availability, and duplicate lines merge.
+reset role;
+insert into public.inventory_lots (id, product_id, location_id, lot_no, expires_on, qty)
+values ('lot-expired', '11111111-0000-4000-8000-000000000003', 'wh-main', 'DPR-EXP', (now() at time zone 'Asia/Taipei')::date - 1, 5);
+select is(
+  (select available from public.product_availability()
+   where product_id = '11111111-0000-4000-8000-000000000003' and location_id = 'wh-main'),
+  1, 'expired lots are excluded from product_availability');
+
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+insert into t values ('dup_over', public.place_order(
+  '[{"slug":"dong-po-rou","qty":1},{"slug":"dong-po-rou","qty":1}]', 'delivery', null, false, 'card',
+  '{"recipient":"陳小美","city":"新北市","district":"新莊區","line":"中正路 1 號"}'));
+select is((select v ->> 'code' from t where k = 'dup_over'), 'OUT_OF_STOCK',
+  'duplicate slugs are merged before stock checks to prevent overselling');
+insert into t values ('dup_ok', public.place_order(
+  '[{"slug":"yu-chi-geng","qty":1},{"slug":"yu-chi-geng","qty":2}]', 'delivery', null, false, 'card',
+  '{"recipient":"陳小美","city":"新北市","district":"新莊區","line":"中正路 1 號"}'));
+select is(
+  (select qty from public.order_items where order_id = (select (v ->> 'order_id')::uuid from t where k = 'dup_ok')),
+  3, 'duplicate slugs are merged into one order item');
 
 select * from finish();
 rollback;

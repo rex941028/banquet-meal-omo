@@ -329,6 +329,7 @@ describe('demo data driver mirrors the database functions', () => {
   });
 
   it('refunds pre-handoff orders with restock, settles points, invalidates pickup redemption, and excludes event revenue', async () => {
+    const baselineStats = (await memoryRepo.listEventStats()).find((s) => s.event.id === 'ajie-xiaowen')!;
     const placed = await memoryRepo.placeOrder(
       order({
         lines: [{ slug: 'fo-tiao-qiang', qty: 1 }],
@@ -350,8 +351,8 @@ describe('demo data driver mirrors the database functions', () => {
     const token = paid.order.pickupToken!;
     expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.availableByLocation[STORE_ID]).toBe(3);
 
-    const beforeStats = (await memoryRepo.listEventStats()).find((s) => s.event.id === 'ajie-xiaowen');
-    expect(beforeStats?.orders).toBe(1);
+    const beforeStats = (await memoryRepo.listEventStats()).find((s) => s.event.id === 'ajie-xiaowen')!;
+    expect(beforeStats.orders).toBe(baselineStats.orders + 1);
 
     const refund = await memoryRepo.refundOrder(placed.order.id, admin.id);
     expect(refund).toMatchObject({ ok: true, restocked: true });
@@ -362,9 +363,9 @@ describe('demo data driver mirrors the database functions', () => {
     expect((await memoryRepo.redeemPickup(token, STORE_ID, staff.id)).status).toBe('not_ready');
     expect((await memoryRepo.refundOrder(placed.order.id, admin.id)).ok).toBe(false);
 
-    const afterStats = (await memoryRepo.listEventStats()).find((s) => s.event.id === 'ajie-xiaowen');
-    expect(afterStats?.orders).toBe(0);
-    expect(afterStats?.revenue).toBe(0);
+    const afterStats = (await memoryRepo.listEventStats()).find((s) => s.event.id === 'ajie-xiaowen')!;
+    expect(afterStats.orders).toBe(baselineStats.orders);
+    expect(afterStats.revenue).toBe(baselineStats.revenue);
   });
 
   it('refunds handed-off orders without restocking and clamps points clawback at zero, and supports getAdminOrder', async () => {
@@ -451,5 +452,87 @@ describe('demo data driver mirrors the database functions', () => {
     const afterAll = await memoryRepo.listNotifications(shopper.id);
     expect(afterAll.every((n) => n.readAt !== null)).toBe(true);
     expect(afterAll.find((n) => n.id === before[0]!.id)?.readAt).toBe(firstReadAt);
+  });
+
+  it('seeds historical 14-day OMO orders, expiring-soon lot, and supports verified guest reviews', async () => {
+    const seededOrders = await memoryRepo.listAllOrders({ limit: 50 });
+    expect(seededOrders.length).toBeGreaterThanOrEqual(10);
+    const summaries = await memoryRepo.listReviewSummaries();
+    expect(Object.keys(summaries).length).toBeGreaterThanOrEqual(6);
+
+    const foTiaoQiang = (await memoryRepo.getProduct('fo-tiao-qiang'))!;
+    const dongPoRou = (await memoryRepo.getProduct('dong-po-rou'))!;
+    const seededReviews = await memoryRepo.listProductReviews(foTiaoQiang.id);
+    expect(seededReviews.length).toBeGreaterThanOrEqual(1);
+    expect(seededReviews.some((r) => r.eventCoupleName === '阿傑 & 小雯')).toBe(true);
+
+    // Place unpaid order -> review rejected.
+    const unpaid = await memoryRepo.placeOrder(
+      order({ lines: [{ slug: 'fo-tiao-qiang', qty: 1 }], eventId: 'ajie-xiaowen', channel: 'qr' }),
+    );
+    if (!unpaid.ok) throw new Error(unpaid.message);
+    const rejPending = await memoryRepo.submitReview({
+      orderId: unpaid.order.id,
+      productId: foTiaoQiang.id,
+      memberId: shopper.id,
+      rating: 5,
+      comment: '還沒付款想先偷評',
+    });
+    expect(rejPending.ok).toBe(false);
+
+    // Commit payment -> valid review succeeds with masked author name and banquet event badge.
+    await memoryRepo.commitPayment({
+      merchantTradeNo: unpaid.order.number,
+      tradeAmount: unpaid.order.total,
+      success: true,
+      raw: {},
+    });
+
+    // Wrong member rejected.
+    const rejOther = await memoryRepo.submitReview({
+      orderId: unpaid.order.id,
+      productId: foTiaoQiang.id,
+      memberId: staff.id,
+      rating: 5,
+      comment: '別人的訂單不能評',
+    });
+    expect(rejOther.ok).toBe(false);
+
+    // Unpurchased dish in order rejected.
+    const rejWrongDish = await memoryRepo.submitReview({
+      orderId: unpaid.order.id,
+      productId: dongPoRou.id,
+      memberId: shopper.id,
+      rating: 5,
+      comment: '沒買這道菜',
+    });
+    expect(rejWrongDish.ok).toBe(false);
+
+    // Valid submission creates review; re-submission updates instead of duplicating.
+    const created = await memoryRepo.submitReview({
+      orderId: unpaid.order.id,
+      productId: foTiaoQiang.id,
+      memberId: shopper.id,
+      rating: 4,
+      comment: '湯頭濃郁干貝很足',
+    });
+    expect(created.ok).toBe(true);
+    if (created.ok) {
+      expect(created.review.authorName).toBe('陳○美');
+      expect(created.review.eventCoupleName).toBe('阿傑 & 小雯');
+    }
+
+    const updated = await memoryRepo.submitReview({
+      orderId: unpaid.order.id,
+      productId: foTiaoQiang.id,
+      memberId: shopper.id,
+      rating: 5,
+      comment: '加熱後跟現場喜宴一樣好吃！',
+    });
+    expect(updated.ok).toBe(true);
+    const orderReviews = await memoryRepo.listOrderReviews(unpaid.order.id);
+    expect(orderReviews).toHaveLength(1);
+    expect(orderReviews[0]?.rating).toBe(5);
+    expect(orderReviews[0]?.comment).toBe('加熱後跟現場喜宴一樣好吃！');
   });
 });

@@ -8,7 +8,9 @@ import type {
   OrderStatus,
   PointEntry,
   Product,
+  ProductReview,
   ProductWithStock,
+  ReviewSummary,
   StockAdjustment,
 } from '@/types/domain';
 import type { CartLine, CommitResult, CreateOrderInput, CreateOrderResult, PaymentNotification, RedeemResult } from '@/types/contracts';
@@ -77,6 +79,18 @@ export interface Repo {
   listProducts(opts?: { includeInactive?: boolean }): Promise<ProductWithStock[]>;
   getProduct(slug: string): Promise<ProductWithStock | null>;
 
+  // Reviews
+  listProductReviews(productId: string): Promise<ProductReview[]>;
+  listReviewSummaries(): Promise<Record<string, ReviewSummary>>;
+  listOrderReviews(orderId: string): Promise<ProductReview[]>;
+  submitReview(input: {
+    orderId: string;
+    productId: string;
+    memberId: string;
+    rating: number;
+    comment: string;
+  }): Promise<{ ok: true; review: ProductReview } | { ok: false; message: string }>;
+
   // Events (package B2)
   getEvent(id: string): Promise<BanquetEvent | null>;
 
@@ -114,7 +128,7 @@ export interface Repo {
   createProduct(input: CreateProductInput): Promise<{ ok: true; product: Product } | { ok: false; message: string }>;
   updateProduct(slug: string, update: LabelUpdate): Promise<Product>;
   setProductActive(slug: string, active: boolean): Promise<{ ok: boolean; message?: string }>;
-  listAllOrders(): Promise<AdminOrderRow[]>;
+  listAllOrders(opts?: { limit?: number }): Promise<AdminOrderRow[]>;
   getAdminOrder(orderId: string): Promise<AdminOrderRow | null>;
   advanceOrder(orderId: string, to: OrderStatus): Promise<{ ok: boolean; message?: string }>;
   cancelOrder(orderId: string, actorId: string, isAdmin: boolean): Promise<{ ok: boolean; message?: string }>;

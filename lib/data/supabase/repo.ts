@@ -10,7 +10,9 @@ import type {
   OrderStatus,
   PointEntry,
   Product,
+  ProductReview,
   ProductWithStock,
+  ReviewSummary,
   StockAdjustment,
 } from '@/types/domain';
 import type { CommitResult, CreateOrderResult, RedeemResult } from '@/types/contracts';
@@ -94,6 +96,22 @@ function toMember(r: Row): Member {
     displayName: r.display_name as string,
     role: r.role as Member['role'],
     points: r.points as number,
+  };
+}
+
+function toReview(r: Row): ProductReview {
+  const ev = r.events as Row | null | undefined;
+  return {
+    id: r.id as string,
+    productId: r.product_id as string,
+    orderId: r.order_id as string,
+    memberId: r.member_id as string,
+    authorName: r.author_name as string,
+    rating: r.rating as number,
+    comment: r.comment as string,
+    eventCoupleName: (ev?.couple_name as string | null | undefined) ?? null,
+    createdAt: r.created_at as string,
+    updatedAt: r.updated_at as string,
   };
 }
 
@@ -448,9 +466,69 @@ export const supabaseRepo: Repo = {
     return { ok: true };
   },
 
-  async listAllOrders(): Promise<AdminOrderRow[]> {
+  async listProductReviews(productId: string): Promise<ProductReview[]> {
     const sb = await createServerSupabase();
-    const rows = must(await sb.from('orders').select(`${ORDER_SELECT}, members(display_name)`).order('created_at', { ascending: false }).limit(100)) as Row[];
+    const rows = must(
+      await sb
+        .from('product_reviews')
+        .select('*, events(couple_name)')
+        .eq('product_id', productId)
+        .order('created_at', { ascending: false }),
+    ) as Row[];
+    return rows.map(toReview);
+  },
+
+  async listReviewSummaries(): Promise<Record<string, ReviewSummary>> {
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('product_reviews').select('product_id, rating')) as Row[];
+    const grouped = new Map<string, { sum: number; count: number }>();
+    for (const r of rows) {
+      const productId = r.product_id as string;
+      const curr = grouped.get(productId) ?? { sum: 0, count: 0 };
+      curr.sum += r.rating as number;
+      curr.count += 1;
+      grouped.set(productId, curr);
+    }
+    const result: Record<string, ReviewSummary> = {};
+    for (const [productId, { sum, count }] of grouped) {
+      result[productId] = { productId, count, averageRating: Math.round((sum / count) * 10) / 10 };
+    }
+    return result;
+  },
+
+  async listOrderReviews(orderId: string): Promise<ProductReview[]> {
+    const sb = await createServerSupabase();
+    const rows = must(
+      await sb.from('product_reviews').select('*, events(couple_name)').eq('order_id', orderId),
+    ) as Row[];
+    return rows.map(toReview);
+  },
+
+  async submitReview({ orderId, productId, rating, comment }) {
+    const sb = await createServerSupabase();
+    const { data, error } = await sb.rpc('submit_product_review', {
+      p_order_id: orderId,
+      p_product_id: productId,
+      p_rating: rating,
+      p_comment: comment,
+    });
+    if (error) {
+      return { ok: false, message: error.code === '42501' ? '無權限評價此訂單' : error.message };
+    }
+    const res = data as Row;
+    if (!res.ok) {
+      return { ok: false, message: (res.message as string) || '送出評價失敗' };
+    }
+    const saved = must(
+      await sb.from('product_reviews').select('*, events(couple_name)').eq('id', res.review_id as string).single(),
+    ) as Row;
+    return { ok: true, review: toReview(saved) };
+  },
+
+  async listAllOrders(opts?: { limit?: number }): Promise<AdminOrderRow[]> {
+    const sb = await createServerSupabase();
+    const limit = opts?.limit ?? 100;
+    const rows = must(await sb.from('orders').select(`${ORDER_SELECT}, members(display_name)`).order('created_at', { ascending: false }).limit(limit)) as Row[];
     return rows.map((r) => ({ order: toOrder(r), customerName: ((r.members as Row | null)?.display_name as string) || '現場顧客' }));
   },
 

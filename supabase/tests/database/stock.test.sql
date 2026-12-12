@@ -1,6 +1,6 @@
 -- US-4.1, US-3.5, US-3.6, US-5.2, US-6.2, US-6.3, US-7.1, US-7.2: stock, payments and points.
 begin;
-select plan(42);
+select plan(49);
 
 create temp table t (k text primary key, v jsonb) on commit drop;
 grant all on t to authenticated, service_role;
@@ -12,6 +12,9 @@ set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
 insert into t values ('o1', public.place_order('[{"slug":"dong-po-rou","qty":1}]', 'delivery', 'ajie-xiaowen', false, 'card',
   '{"recipient":"陳小美","city":"新北市","district":"新莊區","line":"中正路 1 號"}'));
 select is((select v ->> 'ok' from t where k = 'o1'), 'true', 'first order for the last portion succeeds');
+select ok(
+  (select right(number, 4)::int > 10 from public.orders where id = (select (v ->> 'order_id')::uuid from t where k = 'o1')),
+  'new order number sequence starts past seeded historical orders');
 insert into t values ('o2', public.place_order('[{"slug":"dong-po-rou","qty":1}]', 'delivery', null, false, 'card',
   '{"recipient":"陳小美","city":"新北市","district":"新莊區","line":"中正路 1 號"}'));
 select is((select v ->> 'code' from t where k = 'o2'), 'OUT_OF_STOCK', 'second order is refused: no overselling');
@@ -195,6 +198,36 @@ select is((select v ->> 'ok' from t where k = 'pos_guest_pts'), 'true', 'guest P
 select is(
   (select points_used from public.orders where id = (select (v ->> 'order_id')::uuid from t where k = 'pos_guest_pts')),
   0, 'guest POS sale records 0 points_used');
+
+-- Verified guest reviews via submit_product_review RPC.
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+
+-- Cancelled order cannot be reviewed.
+select is(
+  public.submit_product_review((select (v ->> 'order_id')::uuid from t where k = 'o1'), '11111111-0000-4000-8000-000000000003', 5, '取消訂單不能評') ->> 'ok',
+  'false', 'cancelled order cannot submit product review');
+
+-- Dish not in order_items cannot be reviewed.
+select is(
+  public.submit_product_review('33333333-0000-4000-8000-000000000007', '11111111-0000-4000-8000-000000000003', 5, '沒買這道菜') ->> 'ok',
+  'false', 'unpurchased dish in order cannot be reviewed');
+
+-- Valid paid/picked_up order inserts masked author and banquet event attribution.
+insert into t values ('rev1', public.submit_product_review('33333333-0000-4000-8000-000000000007', '11111111-0000-4000-8000-000000000002', 4, '紅蟳米糕超香！'));
+select is((select v ->> 'ok' from t where k = 'rev1'), 'true', 'owner can review a purchased dish on a settled order');
+select is(
+  (select author_name || '|' || coalesce(event_id, '') from public.product_reviews where id = (select (v ->> 'review_id')::uuid from t where k = 'rev1')),
+  '陳○美|ajie-xiaowen', 'review masks author name and carries order event_id');
+
+-- Re-submitting updates existing review without duplicating.
+insert into t values ('rev2', public.submit_product_review('33333333-0000-4000-8000-000000000007', '11111111-0000-4000-8000-000000000002', 5, '再吃一次決定給滿分五顆星！'));
+select is((select v ->> 'review_id' from t where k = 'rev2'), (select v ->> 'review_id' from t where k = 'rev1'),
+  'resubmitting review updates existing row in place');
+select is(
+  (select rating from public.product_reviews where id = (select (v ->> 'review_id')::uuid from t where k = 'rev2')),
+  5, 'resubmitted review persists updated rating');
 
 select * from finish();
 rollback;

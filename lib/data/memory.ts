@@ -10,14 +10,17 @@ import type {
   OrderStatus,
   PointEntry,
   Product,
+  ProductReview,
   ProductWithStock,
+  ReviewSummary,
   StockAdjustment,
 } from '@/types/domain';
 import type { CartLine, CommitResult, CreateOrderInput, CreateOrderResult, PaymentNotification, RedeemResult } from '@/types/contracts';
 import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
 import { eventDiscount } from '@/lib/events/rules';
 import { isLabelComplete } from '@/lib/products/label';
-import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedEvents, seedLots } from './seed';
+import { isReviewableStatus, maskAuthorName } from '@/lib/reviews/mask';
+import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedEvents, seedHistoricalOrders, seedLots, seedReviews } from './seed';
 import { resolveFulfillmentLocationId } from '@/lib/locations/resolve';
 import {
   NEXT_STATUS,
@@ -45,6 +48,7 @@ interface Store {
   events: BanquetEvent[];
   members: Member[];
   orders: Order[];
+  reviews: ProductReview[];
   points: PointEntry[];
   notifications: Notification[];
   adjustments: StockAdjustment[];
@@ -60,7 +64,8 @@ function createStore(): Store {
     reservations: [],
     events: seedEvents(),
     members: structuredClone(DEMO_MEMBERS),
-    orders: [],
+    orders: seedHistoricalOrders(),
+    reviews: seedReviews(),
     points: [
       {
         id: randomUUID(),
@@ -74,7 +79,7 @@ function createStore(): Store {
     notifications: [],
     adjustments: [],
     payments: new Set(),
-    orderSeq: 0,
+    orderSeq: 10,
   };
 }
 
@@ -634,10 +639,92 @@ export const memoryRepo: Repo = {
     return { ok: true };
   },
 
-  async listAllOrders(): Promise<AdminOrderRow[]> {
+  async listAllOrders(opts?: { limit?: number }): Promise<AdminOrderRow[]> {
     const s = db();
     sweepExpired(s);
-    return s.orders.map((o) => ({ order: clone(o), customerName: s.members.find((m) => m.id === o.memberId)?.displayName ?? '現場顧客' }));
+    const limit = opts?.limit ?? 100;
+    return [...s.orders]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit)
+      .map((o) => ({ order: clone(o), customerName: s.members.find((m) => m.id === o.memberId)?.displayName ?? '現場顧客' }));
+  },
+
+  async listProductReviews(productId: string): Promise<ProductReview[]> {
+    return db()
+      .reviews.filter((r) => r.productId === productId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(clone);
+  },
+
+  async listReviewSummaries(): Promise<Record<string, ReviewSummary>> {
+    const grouped = new Map<string, { sum: number; count: number }>();
+    for (const r of db().reviews) {
+      const curr = grouped.get(r.productId) ?? { sum: 0, count: 0 };
+      curr.sum += r.rating;
+      curr.count += 1;
+      grouped.set(r.productId, curr);
+    }
+    const result: Record<string, ReviewSummary> = {};
+    for (const [productId, { sum, count }] of grouped) {
+      result[productId] = { productId, count, averageRating: Math.round((sum / count) * 10) / 10 };
+    }
+    return result;
+  },
+
+  async listOrderReviews(orderId: string): Promise<ProductReview[]> {
+    return db()
+      .reviews.filter((r) => r.orderId === orderId)
+      .map(clone);
+  },
+
+  async submitReview({ orderId, productId, memberId, rating, comment }) {
+    const s = db();
+    const order = s.orders.find((o) => o.id === orderId);
+    if (!order || order.memberId !== memberId) {
+      return { ok: false, message: '無權限評價此訂單' };
+    }
+    if (!isReviewableStatus(order.status)) {
+      return { ok: false, message: '僅限已付款的有效訂單可以留下評價' };
+    }
+    if (!order.items.some((i) => i.productId === productId)) {
+      return { ok: false, message: '這筆訂單未包含此商品' };
+    }
+    const trimmed = comment.trim();
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return { ok: false, message: '評分需為 1 到 5 顆星' };
+    }
+    if (trimmed.length < 2 || trimmed.length > 300) {
+      return { ok: false, message: '評價內容請輸入 2 至 300 字' };
+    }
+
+    const member = s.members.find((m) => m.id === memberId);
+    const authorName = maskAuthorName(member?.displayName ?? '');
+    const eventCoupleName = order.eventId ? (s.events.find((e) => e.id === order.eventId)?.coupleName ?? null) : null;
+    const now = new Date().toISOString();
+
+    const existing = s.reviews.find((r) => r.orderId === orderId && r.productId === productId);
+    if (existing) {
+      existing.rating = rating;
+      existing.comment = trimmed;
+      existing.authorName = authorName;
+      existing.updatedAt = now;
+      return { ok: true, review: clone(existing) };
+    }
+
+    const review: ProductReview = {
+      id: randomUUID(),
+      productId,
+      orderId,
+      memberId,
+      authorName,
+      rating,
+      comment: trimmed,
+      eventCoupleName,
+      createdAt: now,
+      updatedAt: now,
+    };
+    s.reviews.unshift(review);
+    return { ok: true, review: clone(review) };
   },
 
   async getAdminOrder(orderId: string): Promise<AdminOrderRow | null> {

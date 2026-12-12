@@ -140,3 +140,22 @@ export interface StockAdjustment {
   actor: string;
   createdAt: string;
 }
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  orderId: string;
+  memberId: string;
+  authorName: string;
+  rating: number;
+  comment: string;
+  eventCoupleName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReviewSummary {
+  productId: string;
+  count: number;
+  averageRating: number;
+}

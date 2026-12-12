@@ -1,6 +1,6 @@
 -- US-8.1 / US-8.2 / domain rule 8: who can read and write what.
 begin;
-select plan(27);
+select plan(31);
 
 -- 小美 places an order so there is something to protect.
 set local role authenticated;
@@ -106,6 +106,26 @@ set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
 update public.notifications set read_at = now() where id = '33333333-0000-4000-8000-000000000001';
 select is((select read_at is not null from public.notifications where id = '33333333-0000-4000-8000-000000000001'),
   true, 'member can mark own notification as read');
+
+-- Guest reviews RLS: public read, direct write blocked, RPC requires owner.
+reset role;
+set local role anon;
+select ok((select count(*)::int >= 8 from public.product_reviews), 'anon can read public guest reviews');
+select throws_ok(
+  $$ insert into public.product_reviews (product_id, order_id, member_id, author_name, rating, comment)
+     values ('11111111-0000-4000-8000-000000000001', '33333333-0000-4000-8000-000000000007',
+             '22222222-0000-4000-8000-000000000001', '匿名', 5, '偷寫') $$,
+  '42501', null, 'anon cannot insert directly into product_reviews');
+select throws_ok(
+  $$ select public.submit_product_review('33333333-0000-4000-8000-000000000007', '11111111-0000-4000-8000-000000000002', 5, '測試評論') $$,
+  '42501', null, 'anon cannot call submit_product_review');
+
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
+select throws_ok(
+  $$ select public.submit_product_review('33333333-0000-4000-8000-000000000007', '11111111-0000-4000-8000-000000000002', 5, '冒充評價') $$,
+  '42501', null, 'another member cannot review someone else''s order');
 
 select * from finish();
 rollback;

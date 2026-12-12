@@ -21,10 +21,10 @@ export default async function HomePage() {
       <div className="flex items-baseline justify-between">
         <h2 className="text-lg font-bold">本月熱賣</h2>
         <Link href="/products" className="text-sm font-bold">
-          看全部
+          看全部（{products.length}）
         </Link>
       </div>
-      <ProductGrid products={products} />
+      <ProductGrid products={products.slice(0, 6)} />
     </>
   );
 }

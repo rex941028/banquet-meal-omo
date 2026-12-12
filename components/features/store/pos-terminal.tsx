@@ -1,6 +1,8 @@
 'use client';
-import { useActionState, useState } from 'react';
-import { posCheckout, type PosState } from '@/app/actions/store';
+import { useActionState, useMemo, useRef, useState, useTransition } from 'react';
+import type { PosMemberPreview } from '@/lib/data/repo';
+import { computeQuote, PRICING_RULES } from '@/lib/orders/pricing';
+import { lookupPosMemberAction, posCheckout, type PosState } from '@/app/actions/store';
 import { cn, formatTWD } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/field';
@@ -15,13 +17,55 @@ export interface PosProduct {
   available: number;
 }
 
-/** US-6.4: on-site sale. Stock is checked again on the server when the sale is recorded. */
+/** US-6.4: on-site sale with shared member point lookup & redemption. */
 export function PosTerminal({ products }: { products: PosProduct[] }) {
   const [state, action] = useActionState<PosState, FormData>(posCheckout, null);
   const [qty, setQty] = useState<Record<string, number>>({});
   const [phone, setPhone] = useState('');
+  const [member, setMember] = useState<PosMemberPreview | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [usePoints, setUsePoints] = useState(false);
+  const [isLookingUp, startLookup] = useTransition();
+  const lookupSeqRef = useRef(0);
+
   const lines = products.filter((p) => (qty[p.slug] ?? 0) > 0);
-  const total = lines.reduce((s, p) => s + p.price * (qty[p.slug] ?? 0), 0);
+  const quote = useMemo(
+    () =>
+      computeQuote({
+        lines: lines.map((p) => ({ unitPrice: p.price, qty: qty[p.slug] ?? 0 })),
+        fulfillment: 'pickup',
+        eventDiscount: 0,
+        pointsBalance: member?.points ?? 0,
+        usePoints: Boolean(member && usePoints),
+      }),
+    [lines, qty, member, usePoints],
+  );
+
+  const onPhoneChange = (next: string) => {
+    lookupSeqRef.current += 1;
+    setPhone(next);
+    setMember(null);
+    setLookupError(null);
+    setUsePoints(false);
+  };
+
+  const onLookupMember = () => {
+    const seq = (lookupSeqRef.current += 1);
+    const targetPhone = phone;
+    setLookupError(null);
+    startLookup(async () => {
+      const res = await lookupPosMemberAction(targetPhone);
+      if (lookupSeqRef.current !== seq) return;
+      if (res.ok) {
+        setMember(res.member);
+        setUsePoints(res.member.points > 0);
+      } else {
+        setMember(null);
+        setUsePoints(false);
+        setLookupError(res.message);
+      }
+    });
+  };
 
   if (state?.ok) {
     return (
@@ -32,7 +76,8 @@ export function PosTerminal({ products }: { products: PosProduct[] }) {
         <p className="text-2xl font-bold">收款完成 {formatTWD(state.total)}</p>
         <p className="text-muted">
           訂單 {state.number}・門市冷凍櫃庫存已即時扣除，線上商品頁同步更新
-          {state.points ? `；會員獲得 ${state.points} 點` : ''}
+          {state.pointsUsed > 0 ? `；已折抵 ${state.pointsUsed} 點` : ''}
+          {state.points > 0 ? `；會員獲得 ${state.points} 點` : ''}
         </p>
         <Button size="lg" onClick={() => window.location.reload()}>
           下一位顧客
@@ -69,7 +114,7 @@ export function PosTerminal({ products }: { products: PosProduct[] }) {
           );
         })}
       </div>
-      <section className="flex flex-col gap-3 rounded-[14px] border border-border bg-card p-4 lg:w-80">
+      <section className="flex flex-col gap-3 rounded-[14px] border border-border bg-card p-4 lg:w-96">
         <h2 className="text-[17px] font-bold">本筆明細</h2>
         {lines.length === 0 ? <p className="text-sm text-muted">點選左側商品加入</p> : null}
         {lines.map((p) => (
@@ -79,21 +124,80 @@ export function PosTerminal({ products }: { products: PosProduct[] }) {
             </span>
             <span className="flex items-center gap-1">
               {formatTWD(p.price * (qty[p.slug] ?? 0))}
-              <button type="button" className="inline-flex size-11 items-center justify-center rounded-full hover:bg-subtle" aria-label={`減少 ${p.name}`} onClick={() => setQty((s) => ({ ...s, [p.slug]: (s[p.slug] ?? 1) - 1 }))}>
+              <button
+                type="button"
+                className="inline-flex size-11 items-center justify-center rounded-full hover:bg-subtle"
+                aria-label={`減少 ${p.name}`}
+                onClick={() => setQty((s) => ({ ...s, [p.slug]: (s[p.slug] ?? 1) - 1 }))}
+              >
                 <IconMinus size={18} />
               </button>
             </span>
             <input type="hidden" name={`qty:${p.slug}`} value={qty[p.slug]} />
           </div>
         ))}
-        <div>
-          <Label htmlFor="pos-phone">會員手機（選填，累積點數）</Label>
-          <Input id="pos-phone" name="phone" inputMode="tel" placeholder="0912 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="pos-phone">會員手機（選填，累積與折抵點數）</Label>
+          <div className="flex gap-2">
+            <Input
+              id="pos-phone"
+              name="phone"
+              inputMode="tel"
+              placeholder="0912 345 678"
+              value={phone}
+              onChange={(e) => onPhoneChange(e.target.value)}
+            />
+            <Button type="button" variant="secondary" disabled={!phone.trim() || isLookingUp} onClick={onLookupMember} className="shrink-0">
+              {isLookingUp ? '查詢中…' : '查詢點數'}
+            </Button>
+          </div>
+          {lookupError ? <p className="text-sm text-primary-hover">{lookupError}</p> : null}
+          {member ? (
+            <div className="flex flex-col gap-2 rounded-xl border border-border bg-subtle p-3 text-sm">
+              <p className="font-bold">
+                {member.displayName || '會員'}・可用 {member.points} 點
+              </p>
+              {member.points > 0 ? (
+                <label className="flex cursor-pointer items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    name="usePoints"
+                    checked={usePoints}
+                    onChange={(e) => setUsePoints(e.target.checked)}
+                    className="size-4 accent-[var(--primary)]"
+                  />
+                  <span>
+                    使用點數折抵（最高折 {PRICING_RULES.pointsCapPercent}%
+                    {quote.pointsMax > 0 ? `，本筆可折 ${quote.pointsMax} 點` : ''}）
+                  </span>
+                </label>
+              ) : (
+                <p className="text-xs text-muted">目前尚無可用點數，本筆消費完成後會自動累點。</p>
+              )}
+            </div>
+          ) : null}
         </div>
         {state && !state.ok ? <Notice tone="danger">{state.message}</Notice> : null}
-        <div className="flex items-baseline justify-between border-t border-border pt-3">
-          <strong>應收</strong>
-          <strong className="text-2xl text-primary-hover">{formatTWD(total)}</strong>
+        <div className="flex flex-col gap-1 border-t border-border pt-3 text-sm">
+          {quote.pointsUsed > 0 ? (
+            <>
+              <div className="flex justify-between text-muted">
+                <span>小計</span>
+                <span>{formatTWD(quote.subtotal)}</span>
+              </div>
+              <div className="flex justify-between text-success">
+                <span>點數折抵</span>
+                <span>−{formatTWD(quote.pointsUsed)}</span>
+              </div>
+            </>
+          ) : null}
+          <div className="flex items-baseline justify-between">
+            <strong className="text-base">應收</strong>
+            <strong className="text-2xl text-primary-hover">{formatTWD(quote.total)}</strong>
+          </div>
+          {member && quote.pointsEarned > 0 ? (
+            <p className="text-right text-xs text-muted">本筆預計累點 +{quote.pointsEarned} 點</p>
+          ) : null}
         </div>
         <SubmitButton size="lg" className="w-full" disabled={lines.length === 0} pendingText="處理中…">
           收款完成

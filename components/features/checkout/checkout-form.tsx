@@ -4,7 +4,7 @@ import Link from 'next/link';
 import type { Fulfillment, PaymentMethod } from '@/types/domain';
 import { createOrder, type CheckoutState } from '@/app/actions/orders';
 import { computeQuote, PRICING_RULES } from '@/lib/orders/pricing';
-import { cn, formatTWD } from '@/lib/utils';
+import { cn, DEFAULT_VENUE_NAME, formatTWD } from '@/lib/utils';
 import { Card, CardTitle } from '@/components/ui/card';
 import { Input, Label, Select } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
@@ -32,12 +32,14 @@ export function CheckoutForm({
   points,
   eventDiscount,
   defaultRecipient,
+  storeLocation,
 }: {
   lines: CheckoutLine[];
   signedIn: boolean;
   points: number;
   eventDiscount: number;
   defaultRecipient: string;
+  storeLocation?: { id: string; name: string };
 }) {
   const [state, action] = useActionState<CheckoutState, FormData>(createOrder, null);
   const [fulfillment, setFulfillment] = useState<Fulfillment>('delivery');
@@ -118,8 +120,8 @@ export function CheckoutForm({
         ) : (
           <div>
             <Label htmlFor="store">自取門市</Label>
-            <Select id="store" name="store" defaultValue="st-hall">
-              <option value="st-hall">[會館名稱] 一樓櫃檯</option>
+            <Select id="store" name="store" defaultValue={storeLocation?.id ?? 'st-hall'}>
+              <option value={storeLocation?.id ?? 'st-hall'}>{storeLocation?.name ?? `${DEFAULT_VENUE_NAME} 一樓櫃檯`}</option>
             </Select>
           </div>
         )}

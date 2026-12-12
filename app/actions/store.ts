@@ -22,7 +22,9 @@ export async function confirmPickup(formData: FormData): Promise<void> {
   const staff = await requireRole(['staff', 'admin'], '/store');
   const token = tokenSchema.safeParse(formData.get('code'));
   if (!token.success) redirect('/store?invalid=1');
-  const res = await getRepo().redeemPickup(token.data, resolveStoreLocationId(), staff.id);
+  const repo = getRepo();
+  const storeId = resolveStoreLocationId(await repo.listLocations());
+  const res = await repo.redeemPickup(token.data, storeId, staff.id);
   revalidatePath('/store');
   redirect(`/store?code=${token.data}&result=${res.status === 'ok' ? 'redeemed' : res.status}`);
 }
@@ -41,7 +43,9 @@ export async function posCheckout(_prev: PosState, formData: FormData): Promise<
   const rawPhone = String(formData.get('phone') ?? '').trim();
   const phone = rawPhone ? normalizeTwPhone(rawPhone) : null;
   if (rawPhone && !phone) return { ok: false, message: '會員手機格式錯誤，請輸入 09 開頭 10 碼，或留空' };
-  const res = await getRepo().posSale(lines, resolveStoreLocationId(), phone, staff.id);
+  const repo = getRepo();
+  const storeId = resolveStoreLocationId(await repo.listLocations());
+  const res = await repo.posSale(lines, storeId, phone, staff.id);
   if (!res.ok) return res;
   revalidatePath('/store/pos');
   return { ok: true, number: res.order.number, total: res.order.total, points: phone ? pointsEarnedFor(res.order.total) : 0 };

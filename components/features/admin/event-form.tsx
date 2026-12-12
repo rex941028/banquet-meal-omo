@@ -1,5 +1,6 @@
 'use client';
 import { useActionState } from 'react';
+import { DEFAULT_VENUE_NAME } from '@/lib/utils';
 import { createEvent, type FormState } from '@/app/actions/admin';
 import { Input, Label } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
@@ -24,7 +25,7 @@ export function EventForm({ today }: { today: string }) {
           <Input id="discountAmount" name="discountAmount" inputMode="numeric" pattern="\d+" defaultValue="100" required />
         </div>
       </div>
-      <input type="hidden" name="venue" value="[會館名稱]" />
+      <input type="hidden" name="venue" value={DEFAULT_VENUE_NAME} />
       <p className="text-[13px] text-muted">優惠期間為宴席日起 7 天；建立後會帶你到桌卡 QR 頁面，可直接列印。</p>
       {state && !state.ok ? <Notice tone="danger">{state.message}</Notice> : null}
       <SubmitButton className="self-start" pendingText="建立中…">

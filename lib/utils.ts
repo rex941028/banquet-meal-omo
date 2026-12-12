@@ -46,6 +46,8 @@ export function formatDateTime(iso: string): string {
   }).format(new Date(iso));
 }
 
+export const DEFAULT_VENUE_NAME = process.env.NEXT_PUBLIC_VENUE_NAME?.trim() || '喜宴好味會館';
+
 export function formatDate(iso: string): string {
   return new Intl.DateTimeFormat('zh-TW', { timeZone: TAIPEI, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
     new Date(iso),

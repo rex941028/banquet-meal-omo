@@ -14,7 +14,7 @@ type Search = { code?: string; result?: string; invalid?: string };
 export default async function StorePickupPage({ searchParams }: { searchParams: Promise<Search> }) {
   const { code, result, invalid } = await searchParams;
   const repo = getRepo();
-  const storeId = resolveStoreLocationId();
+  const storeId = resolveStoreLocationId(await repo.listLocations());
   const [queue, lookup] = await Promise.all([repo.listPickupQueue(storeId), code ? repo.lookupPickup(code, storeId) : Promise.resolve(null)]);
   const waiting = queue.filter((q) => q.order.status === 'ready_for_pickup');
 

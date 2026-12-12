@@ -3,6 +3,7 @@
 // sync with supabase/seed.sql.
 import type { BanquetEvent, InventoryLot, Location, Member, Product } from '@/types/domain';
 import { defaultValidUntil } from '@/lib/events/rules';
+import { DEFAULT_VENUE_NAME } from '@/lib/utils';
 
 export const WAREHOUSE_ID = 'wh-main';
 export const STORE_ID = 'st-hall';
@@ -141,7 +142,7 @@ export function seedEvents(): BanquetEvent[] {
   return [
     {
       id: 'ajie-xiaowen',
-      venue: '[會館名稱]',
+      venue: DEFAULT_VENUE_NAME,
       coupleName: '阿傑 & 小雯',
       eventDate: active,
       discountAmount: 100,
@@ -150,7 +151,7 @@ export function seedEvents(): BanquetEvent[] {
     },
     {
       id: 'zhihao-yijun',
-      venue: '[會館名稱]',
+      venue: DEFAULT_VENUE_NAME,
       coupleName: '志豪 & 怡君',
       eventDate: expired,
       discountAmount: 100,

@@ -5,7 +5,7 @@ import { readCart } from '@/lib/cart/cookie';
 import { getCurrentEvent } from '@/lib/events/current';
 import { eventDiscount } from '@/lib/events/rules';
 import { isDemo } from '@/lib/env';
-import { maskPhone } from '@/lib/utils';
+import { DEFAULT_VENUE_NAME, maskPhone } from '@/lib/utils';
 import { resolveStoreLocationId, resolveWarehouseLocationId } from '@/lib/locations/resolve';
 import { Card, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/common/empty-state';
@@ -17,9 +17,18 @@ import { CheckoutForm, type CheckoutLine } from '@/components/features/checkout/
 export const metadata: Metadata = { title: '結帳' };
 
 export default async function CheckoutPage() {
-  const [member, cart, products, event] = await Promise.all([getSession(), readCart(), getRepo().listProducts(), getCurrentEvent()]);
-  const warehouseId = resolveWarehouseLocationId();
-  const storeId = resolveStoreLocationId();
+  const repo = getRepo();
+  const [member, cart, products, event, locations] = await Promise.all([
+    getSession(),
+    readCart(),
+    repo.listProducts(),
+    getCurrentEvent(),
+    repo.listLocations(),
+  ]);
+  const warehouseId = resolveWarehouseLocationId(locations);
+  const storeId = resolveStoreLocationId(locations);
+  const storeRecord = locations.find((l) => l.id === storeId);
+  const storeLocation = { id: storeId, name: storeRecord ? `${DEFAULT_VENUE_NAME}・${storeRecord.name}` : `${DEFAULT_VENUE_NAME} 一樓櫃檯` };
   const lines: CheckoutLine[] = cart.flatMap((l) => {
     const p = products.find((x) => x.slug === l.slug);
     return p
@@ -43,7 +52,14 @@ export default async function CheckoutPage() {
           <OtpForm demo={isDemo()} />
         )}
       </Card>
-      <CheckoutForm lines={lines} signedIn={Boolean(member)} points={member?.points ?? 0} eventDiscount={eventDiscount(event)} defaultRecipient={member?.displayName ?? ''} />
+      <CheckoutForm
+        lines={lines}
+        signedIn={Boolean(member)}
+        points={member?.points ?? 0}
+        eventDiscount={eventDiscount(event)}
+        defaultRecipient={member?.displayName ?? ''}
+        storeLocation={storeLocation}
+      />
     </>
   );
 }

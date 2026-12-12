@@ -33,10 +33,10 @@ insert into public.inventory_lots (id, product_id, location_id, lot_no, expires_
   ('lot-9', '11111111-0000-4000-8000-000000000004', 'st-hall', 'YCG-S01', current_date + 150, 3);
 
 insert into public.events (id, venue, couple_name, event_date, discount_amount, valid_until, featured_slugs) values
-  ('ajie-xiaowen', '[會館名稱]', '阿傑 & 小雯', current_date - 2, 100,
+  ('ajie-xiaowen', '喜宴好味會館', '阿傑 & 小雯', current_date - 2, 100,
    ((current_date + 5)::timestamp + time '23:59:59') at time zone 'Asia/Taipei',
    '{fo-tiao-qiang,hong-xun-mi-gao,dong-po-rou,yu-chi-geng}'),
-  ('zhihao-yijun', '[會館名稱]', '志豪 & 怡君', current_date - 30, 100,
+  ('zhihao-yijun', '喜宴好味會館', '志豪 & 怡君', current_date - 30, 100,
    ((current_date - 23)::timestamp + time '23:59:59') at time zone 'Asia/Taipei',
    '{fo-tiao-qiang,yu-chi-geng}');
 

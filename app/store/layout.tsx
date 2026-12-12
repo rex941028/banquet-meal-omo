@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { requireRole } from '@/lib/auth/session';
+import { DEFAULT_VENUE_NAME } from '@/lib/utils';
 import { BackOfficeNav } from '@/components/common/back-office-nav';
 
 export const metadata: Metadata = { title: '門市' };
@@ -17,7 +18,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
             { href: '/store/pos', label: 'POS 現場結帳' },
           ]}
         />
-        <p className="mt-3 hidden px-3 text-sm text-muted md:block">[會館名稱] 一樓櫃檯・{staff.displayName || '門市人員'}</p>
+        <p className="mt-3 hidden px-3 text-sm text-muted md:block">{DEFAULT_VENUE_NAME} 一樓櫃檯・{staff.displayName || '門市人員'}</p>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col gap-5 p-5 md:p-7">{children}</main>
     </div>

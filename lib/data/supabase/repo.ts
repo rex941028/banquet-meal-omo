@@ -15,6 +15,7 @@ import type {
 } from '@/types/domain';
 import type { CommitResult, CreateOrderResult, RedeemResult } from '@/types/contracts';
 import { createServerSupabase, createServiceSupabase } from '@/lib/data/supabase/server';
+import { isLabelComplete } from '@/lib/products/label';
 import type { AdminOrderRow, EventStats, Repo } from '../repo';
 
 type Row = Record<string, unknown>;
@@ -309,8 +310,7 @@ export const supabaseRepo: Repo = {
 
   async updateProduct(slug, u) {
     const sb = await createServerSupabase();
-    const complete =
-      u.ingredients.length > 0 && u.allergens.length > 0 && (u.netWeightG ?? 0) > 0 && u.storage.trim() !== '' && (u.shelfLifeDays ?? 0) > 0;
+    const complete = isLabelComplete(u);
     const patch: Row = {
       name: u.name,
       price: u.price,

@@ -6,6 +6,7 @@ import { getRepo } from '@/lib/data';
 import { requireRole } from '@/lib/auth/session';
 import { splitList } from '@/lib/products/label';
 import { defaultValidUntil } from '@/lib/events/rules';
+import { DEFAULT_VENUE_NAME } from '@/lib/utils';
 import type { OrderStatus } from '@/types/domain';
 
 export type FormState = { ok: boolean; message: string } | null;
@@ -85,7 +86,7 @@ const eventSchema = z.object({
   coupleName: z.string().trim().min(1, '請填寫新人名字').max(30),
   eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '請選擇宴席日期'),
   discountAmount: z.coerce.number().int('優惠金額必須是整數').min(0).max(5000),
-  venue: z.string().trim().max(40).default('[會館名稱]'),
+  venue: z.string().trim().max(40).default(DEFAULT_VENUE_NAME),
 });
 
 export async function createEvent(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -94,7 +95,7 @@ export async function createEvent(_prev: FormState, formData: FormData): Promise
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? '資料格式錯誤' };
   const products = await getRepo().listProducts();
   const event = await getRepo().createEvent({
-    venue: parsed.data.venue || '[會館名稱]',
+    venue: parsed.data.venue || DEFAULT_VENUE_NAME,
     coupleName: parsed.data.coupleName,
     eventDate: parsed.data.eventDate,
     discountAmount: parsed.data.discountAmount,

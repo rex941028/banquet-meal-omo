@@ -6,8 +6,9 @@ import { PosTerminal } from '@/components/features/store/pos-terminal';
 export const metadata: Metadata = { title: 'POS 現場結帳' };
 
 export default async function PosPage() {
-  const products = await getRepo().listProducts();
-  const storeId = resolveStoreLocationId();
+  const repo = getRepo();
+  const [products, locations] = await Promise.all([repo.listProducts(), repo.listLocations()]);
+  const storeId = resolveStoreLocationId(locations);
   return (
     <>
       <h1 className="text-2xl font-bold">POS 現場結帳</h1>

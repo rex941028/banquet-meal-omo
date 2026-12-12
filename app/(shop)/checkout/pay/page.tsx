@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { getRepo } from '@/lib/data';
 import { getSession } from '@/lib/auth/session';
-import { isDemo } from '@/lib/env';
+import { isDemo, isPaymentMock } from '@/lib/env';
 import { buildCheckoutForm } from '@/lib/payments/ecpay/payment';
 import { formatDateTime, formatTWD } from '@/lib/utils';
 import { simulatePayment } from '@/app/actions/demo';
@@ -20,7 +20,7 @@ export default async function PayPage({ searchParams }: { searchParams: Promise<
   if (!order || order.memberId !== member.id) notFound();
   if (order.status !== 'pending_payment') redirect(`/checkout/result?order=${order.id}`);
 
-  if (!isDemo()) {
+  if (!isPaymentMock()) {
     const form = buildCheckoutForm(order);
     return (
       <Card className="items-center py-10 text-center">
@@ -31,7 +31,9 @@ export default async function PayPage({ searchParams }: { searchParams: Promise<
 
   return (
     <Card className="items-center gap-4 py-8 text-center">
-      <span className="rounded-md bg-subtle px-2 py-0.5 text-xs text-muted">展示模式：正式環境會導向綠界付款頁</span>
+      <span className="rounded-md bg-subtle px-2 py-0.5 text-xs text-muted">
+        {isDemo() ? '展示模式：正式環境會導向綠界付款頁' : '模擬付款模式：付款結果將直接寫入資料庫（未串接綠界）'}
+      </span>
       <p className="text-muted">
         訂單 {order.number} 已建立，商品保留到
         <br />

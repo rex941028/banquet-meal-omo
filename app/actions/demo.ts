@@ -1,16 +1,18 @@
 'use server';
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { isDemo } from '@/lib/env';
+import { isPaymentMock } from '@/lib/env';
 import { getRepo } from '@/lib/data';
 import { getSession } from '@/lib/auth/session';
 import { applyPaymentResult } from '@/lib/payments/handle';
 
 /**
- * Demo mode only: stands in for the ECPay payment page and its server
- * notification, going through the same applyPaymentResult path.
+ * Mock payment mode: stands in for the ECPay payment page and its server
+ * notification, going through the same applyPaymentResult path (including
+ * Supabase commit_payment transactions when connected to Supabase).
  */
 export async function simulatePayment(formData: FormData): Promise<void> {
-  if (!isDemo()) throw new Error('Payment simulation is disabled outside demo mode');
+  if (!isPaymentMock()) throw new Error('Payment simulation is disabled when PAYMENT_MODE=ecpay');
   const member = await getSession();
   const order = await getRepo().getOrder(String(formData.get('orderId') ?? ''));
   if (!member || !order || order.memberId !== member.id) redirect('/');
@@ -21,5 +23,6 @@ export async function simulatePayment(formData: FormData): Promise<void> {
     RtnCode: success ? '1' : '10100248',
     RtnMsg: success ? '交易成功' : '授權失敗',
   });
+  revalidatePath('/', 'layout');
   redirect(`/checkout/result?order=${order.id}${success ? '' : '&failed=1'}`);
 }

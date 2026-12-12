@@ -1,6 +1,7 @@
 import 'server-only';
 
 export type DataMode = 'supabase' | 'memory';
+export type PaymentMode = 'mock' | 'ecpay';
 
 /**
  * Supabase when credentials are configured; otherwise the in-memory demo
@@ -13,6 +14,32 @@ export function dataMode(): DataMode {
 
 export function isDemo(): boolean {
   return dataMode() === 'memory';
+}
+
+function isRealValue(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.length > 0 && !trimmed.toLowerCase().startsWith('your-');
+}
+
+function hasRealEcpayCredentials(): boolean {
+  const cfg = ecpayConfig();
+  return isRealValue(cfg.merchantId) && isRealValue(cfg.hashKey) && isRealValue(cfg.hashIV);
+}
+
+/**
+ * Payment mode is independent of dataMode so local Supabase setups can still
+ * run mock payments without live ECPay credentials.
+ */
+export function paymentMode(): PaymentMode {
+  if (isDemo()) return 'mock';
+  const explicit = (process.env.PAYMENT_MODE ?? '').trim().toLowerCase();
+  if (explicit === 'mock') return 'mock';
+  if (explicit === 'ecpay') return 'ecpay';
+  return hasRealEcpayCredentials() ? 'ecpay' : 'mock';
+}
+
+export function isPaymentMock(): boolean {
+  return paymentMode() === 'mock';
 }
 
 export function siteUrl(): string {

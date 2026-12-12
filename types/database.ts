@@ -355,11 +355,14 @@ isOneToOne: false
 "is_staff":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"lookup_member_for_pos":
+{ Args: { "p_phone": string }; Returns: Json
+                           },
 "place_order":
 { Args: { "p_address": Json,"p_channel"?: string,"p_event_id": string,"p_fulfillment": string,"p_lines": Json,"p_payment_method": string,"p_use_points": boolean }; Returns: Json
                            },
 "pos_sale":
-{ Args: { "p_lines": Json,"p_location": string,"p_member_phone": string }; Returns: Json
+{ Args: { "p_lines": Json,"p_location": string,"p_member_phone": string,"p_use_points"?: boolean }; Returns: Json
                            },
 "product_availability":
 { Args: Record<PropertyKey, never>; Returns: {

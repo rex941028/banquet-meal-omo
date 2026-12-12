@@ -385,4 +385,71 @@ describe('demo data driver mirrors the database functions', () => {
     expect((await memoryRepo.getProduct('hong-xun-mi-gao'))?.availableByLocation[STORE_ID]).toBe(beforeStock);
     expect((await memoryRepo.getMember(shopper.id))?.points).toBe(0);
   });
+
+  it('looks up minimal member preview for POS and supports POS point redemption with 20% cap', async () => {
+    expect(await memoryRepo.lookupPosMember(shopper.phone)).toEqual({ displayName: shopper.displayName, points: 120 });
+    expect(await memoryRepo.lookupPosMember('0999000999')).toBeNull();
+
+    // 紅蟳米糕 880 TWD -> 20% cap is 176, shopper has 120 -> redeems 120, pays 760, earns 7 -> balance 7.
+    const redeemed = await memoryRepo.posSale([{ slug: 'hong-xun-mi-gao', qty: 1 }], STORE_ID, shopper.phone, staff.id, true);
+    expect(redeemed.ok).toBe(true);
+    if (redeemed.ok) {
+      expect(redeemed.order).toMatchObject({ subtotal: 880, pointsUsed: 120, total: 760 });
+    }
+    expect((await memoryRepo.getMember(shopper.id))?.points).toBe(7);
+    const ledger = (await memoryRepo.listPointEntries(shopper.id)).filter((e) => redeemed.ok && e.orderId === redeemed.order.id);
+    expect(ledger.map((e) => e.delta).sort((a, b) => a - b)).toEqual([-120, 7]);
+
+    // Guest POS sale with usePoints=true safely ignores points.
+    const guest = await memoryRepo.posSale([{ slug: 'hong-xun-mi-gao', qty: 1 }], STORE_ID, null, staff.id, true);
+    expect(guest.ok).toBe(true);
+    if (guest.ok) {
+      expect(guest.order).toMatchObject({ subtotal: 880, pointsUsed: 0, total: 880 });
+    }
+  });
+
+  it('ships 9 active dishes spanning all four categories while keeping wu-liu-ju as draft', async () => {
+    const active = await memoryRepo.listProducts();
+    expect(active).toHaveLength(9);
+    expect(new Set(active.map((p) => p.category))).toEqual(new Set(['湯品', '主食', '主菜', '甜點']));
+    expect(active.some((p) => p.slug === 'wu-liu-ju')).toBe(false);
+  });
+
+  it('updates member display name and marks notifications as read per member idempotently', async () => {
+    expect((await memoryRepo.updateMemberName(shopper.id, '   ')).ok).toBe(false);
+    expect((await memoryRepo.updateMemberName(shopper.id, 'a'.repeat(21))).ok).toBe(false);
+    expect((await memoryRepo.updateMemberName(shopper.id, '  小美姊  ')).ok).toBe(true);
+    expect((await memoryRepo.getMember(shopper.id))?.displayName).toBe('小美姊');
+
+    // Place and pay two orders to create two unread notifications for shopper.
+    const o1 = await memoryRepo.placeOrder(order({ lines: [{ slug: 'yu-chi-geng', qty: 1 }] }));
+    const o2 = await memoryRepo.placeOrder(order({ lines: [{ slug: 'gui-yuan-ba-bao-fan', qty: 1 }] }));
+    if (!o1.ok || !o2.ok) throw new Error('order failed');
+    await memoryRepo.commitPayment({ merchantTradeNo: o1.order.number, tradeAmount: o1.order.total, success: true, raw: {} });
+    await memoryRepo.commitPayment({ merchantTradeNo: o2.order.number, tradeAmount: o2.order.total, success: true, raw: {} });
+
+    const before = await memoryRepo.listNotifications(shopper.id);
+    expect(before).toHaveLength(2);
+    expect(before.every((n) => n.readAt === null)).toBe(true);
+
+    // Another member cannot mark shopper's notification as read.
+    await memoryRepo.markNotificationRead(staff.id, before[0]!.id);
+    expect((await memoryRepo.listNotifications(shopper.id)).find((n) => n.id === before[0]!.id)?.readAt).toBeNull();
+
+    // Marking one notification read sets readAt and stays idempotent.
+    await memoryRepo.markNotificationRead(shopper.id, before[0]!.id);
+    const afterOne = await memoryRepo.listNotifications(shopper.id);
+    const firstReadAt = afterOne.find((n) => n.id === before[0]!.id)?.readAt;
+    expect(firstReadAt).toBeTruthy();
+    expect(afterOne.find((n) => n.id === before[1]!.id)?.readAt).toBeNull();
+
+    await memoryRepo.markNotificationRead(shopper.id, before[0]!.id);
+    expect((await memoryRepo.listNotifications(shopper.id)).find((n) => n.id === before[0]!.id)?.readAt).toBe(firstReadAt);
+
+    // Mark all remaining notifications read.
+    await memoryRepo.markAllNotificationsRead(shopper.id);
+    const afterAll = await memoryRepo.listNotifications(shopper.id);
+    expect(afterAll.every((n) => n.readAt !== null)).toBe(true);
+    expect(afterAll.find((n) => n.id === before[0]!.id)?.readAt).toBe(firstReadAt);
+  });
 });

@@ -241,6 +241,7 @@ function fulfillPaidOrder(s: Store, order: Order): void {
       kind: order.fulfillment === 'pickup' ? 'ready_for_pickup' : 'order_paid',
       orderId: order.id,
       createdAt: new Date().toISOString(),
+      readAt: null,
     });
   }
 }
@@ -392,6 +393,16 @@ export const memoryRepo: Repo = {
     return m ? clone(m) : null;
   },
 
+  async updateMemberName(memberId: string, displayName: string) {
+    const trimmed = displayName.trim();
+    if (!trimmed) return { ok: false, message: '請填寫顯示名稱' };
+    if (trimmed.length > 20) return { ok: false, message: '顯示名稱不可超過 20 字' };
+    const m = db().members.find((x) => x.id === memberId);
+    if (!m) return { ok: false, message: '找不到會員資料' };
+    m.displayName = trimmed;
+    return { ok: true };
+  },
+
   async listMemberOrders(memberId) {
     const s = db();
     sweepExpired(s);
@@ -404,6 +415,18 @@ export const memoryRepo: Repo = {
 
   async listNotifications(memberId) {
     return clone(db().notifications.filter((n) => n.memberId === memberId));
+  },
+
+  async markNotificationRead(memberId: string, notificationId: string) {
+    const n = db().notifications.find((x) => x.id === notificationId && x.memberId === memberId);
+    if (n && !n.readAt) n.readAt = new Date().toISOString();
+  },
+
+  async markAllNotificationsRead(memberId: string) {
+    const now = new Date().toISOString();
+    for (const n of db().notifications) {
+      if (n.memberId === memberId && !n.readAt) n.readAt = now;
+    }
   },
 
   async listPickupQueue(locationId): Promise<PickupQueueItem[]> {
@@ -431,12 +454,20 @@ export const memoryRepo: Repo = {
     return { status: 'ok', order: clone(resolved.order) };
   },
 
-  async posSale(lines: CartLine[], locationId, memberPhone): Promise<PosSaleResult> {
+  async lookupPosMember(phone: string) {
+    const trimmed = phone.trim();
+    if (!trimmed) return null;
+    const m = db().members.find((x) => x.phone === trimmed);
+    return m ? { displayName: m.displayName, points: m.points } : null;
+  },
+
+  async posSale(lines: CartLine[], locationId, memberPhone, _staffId, usePoints = false): Promise<PosSaleResult> {
     const s = db();
     const wanted = normalizeLines(lines);
     if (wanted.length === 0) return { ok: false, message: '請先選擇商品' };
-    const member = memberPhone ? (s.members.find((m) => m.phone === memberPhone) ?? null) : null;
-    if (memberPhone && !member) return { ok: false, message: '查無此會員手機，可不填直接結帳' };
+    const cleanPhone = memberPhone?.trim() || null;
+    const member = cleanPhone ? (s.members.find((m) => m.phone === cleanPhone) ?? null) : null;
+    if (cleanPhone && !member) return { ok: false, message: '查無此會員手機，可不填直接結帳' };
     const priced: { product: Product; qty: number }[] = [];
     for (const l of wanted) {
       const product = s.products.find((p) => p.slug === l.slug && p.isActive);
@@ -445,12 +476,18 @@ export const memoryRepo: Repo = {
       if (remaining < l.qty) return { ok: false, message: `${product.name}門市庫存不足，目前剩 ${remaining} 份` };
       priced.push({ product, qty: l.qty });
     }
+    const quote = computeQuote({
+      lines: priced.map((p) => ({ unitPrice: p.product.price, qty: p.qty })),
+      fulfillment: 'pickup',
+      eventDiscount: 0,
+      pointsBalance: member?.points ?? 0,
+      usePoints: Boolean(usePoints && member),
+    });
     for (const { product, qty } of priced) {
       for (const allocation of allocateStock(s, product.id, locationId, qty)) {
         allocation.lot.qty -= allocation.qty;
       }
     }
-    const subtotal = priced.reduce((sum, p) => sum + p.product.price * p.qty, 0);
     const now = new Date().toISOString();
     const order: Order = {
       id: randomUUID(),
@@ -461,11 +498,11 @@ export const memoryRepo: Repo = {
       fulfillment: 'pickup',
       status: 'picked_up',
       paymentMethod: null,
-      subtotal,
+      subtotal: quote.subtotal,
       shippingFee: 0,
       discount: 0,
-      pointsUsed: 0,
-      total: subtotal,
+      pointsUsed: quote.pointsUsed,
+      total: quote.total,
       pickupLocationId: locationId,
       pickupToken: null,
       pickedUpAt: now,
@@ -475,7 +512,10 @@ export const memoryRepo: Repo = {
       items: priced.map(({ product, qty }) => ({ productId: product.id, name: product.name, qty, unitPrice: product.price })),
     };
     s.orders.unshift(order);
-    if (member) addPoints(s, member.id, pointsEarnedFor(subtotal), `門市消費 ${order.number} 累點`, order.id);
+    if (member) {
+      if (quote.pointsUsed > 0) addPoints(s, member.id, -quote.pointsUsed, `門市消費 ${order.number} 折抵`, order.id);
+      addPoints(s, member.id, pointsEarnedFor(quote.total), `門市消費 ${order.number} 累點`, order.id);
+    }
     return { ok: true, order: clone(order), member: member ? clone(s.members.find((m) => m.id === member.id)!) : null };
   },
 

@@ -45,6 +45,11 @@ export type PosSaleResult =
   | { ok: true; order: Order; member: Member | null }
   | { ok: false; message: string };
 
+export interface PosMemberPreview {
+  displayName: string;
+  points: number;
+}
+
 export interface PickupQueueItem {
   order: Order;
   customerName: string;
@@ -86,15 +91,19 @@ export interface Repo {
   // Members & points (package B1)
   findMemberByPhone(phone: string): Promise<Member | null>;
   getMember(id: string): Promise<Member | null>;
+  updateMemberName(memberId: string, displayName: string): Promise<{ ok: boolean; message?: string }>;
   listMemberOrders(memberId: string): Promise<Order[]>;
   listPointEntries(memberId: string): Promise<PointEntry[]>;
   listNotifications(memberId: string): Promise<Notification[]>;
+  markNotificationRead(memberId: string, notificationId: string): Promise<void>;
+  markAllNotificationsRead(memberId: string): Promise<void>;
 
   // Store (package B3)
   listPickupQueue(locationId: string): Promise<PickupQueueItem[]>;
   lookupPickup(token: string, locationId: string): Promise<RedeemResult>;
   redeemPickup(token: string, locationId: string, staffId: string): Promise<RedeemResult>;
-  posSale(lines: CartLine[], locationId: string, memberPhone: string | null, staffId: string): Promise<PosSaleResult>;
+  lookupPosMember(phone: string): Promise<PosMemberPreview | null>;
+  posSale(lines: CartLine[], locationId: string, memberPhone: string | null, staffId: string, usePoints?: boolean): Promise<PosSaleResult>;
 
   // Admin
   listLocations(): Promise<Location[]>;

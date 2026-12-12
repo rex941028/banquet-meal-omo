@@ -1,6 +1,6 @@
 -- US-4.1, US-3.5, US-3.6, US-5.2, US-6.2, US-6.3, US-7.1, US-7.2: stock, payments and points.
 begin;
-select plan(36);
+select plan(42);
 
 create temp table t (k text primary key, v jsonb) on commit drop;
 grant all on t to authenticated, service_role;
@@ -169,6 +169,32 @@ insert into t values ('pos_ref_res', public.refund_order((select (v ->> 'order_i
 select is((select v ->> 'restocked' from t where k = 'pos_ref_res'), 'false', 'handed-off refund does not restock frozen goods');
 select is((select points from public.members where id = '22222222-0000-4000-8000-000000000001'), 0,
   'points clawback clamps cleanly at 0 when member balance is lower than earned points');
+
+-- POS sale with point redemption (4th arg) uses shared 20% cap and earns points on payable total.
+reset role;
+update public.members set points = 120 where id = '22222222-0000-4000-8000-000000000001';
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
+insert into t values ('pos_pts', public.pos_sale('[{"slug":"hong-xun-mi-gao","qty":1}]', 'st-hall', '0912345678', true));
+select is((select v ->> 'ok' from t where k = 'pos_pts'), 'true', 'POS sale with point redemption succeeds');
+select is(
+  (select points_used from public.orders where id = (select (v ->> 'order_id')::uuid from t where k = 'pos_pts')),
+  120, 'POS sale redeems available points up to 20% cap');
+select is(
+  (select total from public.orders where id = (select (v ->> 'order_id')::uuid from t where k = 'pos_pts')),
+  760, 'POS sale total subtracts redeemed points');
+reset role;
+select is((select points from public.members where id = '22222222-0000-4000-8000-000000000001'), 7,
+  'POS sale deducts redeemed points and earns points based on payable total');
+
+-- POS sale with use_points=true and null phone safely ignores points.
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
+insert into t values ('pos_guest_pts', public.pos_sale('[{"slug":"hong-xun-mi-gao","qty":1}]', 'st-hall', null, true));
+select is((select v ->> 'ok' from t where k = 'pos_guest_pts'), 'true', 'guest POS sale ignores use_points=true');
+select is(
+  (select points_used from public.orders where id = (select (v ->> 'order_id')::uuid from t where k = 'pos_guest_pts')),
+  0, 'guest POS sale records 0 points_used');
 
 select * from finish();
 rollback;

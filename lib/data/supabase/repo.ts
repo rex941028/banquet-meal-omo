@@ -121,7 +121,7 @@ export const supabaseRepo: Repo = {
 
   async listProducts(opts) {
     const sb = await createServerSupabase();
-    let q = sb.from('products').select('*').order('created_at');
+    let q = sb.from('products').select('*').order('created_at').order('id');
     if (!opts?.includeInactive) q = q.eq('is_active', true);
     const rows = must(await q) as Row[];
     return withStock(sb, rows.map(toProduct));
@@ -206,6 +206,16 @@ export const supabaseRepo: Repo = {
     return data ? toMember(data as Row) : null;
   },
 
+  async updateMemberName(memberId, displayName) {
+    const trimmed = displayName.trim();
+    if (!trimmed) return { ok: false, message: '請填寫顯示名稱' };
+    if (trimmed.length > 20) return { ok: false, message: '顯示名稱不可超過 20 字' };
+    const sb = await createServerSupabase();
+    const { error } = await sb.from('members').update({ display_name: trimmed }).eq('id', memberId);
+    if (error) return { ok: false, message: error.message };
+    return { ok: true };
+  },
+
   async listMemberOrders(memberId) {
     const sb = await createServerSupabase();
     const rows = must(await sb.from('orders').select(ORDER_SELECT).eq('member_id', memberId).order('created_at', { ascending: false })) as Row[];
@@ -234,7 +244,31 @@ export const supabaseRepo: Repo = {
       kind: r.kind as Notification['kind'],
       orderId: (r.order_id as string | null) ?? null,
       createdAt: r.created_at as string,
+      readAt: (r.read_at as string | null) ?? null,
     }));
+  },
+
+  async markNotificationRead(memberId, notificationId) {
+    const sb = await createServerSupabase();
+    must(
+      await sb
+        .from('notifications')
+        .update({ read_at: new Date().toISOString() })
+        .eq('id', notificationId)
+        .eq('member_id', memberId)
+        .is('read_at', null),
+    );
+  },
+
+  async markAllNotificationsRead(memberId) {
+    const sb = await createServerSupabase();
+    must(
+      await sb
+        .from('notifications')
+        .update({ read_at: new Date().toISOString() })
+        .eq('member_id', memberId)
+        .is('read_at', null),
+    );
   },
 
   async listPickupQueue(locationId) {
@@ -261,9 +295,26 @@ export const supabaseRepo: Repo = {
     return redeem(token, locationId, true);
   },
 
-  async posSale(lines, locationId, memberPhone) {
+  async lookupPosMember(phone) {
     const sb = await createServerSupabase();
-    const res = must(await sb.rpc('pos_sale', { p_lines: lines, p_location: locationId, p_member_phone: memberPhone })) as Row;
+    const res = must(await sb.rpc('lookup_member_for_pos', { p_phone: phone })) as Row;
+    if (!res.found) return null;
+    return {
+      displayName: (res.display_name as string) ?? '',
+      points: (res.points as number) ?? 0,
+    };
+  },
+
+  async posSale(lines, locationId, memberPhone, _staffId, usePoints = false) {
+    const sb = await createServerSupabase();
+    const res = must(
+      await sb.rpc('pos_sale', {
+        p_lines: lines,
+        p_location: locationId,
+        p_member_phone: memberPhone,
+        p_use_points: Boolean(usePoints),
+      }),
+    ) as Row;
     if (!res.ok) return { ok: false, message: res.message as string };
     const order = await orderById(sb, res.order_id as string);
     return { ok: true, order: order!, member: null };

@@ -1,6 +1,6 @@
 -- US-8.1 / US-8.2 / domain rule 8: who can read and write what.
 begin;
-select plan(20);
+select plan(27);
 
 -- 小美 places an order so there is something to protect.
 set local role authenticated;
@@ -14,7 +14,7 @@ select lives_ok(
 reset role;
 set local role anon;
 set local request.jwt.claim.sub = '';
-select is((select count(*)::int from public.products), 4, 'anon sees only the 4 active products');
+select is((select count(*)::int from public.products), 9, 'anon sees only the 9 active products');
 select is((select count(*)::int from public.orders), 0, 'anon cannot read orders');
 select is((select count(*)::int from public.members), 0, 'anon cannot read members');
 select is((select count(*)::int from public.inventory_lots), 0, 'anon cannot read lot details');
@@ -36,6 +36,9 @@ select throws_ok(
 select throws_ok(
   $$ select public.refund_order('00000000-0000-4000-8000-000000000001') $$,
   '42501', null, 'anon cannot call refund_order');
+select throws_ok(
+  $$ select public.lookup_member_for_pos('0912345678') $$,
+  '42501', null, 'anon cannot call lookup_member_for_pos');
 
 -- Another member (the store clerk acting as a shopper) cannot see 小美's order or profile
 reset role;
@@ -51,6 +54,10 @@ select is((select count(*)::int from public.members where id = '22222222-0000-40
 select throws_ok(
   format('select public.cancel_order(%L)', (select order_id from rls_ids limit 1)),
   '42501', null, 'another member cannot cancel someone else''s order');
+select is(public.lookup_member_for_pos('0912345678') ->> 'found', 'true',
+  'staff can look up minimal member info for POS');
+select is((public.lookup_member_for_pos('0912345678') ->> 'points')::int, 120,
+  'staff sees member points via lookup_member_for_pos');
 
 -- A member cannot raise their own points or role
 reset role;
@@ -69,9 +76,36 @@ select throws_ok(
 select throws_ok(
   $$ select public.refund_order('00000000-0000-4000-8000-000000000001') $$,
   '42501', null, 'authenticated non-admin cannot call refund_order');
+select throws_ok(
+  $$ select public.lookup_member_for_pos('0912345678') $$,
+  '42501', null, 'customer cannot call lookup_member_for_pos');
 update public.inventory_lots set qty = 999;
 reset role;
 select is((select qty from public.inventory_lots where id = 'lot-1'), 10, 'members cannot edit stock');
+
+-- Member self-profile display_name update and notification read_at RLS
+insert into public.notifications (id, member_id, kind)
+values ('33333333-0000-4000-8000-000000000001', '22222222-0000-4000-8000-000000000001', 'order_paid');
+
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+update public.members set display_name = '陳小美（更新）' where id = '22222222-0000-4000-8000-000000000001';
+select is((select display_name from public.members where id = '22222222-0000-4000-8000-000000000001'),
+  '陳小美（更新）', 'member can update own display_name');
+
+-- Another member cannot mark 小美's notification as read
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
+update public.notifications set read_at = now() where id = '33333333-0000-4000-8000-000000000001';
+reset role;
+select is((select read_at is null from public.notifications where id = '33333333-0000-4000-8000-000000000001'),
+  true, 'another member cannot mark someone else''s notification as read');
+
+-- Owner can mark own notification as read
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+update public.notifications set read_at = now() where id = '33333333-0000-4000-8000-000000000001';
+select is((select read_at is not null from public.notifications where id = '33333333-0000-4000-8000-000000000001'),
+  true, 'member can mark own notification as read');
 
 select * from finish();
 rollback;

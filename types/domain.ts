@@ -129,6 +129,7 @@ export interface Notification {
   kind: 'order_paid' | 'ready_for_pickup' | 'shipped';
   orderId: string | null;
   createdAt: string;
+  readAt: string | null;
 }
 
 export interface StockAdjustment {

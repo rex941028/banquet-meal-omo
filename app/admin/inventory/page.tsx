@@ -2,6 +2,7 @@ import { getRepo } from '@/lib/data';
 import { lotExpiryStatus } from '@/lib/inventory/expiry';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
+import { buttonClass } from '@/components/ui/button';
 import { AdjustStockForm } from '@/components/features/admin/adjust-stock-form';
 import { CreateLotForm } from '@/components/features/admin/create-lot-form';
 
@@ -27,9 +28,14 @@ export default async function InventoryPage() {
 
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-bold">庫存與批號</h1>
-        <p className="text-sm text-muted">同一商品依地點與批號分開記錄；出貨依「先到期先出」。訂單保留中的數量不能被調整掉。</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">庫存與批號</h1>
+          <p className="text-sm text-muted">同一商品依地點與批號分開記錄；出貨依「先到期先出」。訂單保留中的數量不能被調整掉。</p>
+        </div>
+        <a href="/api/admin/export/inventory" download className={buttonClass('secondary', 'sm')}>
+          匯出庫存 CSV
+        </a>
       </div>
       <CreateLotForm
         products={products.map((p) => ({ id: p.id, name: p.name }))}

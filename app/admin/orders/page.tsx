@@ -25,12 +25,22 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
   const allRows = await getRepo().listAllOrders();
   const rows = filterAdminOrders(allRows, { status, channel, q });
   const hasFilter = Boolean(status || channel || q.trim());
+  const exportParams = new URLSearchParams();
+  if (status) exportParams.set('status', status);
+  if (channel) exportParams.set('channel', channel);
+  if (q.trim()) exportParams.set('q', q.trim());
+  const exportHref = exportParams.toString() ? `/api/admin/export/orders?${exportParams.toString()}` : '/api/admin/export/orders';
 
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-bold">訂單</h1>
-        <p className="text-sm text-muted">「來源」顯示訂單來自線上、喜宴 QR 或門市；點選訂單編號可查看明細、取消或退款。</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">訂單</h1>
+          <p className="text-sm text-muted">「來源」顯示訂單來自線上、喜宴 QR 或門市；點選訂單編號可查看明細、取消或退款。</p>
+        </div>
+        <a href={exportHref} download className={buttonClass('secondary', 'sm')}>
+          {hasFilter ? '匯出篩選結果 CSV' : '匯出全部訂單 CSV'}
+        </a>
       </div>
 
       <form key={`${status}|${channel}|${q}`} method="get" className="grid grid-cols-1 gap-3 rounded-[14px] border border-border bg-card p-4 sm:grid-cols-4 sm:items-end">

@@ -4,13 +4,15 @@ import { computeOmoAnalytics } from '@/lib/orders/analytics';
 import { CHANNEL_LABEL } from '@/lib/orders/status';
 import { isEventActive } from '@/lib/events/rules';
 import { formatDate, formatTWD } from '@/lib/utils';
+import { RevenueTrendChart } from '@/components/features/admin/revenue-trend-chart';
 import { Badge } from '@/components/ui/badge';
+import { buttonClass } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 
 export default async function AdminDashboardPage() {
   const repo = getRepo();
   const [orders, eventStats, lots] = await Promise.all([
-    repo.listAllOrders(),
+    repo.listAllOrders({ limit: 500 }),
     repo.listEventStats(),
     repo.listLots(),
   ]);
@@ -18,32 +20,45 @@ export default async function AdminDashboardPage() {
   const stats = computeOmoAnalytics(orders, lots);
   const maxDishRevenue = stats.topDishes[0]?.revenue ?? 0;
   const stockAlerts = stats.expiredLots + stats.expiringSoonLots + stats.lowStockLots;
+  const pointsUsageShare = stats.totalOrders > 0 ? Math.round((stats.pointsRedeemedOrders * 100) / stats.totalOrders) : 0;
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-2xl font-bold">OMO 營運總覽</h1>
-        <p className="text-sm text-muted">整合線上商店、喜宴 QR 與門市 POS 有效成交數據（已排除待付款、已取消與已退款訂單）。</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">OMO 營運總覽</h1>
+          <p className="text-sm text-muted">整合線上商店、喜宴 QR 與門市 POS 有效成交數據（已排除待付款、已取消與已退款訂單）。</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <a href="/api/admin/export/orders" download className={buttonClass('secondary', 'sm')}>
+            匯出訂單 CSV
+          </a>
+          <a href="/api/admin/export/inventory" download className={buttonClass('secondary', 'sm')}>
+            匯出庫存 CSV
+          </a>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="gap-1">
           <span className="text-sm text-muted">有效總營收</span>
           <strong className="text-2xl font-bold">{formatTWD(stats.totalRevenue)}</strong>
-          <span className="text-[13px] text-muted">三通路累計成交</span>
-        </Card>
-        <Card className="gap-1">
-          <span className="text-sm text-muted">有效訂單數</span>
-          <strong className="text-2xl font-bold">{stats.totalOrders} 筆</strong>
-          <Link href="/admin/orders" className="text-[13px] font-bold">
-            前往訂單管理 ›
-          </Link>
+          <span className="text-[13px] text-muted">
+            {stats.totalOrders} 筆有效成交・客單價 {formatTWD(stats.averageOrderValue)}
+          </span>
         </Card>
         <Card className="gap-1">
           <span className="text-sm text-muted">喜宴 QR 帶動營收</span>
           <strong className="text-2xl font-bold text-primary-hover">{formatTWD(stats.qrRevenue)}</strong>
           <span className="text-[13px] text-muted">
             {stats.qrOrders} 筆・占總營收 {stats.qrRevenueShare}%
+          </span>
+        </Card>
+        <Card className="gap-1">
+          <span className="text-sm text-muted">OMO 跨通路與點數</span>
+          <strong className="text-2xl font-bold">{stats.crossChannelMembers} 位跨通路會員</strong>
+          <span className="text-[13px] text-muted">
+            點數折抵 {stats.pointsRedeemedOrders} 筆（占 {pointsUsageShare}%）
           </span>
         </Card>
         <Card className="gap-1">
@@ -61,11 +76,15 @@ export default async function AdminDashboardPage() {
         </Card>
       </div>
 
+      <RevenueTrendChart points={stats.dailyTrend} />
+
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card className="gap-4">
           <div className="flex items-baseline justify-between">
             <CardTitle>三通路營收對比</CardTitle>
-            <span className="text-xs text-muted">依有效訂單實付金額</span>
+            <Link href="/admin/orders" className="text-xs font-bold">
+              查看全部訂單 ›
+            </Link>
           </div>
           <div className="flex flex-col gap-3">
             {stats.channels.map((ch) => (

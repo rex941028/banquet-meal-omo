@@ -127,4 +127,42 @@ describe('computeOmoAnalytics', () => {
     expect(res.expiringSoonLots).toBe(1);
     expect(res.lowStockLots).toBe(2);
   });
+
+  it('computes 14-day Asia/Taipei daily trend, AOV, cross-channel members, and points-redeemed orders', () => {
+    const rows: AdminOrderRow[] = [
+      // 2026-12-11T17:30:00Z is 2026-12-12 01:30 Asia/Taipei (today)
+      makeRow({ id: 'a', memberId: 'm1', channel: 'qr', status: 'picked_up', total: 1200, pointsUsed: 100, createdAt: '2026-12-11T17:30:00Z' }),
+      // Same member in store 2 days earlier -> cross-channel member!
+      makeRow({ id: 'b', memberId: 'm1', channel: 'store', status: 'picked_up', total: 800, pointsUsed: 0, createdAt: '2026-12-10T04:00:00Z' }),
+      // Single-channel member
+      makeRow({ id: 'c', memberId: 'm2', channel: 'online', status: 'delivered', total: 1000, pointsUsed: 50, createdAt: '2026-12-10T06:00:00Z' }),
+      // Older than 14 days (still counted in totals, excluded from 14-day chart window)
+      makeRow({ id: 'd', memberId: 'm2', channel: 'online', status: 'delivered', total: 1000, pointsUsed: 0, createdAt: '2026-11-10T06:00:00Z' }),
+    ];
+
+    const res = computeOmoAnalytics(rows, [], now);
+    expect(res.averageOrderValue).toBe(1000);
+    expect(res.crossChannelMembers).toBe(1);
+    expect(res.pointsRedeemedOrders).toBe(2);
+    expect(res.dailyTrend).toHaveLength(14);
+    expect(res.dailyTrend[0]?.date).toBe('2026-11-29');
+    expect(res.dailyTrend[13]?.date).toBe('2026-12-12');
+    expect(res.dailyTrend[13]).toMatchObject({
+      date: '2026-12-12',
+      label: '12/12',
+      qrRevenue: 1200,
+      onlineRevenue: 0,
+      storeRevenue: 0,
+      totalRevenue: 1200,
+      orderCount: 1,
+    });
+    const dec10 = res.dailyTrend.find((d) => d.date === '2026-12-10')!;
+    expect(dec10).toMatchObject({
+      onlineRevenue: 1000,
+      storeRevenue: 800,
+      qrRevenue: 0,
+      totalRevenue: 1800,
+      orderCount: 2,
+    });
+  });
 });

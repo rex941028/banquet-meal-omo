@@ -1,24 +1,55 @@
 'use client';
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import type { Product } from '@/types/domain';
-import { saveProduct, type FormState } from '@/app/actions/admin';
+import { createProduct, saveProduct, type FormState } from '@/app/actions/admin';
 import { LABEL_FIELDS, missingLabelFields, splitList } from '@/lib/products/label';
 import { Badge } from '@/components/ui/badge';
 import { Input, Label, Select, Textarea } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
 import { SubmitButton } from '@/components/common/submit-button';
+import { ProductVisual } from '@/components/common/product-visual';
 import { IconCheck } from '@/components/common/icons';
 
+const EMPTY_PRODUCT: Product = {
+  id: '',
+  slug: '',
+  name: '',
+  category: '主菜',
+  description: '',
+  price: 0,
+  servings: '4 人份',
+  netWeightG: null,
+  ingredients: [],
+  allergens: [],
+  storage: '冷凍 −18°C 以下保存',
+  shelfLifeDays: null,
+  heating: [],
+  tone: '#8E3B2A',
+  imageUrl: null,
+  status: 'draft',
+  isActive: false,
+};
+
 /** US-2.3 / US-8.3: the publish button stays disabled until the food label is complete. */
-export function ProductForm({ product }: { product: Product }) {
-  const [state, action] = useActionState<FormState, FormData>(saveProduct, null);
+export function ProductForm({ product, mode = 'edit' }: { product?: Product; mode?: 'edit' | 'create' }) {
+  const target = product ?? EMPTY_PRODUCT;
+  const isCreate = mode === 'create';
+  const [state, action] = useActionState<FormState, FormData>(isCreate ? createProduct : saveProduct, null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [label, setLabel] = useState({
-    ingredients: product.ingredients.join('、'),
-    allergens: product.allergens.join('、'),
-    netWeightG: product.netWeightG?.toString() ?? '',
-    storage: product.storage,
-    shelfLifeDays: product.shelfLifeDays?.toString() ?? '',
+    ingredients: target.ingredients.join('、'),
+    allergens: target.allergens.join('、'),
+    netWeightG: target.netWeightG?.toString() ?? '',
+    storage: target.storage,
+    shelfLifeDays: target.shelfLifeDays?.toString() ?? '',
   });
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
   const missing = missingLabelFields({
     ingredients: splitList(label.ingredients),
     allergens: splitList(label.allergens),
@@ -28,21 +59,31 @@ export function ProductForm({ product }: { product: Product }) {
   });
   const set = (k: keyof typeof label) => (e: React.ChangeEvent<HTMLInputElement>) => setLabel((s) => ({ ...s, [k]: e.target.value }));
 
+  const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return file ? URL.createObjectURL(file) : null;
+    });
+  };
+
   return (
     <form action={action} className="flex flex-col gap-5">
-      <input type="hidden" name="slug" value={product.slug} />
+      {!isCreate ? <input type="hidden" name="slug" value={target.slug} /> : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="flex items-center gap-3 text-2xl font-bold">
-          {product.name}
-          <Badge tone={product.isActive ? 'success' : missing.length ? 'neutral' : 'warning'}>{product.isActive ? '上架中' : missing.length ? '草稿' : '可上架'}</Badge>
+          {isCreate ? '新增商品' : target.name}
+          <Badge tone={target.isActive ? 'success' : missing.length ? 'neutral' : 'warning'}>
+            {target.isActive ? '上架中' : missing.length ? '草稿' : '可上架'}
+          </Badge>
         </h1>
         <div className="flex gap-2">
-          <SubmitButton variant="secondary" name="intent" value="save" pendingText="儲存中…">
-            儲存
+          <SubmitButton variant="secondary" name="intent" value="save" pendingText={isCreate ? '建立中…' : '儲存中…'}>
+            {isCreate ? (missing.length ? '建立草稿' : '建立商品') : '儲存'}
           </SubmitButton>
-          {!product.isActive ? (
+          {!target.isActive ? (
             <SubmitButton name="intent" value="publish" disabled={missing.length > 0} pendingText="上架中…">
-              {missing.length ? `上架（還缺 ${missing.length} 項）` : '儲存並上架'}
+              {missing.length ? `上架（還缺 ${missing.length} 項）` : isCreate ? '建立並上架' : '儲存並上架'}
             </SubmitButton>
           ) : null}
         </div>
@@ -51,23 +92,48 @@ export function ProductForm({ product }: { product: Product }) {
 
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         <section className="flex min-w-0 flex-1 flex-col gap-4 rounded-[14px] border border-border bg-card p-6">
-          <h2 className="text-lg font-bold">基本資料</h2>
+          <h2 className="text-lg font-bold">商品照片</h2>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+            <div className="aspect-[4/3] w-44 shrink-0 overflow-hidden rounded-xl border border-border">
+              <ProductVisual product={{ name: target.name || '新商品', tone: target.tone, imageUrl: previewUrl ?? target.imageUrl }} />
+            </div>
+            <div className="flex flex-1 flex-col gap-1.5">
+              <Label htmlFor="image">上傳菜色圖片</Label>
+              <input
+                id="image"
+                name="image"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={onFileChange}
+                className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border file:border-input file:bg-card file:px-3 file:py-2 file:text-sm file:font-bold file:text-foreground hover:file:bg-subtle"
+              />
+              <p className="text-[13px] text-muted">支援 JPG、PNG、WebP，檔案大小上限 4 MB；未選擇新檔案則維持原圖。</p>
+            </div>
+          </div>
+
+          <h2 className="mt-2 text-lg font-bold">基本資料</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {isCreate ? (
+              <div className="sm:col-span-2">
+                <Label htmlFor="slug">商品代碼（網址用，僅限小寫英文、數字與連字號）</Label>
+                <Input id="slug" name="slug" placeholder="例如 ba-bao-fan" pattern="[a-z0-9]+(-[a-z0-9]+)*" required />
+              </div>
+            ) : null}
             <div>
               <Label htmlFor="name">商品名稱</Label>
-              <Input id="name" name="name" defaultValue={product.name} required />
+              <Input id="name" name="name" defaultValue={target.name} placeholder="例如 古早味八寶飯" required />
             </div>
             <div>
               <Label htmlFor="price">售價（新台幣，整數）</Label>
-              <Input id="price" name="price" inputMode="numeric" pattern="\d+" defaultValue={product.price} required />
+              <Input id="price" name="price" inputMode="numeric" pattern="\d+" defaultValue={isCreate ? '' : target.price} placeholder="例如 480" required />
             </div>
             <div>
               <Label htmlFor="servings">份量</Label>
-              <Input id="servings" name="servings" defaultValue={product.servings} />
+              <Input id="servings" name="servings" defaultValue={target.servings} placeholder="例如 4 人份" />
             </div>
             <div>
               <Label htmlFor="category">分類</Label>
-              <Select id="category" name="category" defaultValue={product.category}>
+              <Select id="category" name="category" defaultValue={target.category}>
                 {['湯品', '主食', '主菜', '甜點'].map((c) => (
                   <option key={c}>{c}</option>
                 ))}
@@ -75,11 +141,11 @@ export function ProductForm({ product }: { product: Product }) {
             </div>
             <div className="sm:col-span-2">
               <Label htmlFor="description">商品介紹</Label>
-              <Textarea id="description" name="description" defaultValue={product.description} />
+              <Textarea id="description" name="description" defaultValue={target.description} placeholder="介紹菜色特色與口感" />
             </div>
             <div className="sm:col-span-2">
               <Label htmlFor="heating">加熱方式（一行一個步驟）</Label>
-              <Textarea id="heating" name="heating" defaultValue={product.heating.join('\n')} />
+              <Textarea id="heating" name="heating" defaultValue={target.heating.join('\n')} placeholder={'冷藏解凍 8 小時\n倒入鍋中小火加熱至沸騰'} />
             </div>
           </div>
           <h2 className="mt-2 text-lg font-bold">食品標示（必填）</h2>

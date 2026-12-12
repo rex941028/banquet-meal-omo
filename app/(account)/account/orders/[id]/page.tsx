@@ -3,11 +3,13 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getRepo } from '@/lib/data';
 import { requireRole } from '@/lib/auth/session';
-import { formatDateTime, formatTWD } from '@/lib/utils';
+import { DEFAULT_VENUE_NAME, formatDateTime, formatTWD } from '@/lib/utils';
 import { CHANNEL_LABEL, STATUS_LABEL, STATUS_TONE, orderTimeline } from '@/lib/orders/status';
+import { cancelMyOrder } from '@/app/actions/orders';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
 import { buttonClass } from '@/components/ui/button';
+import { SubmitButton } from '@/components/common/submit-button';
 import { QrCode } from '@/components/common/qr-code';
 import { IconCheck } from '@/components/common/icons';
 
@@ -31,9 +33,29 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       {order.status === 'pending_payment' ? (
         <Card>
           <p>尚未付款，商品保留到 {order.expiresAt ? formatDateTime(order.expiresAt) : ''}。</p>
-          <Link href={`/checkout/pay?order=${order.id}`} className={buttonClass('primary', 'md', 'w-full')}>
-            前往付款
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/checkout/pay?order=${order.id}`} className={buttonClass('primary', 'md', 'flex-1')}>
+              前往付款
+            </Link>
+            <form action={cancelMyOrder}>
+              <input type="hidden" name="orderId" value={order.id} />
+              <SubmitButton variant="secondary" pendingText="取消中…">
+                取消訂單
+              </SubmitButton>
+            </form>
+          </div>
+        </Card>
+      ) : null}
+
+      {order.status === 'cancelled' ? (
+        <Card>
+          <p className="text-muted">這筆訂單已取消，保留庫存已釋放{order.pointsUsed ? '，折抵的點數已退回帳戶' : ''}。</p>
+        </Card>
+      ) : null}
+
+      {order.status === 'refunded' ? (
+        <Card>
+          <p className="text-muted">這筆訂單已辦理退款，點數已依規則完成結算（原取貨碼已失效）。</p>
         </Card>
       ) : null}
 
@@ -44,11 +66,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           <p className="text-[15px]">
             掃不到時，請門市輸入取貨碼 <strong className="tracking-[0.2em]">{order.pickupToken}</strong>
           </p>
-          <p className="text-[13px] text-muted">[會館名稱] 一樓櫃檯・調理包已在門市冷凍櫃為你保留</p>
+          <p className="text-[13px] text-muted">{DEFAULT_VENUE_NAME} 一樓櫃檯・調理包已在門市冷凍櫃為你保留</p>
         </Card>
       ) : null}
 
-      {order.status !== 'cancelled' && order.status !== 'pending_payment' ? (
+      {order.status !== 'cancelled' && order.status !== 'pending_payment' && order.status !== 'refunded' ? (
         <Card className="gap-1">
           <CardTitle className="mb-2">訂單進度</CardTitle>
           <ol>

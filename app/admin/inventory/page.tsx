@@ -1,18 +1,43 @@
 import { getRepo } from '@/lib/data';
+import { lotExpiryStatus } from '@/lib/inventory/expiry';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { AdjustStockForm } from '@/components/features/admin/adjust-stock-form';
+import { CreateLotForm } from '@/components/features/admin/create-lot-form';
+
+function defaultFutureDate(daysAhead: number): string {
+  const d = new Date(Date.now() + daysAhead * 86_400_000);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+}
 
 export default async function InventoryPage() {
-  const [lots, log] = await Promise.all([getRepo().listLots(), getRepo().listAdjustments()]);
+  const repo = getRepo();
+  const [lots, log, products, locations] = await Promise.all([
+    repo.listLots(),
+    repo.listAdjustments(),
+    repo.listProducts({ includeInactive: true }),
+    repo.listLocations(),
+  ]);
+  const now = new Date();
+
   return (
     <>
       <div>
         <h1 className="text-2xl font-bold">庫存與批號</h1>
         <p className="text-sm text-muted">同一商品依地點與批號分開記錄；出貨依「先到期先出」。訂單保留中的數量不能被調整掉。</p>
       </div>
+      <CreateLotForm
+        products={products.map((p) => ({ id: p.id, name: p.name }))}
+        locations={locations.map((l) => ({ id: l.id, name: l.name }))}
+        defaultExpiresOn={defaultFutureDate(180)}
+      />
       <div className="overflow-x-auto rounded-[14px] border border-border bg-card">
-        <table className="w-full min-w-[720px] text-[15px]">
+        <table className="w-full min-w-[760px] text-[15px]">
           <thead className="bg-[#fcfaf7] text-left text-[13px] text-muted">
             <tr>
               {['商品', '地點', '批號', '有效期限', '數量', ''].map((h) => (
@@ -23,21 +48,35 @@ export default async function InventoryPage() {
             </tr>
           </thead>
           <tbody>
-            {lots.map((l) => (
-              <tr key={l.id} className="border-t border-border align-top">
-                <td className="px-4 py-3">{l.productName}</td>
-                <td className="px-4 py-3">{l.locationName}</td>
-                <td className="px-4 py-3 font-mono text-sm">{l.lotNo}</td>
-                <td className="px-4 py-3">{formatDate(`${l.expiresOn}T12:00:00+08:00`)}</td>
-                <td className="px-4 py-3">
-                  <strong>{l.qty}</strong>
-                  {l.qty <= 2 ? <Badge tone="danger" className="ml-2">低庫存</Badge> : null}
-                </td>
-                <td className="px-4 py-3">
-                  <AdjustStockForm lotId={l.id} label={`${l.productName} ${l.lotNo}`} />
-                </td>
-              </tr>
-            ))}
+            {lots.map((l) => {
+              const expiry = lotExpiryStatus(l.expiresOn, now);
+              return (
+                <tr key={l.id} className="border-t border-border align-top">
+                  <td className="px-4 py-3">{l.productName}</td>
+                  <td className="px-4 py-3">{l.locationName}</td>
+                  <td className="px-4 py-3 font-mono text-sm">{l.lotNo}</td>
+                  <td className="px-4 py-3">
+                    <span>{formatDate(`${l.expiresOn}T12:00:00+08:00`)}</span>
+                    {expiry.status === 'expired' ? (
+                      <Badge tone="danger" className="ml-2">
+                        已過期（不列入可售）
+                      </Badge>
+                    ) : expiry.status === 'expiring_soon' ? (
+                      <Badge tone="warning" className="ml-2">
+                        {expiry.daysLeft === 0 ? '今日到期' : `即將到期（剩 ${expiry.daysLeft} 天）`}
+                      </Badge>
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-3">
+                    <strong>{l.qty}</strong>
+                    {l.qty <= 2 ? <Badge tone="danger" className="ml-2">低庫存</Badge> : null}
+                  </td>
+                  <td className="px-4 py-3">
+                    <AdjustStockForm lotId={l.id} label={`${l.productName} ${l.lotNo}`} />
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

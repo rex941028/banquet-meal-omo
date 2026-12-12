@@ -3,14 +3,21 @@ import { getRepo } from '@/lib/data';
 import { formatTWD } from '@/lib/utils';
 import { missingLabelFields } from '@/lib/products/label';
 import { Badge } from '@/components/ui/badge';
+import { buttonClass } from '@/components/ui/button';
+import { ProductVisual } from '@/components/common/product-visual';
 
 export default async function AdminProductsPage() {
   const products = await getRepo().listProducts({ includeInactive: true });
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-bold">商品</h1>
-        <p className="text-sm text-muted">食品標示填完才能上架（《食品安全衛生管理法》）。新菜色請先用 dish-to-product skill 整理資料。</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">商品</h1>
+          <p className="text-sm text-muted">食品標示填完才能上架（《食品安全衛生管理法》）；可在此新增菜色與上傳實拍照片。</p>
+        </div>
+        <Link href="/admin/products/new" className={buttonClass('primary', 'md')}>
+          新增商品
+        </Link>
       </div>
       <div className="overflow-x-auto rounded-[14px] border border-border bg-card">
         <table className="w-full min-w-[640px] text-[15px]">
@@ -29,7 +36,14 @@ export default async function AdminProductsPage() {
               const missing = missingLabelFields(p).length;
               return (
                 <tr key={p.id} className="border-t border-border">
-                  <td className="px-4 py-3 font-bold">{p.name}</td>
+                  <td className="px-4 py-3 font-bold">
+                    <div className="flex items-center gap-3">
+                      <div className="h-10 w-14 shrink-0 overflow-hidden rounded-lg border border-border">
+                        <ProductVisual product={p} />
+                      </div>
+                      <span>{p.name}</span>
+                    </div>
+                  </td>
                   <td className="px-4 py-3">{formatTWD(p.price)}</td>
                   <td className="px-4 py-3">
                     {p.available}

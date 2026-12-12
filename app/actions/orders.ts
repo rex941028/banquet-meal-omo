@@ -1,4 +1,5 @@
 'use server';
+import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
@@ -56,4 +57,13 @@ export async function createOrder(_prev: CheckoutState, formData: FormData): Pro
   if (!result.ok) return { error: result.message, code: result.code, slug: result.slug };
   await writeCart([]);
   redirect(`/checkout/pay?order=${result.order.id}`);
+}
+
+export async function cancelMyOrder(formData: FormData): Promise<void> {
+  const member = await getSession();
+  if (!member) redirect('/login?next=/account');
+  const orderId = String(formData.get('orderId') ?? '');
+  if (!orderId) return;
+  await getRepo().cancelOrder(orderId, member.id, member.role === 'admin');
+  revalidatePath('/', 'layout');
 }

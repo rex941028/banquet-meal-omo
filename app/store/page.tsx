@@ -81,13 +81,22 @@ export default async function StorePickupPage({ searchParams }: { searchParams: 
     );
   } else if (code || invalid) {
     const notReady = lookup?.status === 'not_ready';
+    const isRefunded = notReady && lookup.order.status === 'refunded';
     panel = (
       <section role="alert" className="flex min-h-80 flex-col gap-4 rounded-2xl border-2 border-primary bg-primary-soft p-7">
         <p className="flex items-center gap-4 text-4xl font-bold text-primary-hover">
           <IconX size={52} />
-          {notReady ? '訂單尚未付款' : '查無此訂單'}
+          {isRefunded ? '此訂單已退款' : notReady ? '訂單尚未付款' : '查無此訂單'}
         </p>
-        <p className="text-xl">{invalid ? '取貨碼是 6 位數字，請重新掃描或輸入。' : notReady ? '這筆訂單還沒完成付款，暫時不能取貨。' : '這不是本門市的自取訂單，或取貨碼輸入錯誤。'}</p>
+        <p className="text-xl">
+          {invalid
+            ? '取貨碼是 6 位數字，請重新掃描或輸入。'
+            : isRefunded
+              ? '這筆訂單已辦理退款，不可交貨。'
+              : notReady
+                ? '這筆訂單還沒完成付款，暫時不能取貨。'
+                : '這不是本門市的自取訂單，或取貨碼輸入錯誤。'}
+        </p>
         <p className="text-muted">請顧客打開「會員中心 › 我的訂單」確認取貨門市與狀態。</p>
         <Link href="/store" className={buttonClass('primary', 'lg', 'mt-auto self-start')}>
           重新掃描

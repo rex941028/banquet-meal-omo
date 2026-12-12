@@ -17,7 +17,7 @@ export default async function AccountPage() {
   const member = await requireRole(['customer', 'staff', 'admin'], '/account');
   const repo = getRepo();
   const [orders, notes] = await Promise.all([repo.listMemberOrders(member.id), repo.listNotifications(member.id)]);
-  const visible = orders.filter((o) => o.status !== 'cancelled' || o.pointsUsed > 0);
+  const visible = orders;
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">

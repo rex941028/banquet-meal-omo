@@ -1,6 +1,6 @@
 -- US-4.1, US-3.5, US-3.6, US-5.2, US-6.2, US-6.3, US-7.1, US-7.2: stock, payments and points.
 begin;
-select plan(20);
+select plan(36);
 
 create temp table t (k text primary key, v jsonb) on commit drop;
 grant all on t to authenticated, service_role;
@@ -87,6 +87,88 @@ insert into t values ('dup_ok', public.place_order(
 select is(
   (select qty from public.order_items where order_id = (select (v ->> 'order_id')::uuid from t where k = 'dup_ok')),
   3, 'duplicate slugs are merged into one order item');
+
+-- Admin create_inventory_lot: adds sellable lot + audit row, rejects duplicates (trimmed),
+-- and records expired lot without adding sellable availability.
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000003';
+insert into t values ('new_lot', public.create_inventory_lot(
+  '11111111-0000-4000-8000-000000000003', 'wh-main', ' DPR-NEW01 ', (now() at time zone 'Asia/Taipei')::date + 90, 4));
+select is((select v ->> 'ok' from t where k = 'new_lot'), 'true', 'admin can create a new inventory lot');
+select is(
+  (select available from public.product_availability()
+   where product_id = '11111111-0000-4000-8000-000000000003' and location_id = 'wh-main'),
+  5, 'new non-expired lot increases product_availability');
+select is(
+  (select count(*)::int from public.stock_adjustments
+   where lot_id = (select v ->> 'lot_id' from t where k = 'new_lot') and delta = 4 and reason = '新批次入庫'),
+  1, 'create_inventory_lot records an initial stock_adjustments entry');
+insert into t values ('dup_lot', public.create_inventory_lot(
+  '11111111-0000-4000-8000-000000000003', 'wh-main', 'DPR-NEW01', (now() at time zone 'Asia/Taipei')::date + 90, 2));
+select is((select v ->> 'ok' from t where k = 'dup_lot'), 'false', 'duplicate trimmed lot_no at same location is rejected');
+insert into t values ('exp_lot', public.create_inventory_lot(
+  '11111111-0000-4000-8000-000000000003', 'wh-main', 'DPR-NEWEXP', (now() at time zone 'Asia/Taipei')::date - 2, 7));
+select is(
+  (select available from public.product_availability()
+   where product_id = '11111111-0000-4000-8000-000000000003' and location_id = 'wh-main'),
+  5, 'newly added expired lot does not increase product_availability');
+
+-- Member manual cancel_order releases hold and refunds points_used.
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+insert into t values ('cancel_ord', public.place_order(
+  '[{"slug":"yu-chi-geng","qty":1}]', 'delivery', null, true, 'card',
+  '{"recipient":"陳小美","city":"新北市","district":"新莊區","line":"中正路 1 號"}'));
+insert into t values ('cancel_res', public.cancel_order((select (v ->> 'order_id')::uuid from t where k = 'cancel_ord')));
+select is((select v ->> 'ok' from t where k = 'cancel_res'), 'true', 'member can cancel own pending order');
+select is(
+  (select count(*)::int from public.stock_reservations where order_id = (select (v ->> 'order_id')::uuid from t where k = 'cancel_ord')),
+  0, 'cancel_order releases stock reservations');
+select is(
+  (select points from public.members where id = '22222222-0000-4000-8000-000000000001'),
+  23, 'cancel_order restores points_used back to member balance');
+select is(
+  public.cancel_order((select (v ->> 'order_id')::uuid from t where k = 'cancel_ord')) ->> 'ok',
+  'false', 'cannot cancel an already cancelled order');
+
+-- Admin refund_order on pre-handoff pickup order restocks freezer, claws back earned points, and blocks redemption.
+insert into t values ('ref_pre', public.place_order('[{"slug":"fo-tiao-qiang","qty":1}]', 'pickup', null, false, 'card', null));
+reset role;
+set local role service_role;
+insert into t values ('ref_pre_pay', public.commit_payment(
+  (select number from public.orders where id = (select (v ->> 'order_id')::uuid from t where k = 'ref_pre')),
+  (select total from public.orders where id = (select (v ->> 'order_id')::uuid from t where k = 'ref_pre')),
+  '{"RtnCode":"1"}'
+));
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000003';
+insert into t values ('ref_pre_res', public.refund_order((select (v ->> 'order_id')::uuid from t where k = 'ref_pre')));
+select is((select v ->> 'ok' from t where k = 'ref_pre_res'), 'true', 'admin can refund ready_for_pickup order');
+select is((select v ->> 'restocked' from t where k = 'ref_pre_res'), 'true', 'pre-handoff refund restocks inventory');
+select is((select qty from public.inventory_lots where id = 'lot-3'), 2, 'store freezer lot qty is restored after pre-handoff refund');
+select is(
+  public.redeem_pickup((select pickup_token from public.orders where id = (select (v ->> 'order_id')::uuid from t where k = 'ref_pre')), 'st-hall', true) ->> 'status',
+  'not_ready', 'refunded pickup token is rejected at store redemption');
+select is(
+  public.refund_order((select (v ->> 'order_id')::uuid from t where k = 'ref_pre')) ->> 'ok',
+  'false', 'cannot refund an already refunded order');
+
+-- Admin refund_order on handed-off POS order does NOT restock, and clamps points clawback at 0.
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
+insert into t values ('pos_ref', public.pos_sale('[{"slug":"hong-xun-mi-gao","qty":1}]', 'st-hall', '0912345678'));
+reset role;
+update public.members set points = 3 where id = '22222222-0000-4000-8000-000000000001';
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000003';
+insert into t values ('pos_ref_res', public.refund_order((select (v ->> 'order_id')::uuid from t where k = 'pos_ref')));
+select is((select v ->> 'restocked' from t where k = 'pos_ref_res'), 'false', 'handed-off refund does not restock frozen goods');
+select is((select points from public.members where id = '22222222-0000-4000-8000-000000000001'), 0,
+  'points clawback clamps cleanly at 0 when member balance is lower than earned points');
 
 select * from finish();
 rollback;

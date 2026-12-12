@@ -19,7 +19,17 @@ import { eventDiscount } from '@/lib/events/rules';
 import { isLabelComplete } from '@/lib/products/label';
 import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedEvents, seedLots } from './seed';
 import { resolveFulfillmentLocationId } from '@/lib/locations/resolve';
-import { NEXT_STATUS, type AdminOrderRow, type EventStats, type LabelUpdate, type PickupQueueItem, type PosSaleResult, type Repo } from './repo';
+import {
+  NEXT_STATUS,
+  type AdminOrderRow,
+  type CreateLotInput,
+  type CreateProductInput,
+  type EventStats,
+  type LabelUpdate,
+  type PickupQueueItem,
+  type PosSaleResult,
+  type Repo,
+} from './repo';
 
 interface Reservation {
   orderId: string;
@@ -168,7 +178,7 @@ function nextOrderNumber(s: Store, prefix = ''): string {
 function uniquePickupToken(s: Store): string {
   for (;;) {
     const token = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    if (!s.orders.some((o) => o.pickupToken === token && o.status !== 'picked_up' && o.status !== 'cancelled')) return token;
+    if (!s.orders.some((o) => o.pickupToken === token && o.status === 'ready_for_pickup')) return token;
   }
 }
 
@@ -484,6 +494,38 @@ export const memoryRepo: Repo = {
       .sort((a, b) => a.productName.localeCompare(b.productName, 'zh-Hant') || a.expiresOn.localeCompare(b.expiresOn));
   },
 
+  async createLot(input: CreateLotInput, actorId: string) {
+    const s = db();
+    const lotNo = input.lotNo.trim();
+    if (!s.products.some((p) => p.id === input.productId)) return { ok: false, message: '找不到指定的商品' };
+    if (!s.locations.some((l) => l.id === input.locationId)) return { ok: false, message: '找不到指定的庫存據點' };
+    if (!lotNo) return { ok: false, message: '請填寫批號' };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.expiresOn)) return { ok: false, message: '請選擇有效期限' };
+    if (!Number.isInteger(input.qty) || input.qty <= 0) return { ok: false, message: '進貨數量必須大於 0' };
+    if (s.lots.some((l) => l.productId === input.productId && l.locationId === input.locationId && l.lotNo === lotNo)) {
+      return { ok: false, message: '此商品在該據點已有相同批號' };
+    }
+    const lot: InventoryLot = {
+      id: randomUUID(),
+      productId: input.productId,
+      locationId: input.locationId,
+      lotNo,
+      expiresOn: input.expiresOn,
+      qty: input.qty,
+    };
+    s.lots.push(lot);
+    const actor = s.members.find((m) => m.id === actorId)?.displayName ?? '管理者';
+    s.adjustments.unshift({
+      id: randomUUID(),
+      lotId: lot.id,
+      delta: input.qty,
+      reason: '新批次入庫',
+      actor,
+      createdAt: new Date().toISOString(),
+    });
+    return { ok: true, lot: clone(lot) };
+  },
+
   async listAdjustments() {
     return clone(db().adjustments);
   },
@@ -500,11 +542,45 @@ export const memoryRepo: Repo = {
     return { ok: true };
   },
 
+  async createProduct(input: CreateProductInput) {
+    const s = db();
+    const slug = input.slug.trim().toLowerCase();
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) {
+      return { ok: false, message: '商品代碼僅限小寫英文、數字與連字號' };
+    }
+    if (s.products.some((p) => p.slug === slug)) {
+      return { ok: false, message: '這個商品代碼已被使用，請換一個' };
+    }
+    const product: Product = {
+      id: randomUUID(),
+      slug,
+      name: input.name,
+      category: input.category,
+      description: input.description,
+      price: input.price,
+      servings: input.servings,
+      netWeightG: input.netWeightG,
+      ingredients: [...input.ingredients],
+      allergens: [...input.allergens],
+      storage: input.storage,
+      shelfLifeDays: input.shelfLifeDays,
+      heating: [...input.heating],
+      tone: input.tone ?? '#8E3B2A',
+      imageUrl: input.imageUrl ?? null,
+      status: isLabelComplete(input) ? 'ready' : 'draft',
+      isActive: false,
+    };
+    s.products.push(product);
+    return { ok: true, product: clone(product) };
+  },
+
   async updateProduct(slug, u: LabelUpdate) {
     const s = db();
     const p = s.products.find((x) => x.slug === slug);
     if (!p) throw new Error('Product not found');
-    Object.assign(p, u);
+    const { imageUrl, ...rest } = u;
+    Object.assign(p, rest);
+    if (imageUrl !== undefined) p.imageUrl = imageUrl;
     p.status = isLabelComplete(p) ? 'ready' : 'draft';
     if (p.status === 'draft') p.isActive = false;
     return clone(p);
@@ -524,6 +600,14 @@ export const memoryRepo: Repo = {
     return s.orders.map((o) => ({ order: clone(o), customerName: s.members.find((m) => m.id === o.memberId)?.displayName ?? '現場顧客' }));
   },
 
+  async getAdminOrder(orderId: string): Promise<AdminOrderRow | null> {
+    const s = db();
+    sweepExpired(s);
+    const o = s.orders.find((x) => x.id === orderId);
+    if (!o) return null;
+    return { order: clone(o), customerName: s.members.find((m) => m.id === o.memberId)?.displayName ?? '現場顧客' };
+  },
+
   async advanceOrder(orderId, to: OrderStatus) {
     const o = db().orders.find((x) => x.id === orderId);
     if (!o) return { ok: false, message: '找不到訂單' };
@@ -532,11 +616,79 @@ export const memoryRepo: Repo = {
     return { ok: true };
   },
 
+  async cancelOrder(orderId: string, actorId: string, isAdmin: boolean) {
+    const s = db();
+    sweepExpired(s);
+    const o = s.orders.find((x) => x.id === orderId);
+    if (!o) return { ok: false, message: '找不到訂單' };
+    if (!isAdmin && o.memberId !== actorId) return { ok: false, message: '無權限取消此訂單' };
+    if (o.status !== 'pending_payment') return { ok: false, message: '只有待付款訂單才能取消' };
+    s.reservations = s.reservations.filter((r) => r.orderId !== o.id);
+    if (o.memberId && o.pointsUsed > 0) {
+      addPoints(s, o.memberId, o.pointsUsed, `訂單 ${o.number} 取消，退回折抵點數`, o.id);
+    }
+    o.status = 'cancelled';
+    o.expiresAt = null;
+    return { ok: true };
+  },
+
+  async refundOrder(orderId: string, actorId: string) {
+    const s = db();
+    const o = s.orders.find((x) => x.id === orderId);
+    if (!o) return { ok: false, message: '找不到訂單' };
+    const preHandoff: OrderStatus[] = ['paid', 'preparing', 'ready_for_pickup'];
+    const postHandoff: OrderStatus[] = ['shipped', 'delivered', 'picked_up'];
+    if (!preHandoff.includes(o.status) && !postHandoff.includes(o.status)) {
+      return { ok: false, message: '目前訂單狀態無法退款' };
+    }
+
+    let restocked = false;
+    if (preHandoff.includes(o.status)) {
+      const targetLocation = o.fulfillment === 'pickup' ? (o.pickupLocationId ?? resolveFulfillmentLocationId('pickup', s.locations)) : resolveFulfillmentLocationId('delivery', s.locations);
+      const actor = s.members.find((m) => m.id === actorId)?.displayName ?? '管理者';
+      for (const item of [...o.items].sort((a, b) => a.productId.localeCompare(b.productId))) {
+        const lot = sellableLotsAt(s, item.productId, targetLocation).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn) || a.id.localeCompare(b.id))[0];
+        if (lot) {
+          lot.qty += item.qty;
+          s.adjustments.unshift({
+            id: randomUUID(),
+            lotId: lot.id,
+            delta: item.qty,
+            reason: `訂單 ${o.number} 退款回補`,
+            actor,
+            createdAt: new Date().toISOString(),
+          });
+          restocked = true;
+        }
+      }
+    }
+
+    if (o.memberId) {
+      if (o.pointsUsed > 0) {
+        addPoints(s, o.memberId, o.pointsUsed, `訂單 ${o.number} 退款，退回折抵點數`, o.id);
+      }
+      const earned = pointsEarnedFor(o.total);
+      if (earned > 0) {
+        const member = s.members.find((m) => m.id === o.memberId);
+        const clawback = Math.min(member?.points ?? 0, earned);
+        if (clawback > 0) {
+          addPoints(s, o.memberId, -clawback, `訂單 ${o.number} 退款，收回累點`, o.id);
+        }
+      }
+    }
+
+    o.status = 'refunded';
+    o.expiresAt = null;
+    return { ok: true, restocked };
+  },
+
   async listEventStats(): Promise<EventStats[]> {
     const s = db();
     return s.events
       .map((event) => {
-        const orders = s.orders.filter((o) => o.eventId === event.id && o.status !== 'pending_payment' && o.status !== 'cancelled');
+        const orders = s.orders.filter(
+          (o) => o.eventId === event.id && o.status !== 'pending_payment' && o.status !== 'cancelled' && o.status !== 'refunded',
+        );
         return { event: clone(event), orders: orders.length, revenue: orders.reduce((sum, o) => sum + o.total, 0) };
       })
       .sort((a, b) => b.event.eventDate.localeCompare(a.event.eventDate));

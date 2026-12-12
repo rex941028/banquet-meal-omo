@@ -5,21 +5,21 @@ insert into public.locations (id, type, name) values
   ('wh-main', 'warehouse', '中央冷凍倉'),
   ('st-hall', 'store', '會館門市冷凍櫃');
 
-insert into public.products (id, slug, name, category, description, price, servings, net_weight_g, ingredients, allergens, storage, shelf_life_days, heating, tone, status, is_active) values
+insert into public.products (id, slug, name, category, description, price, servings, net_weight_g, ingredients, allergens, storage, shelf_life_days, heating, tone, image_url, status, is_active) values
   ('11111111-0000-4000-8000-000000000001', 'fo-tiao-qiang', '佛跳牆', '湯品', '干貝、鮑魚、豬腳與芋頭慢燉，宴席上最先被舀空的那一甕。', 1280, '4–6 人份', 1800,
    '{豬腳,芋頭,干貝,鮑魚,香菇,栗子,排骨,高湯}', '{甲殼類,軟體動物}', '冷凍 −18°C 以下保存', 365,
-   '{"冷藏解凍 12 小時，或連袋放入冷水 1 小時","倒入鍋中，中火加熱至沸騰","轉小火續煮 10 分鐘即可上桌"}', '#8E3B2A', 'ready', true),
+   '{"冷藏解凍 12 小時，或連袋放入冷水 1 小時","倒入鍋中，中火加熱至沸騰","轉小火續煮 10 分鐘即可上桌"}', '#8E3B2A', '/images/products/fo-tiao-qiang.jpg', 'ready', true),
   ('11111111-0000-4000-8000-000000000002', 'hong-xun-mi-gao', '紅蟳米糕', '主食', '整隻紅蟳鋪在油飯上蒸透，米粒吸滿蟹膏香。', 880, '4 人份', 1200,
    '{糯米,紅蟳,香菇,蝦米,油蔥酥,醬油}', '{甲殼類,大豆}', '冷凍 −18°C 以下保存', 180,
-   '{"不需解凍，連盤放入電鍋","外鍋加 2 杯水蒸至開關跳起","燜 5 分鐘後開蓋"}', '#A0522D', 'ready', true),
+   '{"不需解凍，連盤放入電鍋","外鍋加 2 杯水蒸至開關跳起","燜 5 分鐘後開蓋"}', '#A0522D', '/images/products/hong-xun-mi-gao.jpg', 'ready', true),
   ('11111111-0000-4000-8000-000000000003', 'dong-po-rou', '東坡肉', '主菜', '五花肉滷到筷子一夾就開，醬汁可以拌兩碗飯。', 520, '4 人份', 800,
    '{豬五花,醬油,冰糖,紹興酒,蔥,薑}', '{大豆,小麥}', '冷凍 −18°C 以下保存', 180,
-   '{"冷藏解凍 8 小時","連汁倒入鍋中小火加熱 8 分鐘","翻面再加熱 3 分鐘"}', '#6E3A26', 'ready', true),
+   '{"冷藏解凍 8 小時","連汁倒入鍋中小火加熱 8 分鐘","翻面再加熱 3 分鐘"}', '#6E3A26', '/images/products/dong-po-rou.jpg', 'ready', true),
   ('11111111-0000-4000-8000-000000000004', 'yu-chi-geng', '魚翅羹', '湯品', '高湯勾芡、蟹肉與蛋花，宴席開場的那一碗。', 680, '4 人份', 1500,
    '{高湯,蟹肉,筍絲,香菇,蛋,太白粉}', '{甲殼類,蛋}', '冷凍 −18°C 以下保存', 180,
-   '{"冷藏解凍 8 小時","倒入鍋中中火加熱並持續攪拌","沸騰後轉小火 3 分鐘"}', '#7A5230', 'ready', true),
+   '{"冷藏解凍 8 小時","倒入鍋中中火加熱並持續攪拌","沸騰後轉小火 3 分鐘"}', '#7A5230', '/images/products/yu-chi-geng.jpg', 'ready', true),
   ('11111111-0000-4000-8000-000000000005', 'wu-liu-ju', '五柳枝', '主菜', '炸魚淋上五色蔬菜糖醋醬，宴席上的壓軸魚料理。', 760, '4 人份', null,
-   '{鱸魚,紅蘿蔔,木耳,洋蔥,青椒,糖醋醬}', '{魚類}', '', null, '{}', '#9A4A2C', 'draft', false);
+   '{鱸魚,紅蘿蔔,木耳,洋蔥,青椒,糖醋醬}', '{魚類}', '', null, '{}', '#9A4A2C', '/images/products/wu-liu-ju.jpg', 'draft', false);
 
 insert into public.inventory_lots (id, product_id, location_id, lot_no, expires_on, qty) values
   ('lot-1', '11111111-0000-4000-8000-000000000001', 'wh-main', 'FTQ-A01', current_date + 300, 10),

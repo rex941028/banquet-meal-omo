@@ -289,6 +289,32 @@ export const supabaseRepo: Repo = {
     })) satisfies (InventoryLot & { productName: string; locationName: string })[];
   },
 
+  async createLot(input) {
+    const sb = await createServerSupabase();
+    const res = must(
+      await sb.rpc('create_inventory_lot', {
+        p_product: input.productId,
+        p_location: input.locationId,
+        p_lot_no: input.lotNo,
+        p_expires_on: input.expiresOn,
+        p_qty: input.qty,
+      }),
+    ) as Row;
+    if (!res.ok) return { ok: false, message: (res.message as string | undefined) ?? '新增批號失敗' };
+    const row = must(await sb.from('inventory_lots').select('*').eq('id', res.lot_id as string).single()) as Row;
+    return {
+      ok: true,
+      lot: {
+        id: row.id as string,
+        productId: row.product_id as string,
+        locationId: row.location_id as string,
+        lotNo: row.lot_no as string,
+        expiresOn: row.expires_on as string,
+        qty: row.qty as number,
+      },
+    };
+  },
+
   async listAdjustments(): Promise<StockAdjustment[]> {
     const sb = await createServerSupabase();
     const rows = must(await sb.from('stock_adjustments').select('*, members(display_name)').order('created_at', { ascending: false }).limit(20)) as Row[];
@@ -308,6 +334,39 @@ export const supabaseRepo: Repo = {
     return { ok: Boolean(res.ok), message: res.message as string | undefined };
   },
 
+  async createProduct(input) {
+    const sb = await createServerSupabase();
+    const slug = input.slug.trim().toLowerCase();
+    const complete = isLabelComplete(input);
+    const { data, error } = await sb
+      .from('products')
+      .insert({
+        slug,
+        name: input.name,
+        price: input.price,
+        servings: input.servings,
+        category: input.category,
+        description: input.description,
+        ingredients: input.ingredients,
+        allergens: input.allergens,
+        net_weight_g: input.netWeightG,
+        storage: input.storage,
+        shelf_life_days: input.shelfLifeDays,
+        heating: input.heating,
+        tone: input.tone ?? '#8E3B2A',
+        image_url: input.imageUrl ?? null,
+        status: complete ? 'ready' : 'draft',
+        is_active: false,
+      })
+      .select('*')
+      .single();
+    if (error) {
+      if (error.code === '23505') return { ok: false, message: '這個商品代碼已被使用，請換一個' };
+      return { ok: false, message: error.message };
+    }
+    return { ok: true, product: toProduct(data as Row) };
+  },
+
   async updateProduct(slug, u) {
     const sb = await createServerSupabase();
     const complete = isLabelComplete(u);
@@ -325,6 +384,7 @@ export const supabaseRepo: Repo = {
       heating: u.heating,
       status: complete ? 'ready' : 'draft',
     };
+    if (u.imageUrl !== undefined) patch.image_url = u.imageUrl;
     if (!complete) patch.is_active = false;
     const data = must(await sb.from('products').update(patch).eq('slug', slug).select('*').single()) as Row;
     return toProduct(data);
@@ -343,17 +403,41 @@ export const supabaseRepo: Repo = {
     return rows.map((r) => ({ order: toOrder(r), customerName: ((r.members as Row | null)?.display_name as string) || '現場顧客' }));
   },
 
+  async getAdminOrder(orderId: string): Promise<AdminOrderRow | null> {
+    const sb = await createServerSupabase();
+    const { data } = await sb.from('orders').select(`${ORDER_SELECT}, members(display_name)`).eq('id', orderId).maybeSingle();
+    if (!data) return null;
+    const r = data as Row;
+    return { order: toOrder(r), customerName: ((r.members as Row | null)?.display_name as string) || '現場顧客' };
+  },
+
   async advanceOrder(orderId, to) {
     const sb = await createServerSupabase();
     const res = must(await sb.rpc('advance_order', { p_order: orderId, p_to: to })) as Row;
     return { ok: Boolean(res.ok), message: res.message as string | undefined };
   },
 
+  async cancelOrder(orderId) {
+    const sb = await createServerSupabase();
+    const { data, error } = await sb.rpc('cancel_order', { p_order: orderId });
+    if (error) return { ok: false, message: error.code === '42501' ? '無權限取消此訂單' : error.message };
+    const res = data as Row;
+    return { ok: Boolean(res.ok), message: res.message as string | undefined };
+  },
+
+  async refundOrder(orderId) {
+    const sb = await createServerSupabase();
+    const { data, error } = await sb.rpc('refund_order', { p_order: orderId });
+    if (error) return { ok: false, message: error.code === '42501' ? '無權限執行退款' : error.message };
+    const res = data as Row;
+    return { ok: Boolean(res.ok), restocked: Boolean(res.restocked), message: res.message as string | undefined };
+  },
+
   async listEventStats(): Promise<EventStats[]> {
     const sb = await createServerSupabase();
     const events = (must(await sb.from('events').select('*').order('event_date', { ascending: false })) as Row[]).map(toEvent);
     const orders = must(
-      await sb.from('orders').select('event_id, total').not('event_id', 'is', null).not('status', 'in', '(pending_payment,cancelled)'),
+      await sb.from('orders').select('event_id, total').not('event_id', 'is', null).not('status', 'in', '(pending_payment,cancelled,refunded)'),
     ) as Row[];
     return events.map((event) => {
       const mine = orders.filter((o) => o.event_id === event.id);

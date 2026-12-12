@@ -5,6 +5,7 @@ import type { CreateOrderInput } from '@/types/contracts';
 
 const shopper = DEMO_MEMBERS[0]!;
 const staff = DEMO_MEMBERS[1]!;
+const admin = DEMO_MEMBERS[2]!;
 const address = { recipient: '陳小美', city: '新北市', district: '新莊區', line: '中正路 1 號' };
 const order = (over: Partial<CreateOrderInput> = {}): CreateOrderInput => ({
   memberId: shopper.id,
@@ -184,5 +185,204 @@ describe('demo data driver mirrors the database functions', () => {
       staff.id,
     );
     expect(overPos.ok).toBe(false);
+  });
+
+  it('creates draft or ready products, preserves existing images, and rejects duplicate slugs', async () => {
+    const draft = await memoryRepo.createProduct({
+      slug: 'ba-bao-fan',
+      name: '八寶飯',
+      price: 420,
+      servings: '6 人份',
+      category: '甜點',
+      description: '喜宴壓軸甜米糕',
+      ingredients: ['糯米', '紅豆沙'],
+      allergens: [],
+      netWeightG: null,
+      storage: '',
+      shelfLifeDays: null,
+      heating: ['電鍋蒸 15 分鐘'],
+      imageUrl: 'data:image/png;base64,AAA=',
+    });
+    expect(draft.ok).toBe(true);
+    if (draft.ok) {
+      expect(draft.product).toMatchObject({
+        slug: 'ba-bao-fan',
+        status: 'draft',
+        isActive: false,
+        imageUrl: 'data:image/png;base64,AAA=',
+      });
+    }
+
+    const dup = await memoryRepo.createProduct({
+      slug: 'ba-bao-fan',
+      name: '重複八寶飯',
+      price: 420,
+      servings: '6 人份',
+      category: '甜點',
+      description: '',
+      ingredients: ['糯米'],
+      allergens: ['無'],
+      netWeightG: 600,
+      storage: '冷凍 -18°C',
+      shelfLifeDays: 180,
+      heating: [],
+    });
+    expect(dup.ok).toBe(false);
+
+    // Updating without imageUrl keeps the previous image; passing a new one replaces it.
+    const kept = await memoryRepo.updateProduct('ba-bao-fan', {
+      name: '古早味八寶飯',
+      price: 450,
+      servings: '6 人份',
+      category: '甜點',
+      description: '喜宴壓軸甜米糕',
+      ingredients: ['糯米', '紅豆沙'],
+      allergens: ['無'],
+      netWeightG: 600,
+      storage: '冷凍 -18°C',
+      shelfLifeDays: 180,
+      heating: ['電鍋蒸 15 分鐘'],
+    });
+    expect(kept.status).toBe('ready');
+    expect(kept.imageUrl).toBe('data:image/png;base64,AAA=');
+
+    const replaced = await memoryRepo.updateProduct('ba-bao-fan', {
+      name: '古早味八寶飯',
+      price: 450,
+      servings: '6 人份',
+      category: '甜點',
+      description: '喜宴壓軸甜米糕',
+      ingredients: ['糯米', '紅豆沙'],
+      allergens: ['無'],
+      netWeightG: 600,
+      storage: '冷凍 -18°C',
+      shelfLifeDays: 180,
+      heating: ['電鍋蒸 15 分鐘'],
+      imageUrl: '/images/products/ba-bao-fan.jpg',
+    });
+    expect(replaced.imageUrl).toBe('/images/products/ba-bao-fan.jpg');
+  });
+
+  it('creates inventory lots with audit logs, rejects trimmed duplicates, and keeps expired lots unsellable', async () => {
+    const productId = SEED_PRODUCTS[2]!.id; // dong-po-rou (1 in warehouse)
+    const added = await memoryRepo.createLot(
+      {
+        productId,
+        locationId: WAREHOUSE_ID,
+        lotNo: ' DPR-NEW01 ',
+        expiresOn: '2028-01-01',
+        qty: 4,
+      },
+      admin.id,
+    );
+    expect(added.ok).toBe(true);
+    if (added.ok) {
+      expect(added.lot.lotNo).toBe('DPR-NEW01');
+    }
+    expect((await memoryRepo.getProduct('dong-po-rou'))?.availableByLocation[WAREHOUSE_ID]).toBe(5);
+    const adjustments = await memoryRepo.listAdjustments();
+    expect(adjustments[0]).toMatchObject({ delta: 4, reason: '新批次入庫', actor: admin.displayName });
+
+    const dup = await memoryRepo.createLot(
+      {
+        productId,
+        locationId: WAREHOUSE_ID,
+        lotNo: 'DPR-NEW01',
+        expiresOn: '2028-02-01',
+        qty: 2,
+      },
+      admin.id,
+    );
+    expect(dup.ok).toBe(false);
+
+    const expired = await memoryRepo.createLot(
+      {
+        productId,
+        locationId: WAREHOUSE_ID,
+        lotNo: 'DPR-OLD01',
+        expiresOn: '2020-01-01',
+        qty: 7,
+      },
+      admin.id,
+    );
+    expect(expired.ok).toBe(true);
+    expect((await memoryRepo.getProduct('dong-po-rou'))?.availableByLocation[WAREHOUSE_ID]).toBe(5);
+  });
+
+  it('cancels pending orders for owner or admin, rejects others, and restores stock and points', async () => {
+    const placed = await memoryRepo.placeOrder(order({ lines: [{ slug: 'dong-po-rou', qty: 1 }], usePoints: true }));
+    if (!placed.ok) throw new Error(placed.message);
+    expect((await memoryRepo.getProduct('dong-po-rou'))?.availableByLocation[WAREHOUSE_ID]).toBe(0);
+    expect((await memoryRepo.getMember(shopper.id))?.points).toBe(120 - placed.order.pointsUsed);
+
+    const other = await memoryRepo.cancelOrder(placed.order.id, staff.id, false);
+    expect(other.ok).toBe(false);
+
+    const ok = await memoryRepo.cancelOrder(placed.order.id, shopper.id, false);
+    expect(ok.ok).toBe(true);
+    expect((await memoryRepo.getOrder(placed.order.id))?.status).toBe('cancelled');
+    expect((await memoryRepo.getProduct('dong-po-rou'))?.availableByLocation[WAREHOUSE_ID]).toBe(1);
+    expect((await memoryRepo.getMember(shopper.id))?.points).toBe(120);
+
+    const again = await memoryRepo.cancelOrder(placed.order.id, admin.id, true);
+    expect(again.ok).toBe(false);
+  });
+
+  it('refunds pre-handoff orders with restock, settles points, invalidates pickup redemption, and excludes event revenue', async () => {
+    const placed = await memoryRepo.placeOrder(
+      order({
+        lines: [{ slug: 'fo-tiao-qiang', qty: 1 }],
+        fulfillment: 'pickup',
+        eventId: 'ajie-xiaowen',
+        channel: 'qr',
+        usePoints: true,
+        shippingAddress: null,
+      }),
+    );
+    if (!placed.ok) throw new Error(placed.message);
+    const paid = await memoryRepo.commitPayment({
+      merchantTradeNo: placed.order.number,
+      tradeAmount: placed.order.total,
+      success: true,
+      raw: {},
+    });
+    if (!paid.ok) throw new Error('commit failed');
+    const token = paid.order.pickupToken!;
+    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.availableByLocation[STORE_ID]).toBe(3);
+
+    const beforeStats = (await memoryRepo.listEventStats()).find((s) => s.event.id === 'ajie-xiaowen');
+    expect(beforeStats?.orders).toBe(1);
+
+    const refund = await memoryRepo.refundOrder(placed.order.id, admin.id);
+    expect(refund).toMatchObject({ ok: true, restocked: true });
+    expect((await memoryRepo.getOrder(placed.order.id))?.status).toBe('refunded');
+    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.availableByLocation[STORE_ID]).toBe(4);
+    expect((await memoryRepo.getMember(shopper.id))?.points).toBe(120);
+    expect((await memoryRepo.listAdjustments())[0]?.reason).toContain('退款回補');
+    expect((await memoryRepo.redeemPickup(token, STORE_ID, staff.id)).status).toBe('not_ready');
+    expect((await memoryRepo.refundOrder(placed.order.id, admin.id)).ok).toBe(false);
+
+    const afterStats = (await memoryRepo.listEventStats()).find((s) => s.event.id === 'ajie-xiaowen');
+    expect(afterStats?.orders).toBe(0);
+    expect(afterStats?.revenue).toBe(0);
+  });
+
+  it('refunds handed-off orders without restocking and clamps points clawback at zero, and supports getAdminOrder', async () => {
+    const sale = await memoryRepo.posSale([{ slug: 'hong-xun-mi-gao', qty: 2 }], STORE_ID, shopper.phone, staff.id);
+    if (!sale.ok) throw new Error(sale.message);
+    // Spend all shopper points on another order so balance is lower than the 17 points earned from POS.
+    const drain = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 1 }], usePoints: true }));
+    if (!drain.ok) throw new Error(drain.message);
+    expect((await memoryRepo.getMember(shopper.id))?.points).toBe(0);
+
+    const detail = await memoryRepo.getAdminOrder(sale.order.id);
+    expect(detail).toMatchObject({ customerName: shopper.displayName, order: { id: sale.order.id } });
+    expect(await memoryRepo.getAdminOrder('missing-id')).toBeNull();
+
+    const beforeStock = (await memoryRepo.getProduct('hong-xun-mi-gao'))?.availableByLocation[STORE_ID];
+    const refund = await memoryRepo.refundOrder(sale.order.id, admin.id);
+    expect(refund).toMatchObject({ ok: true, restocked: false });
+    expect((await memoryRepo.getProduct('hong-xun-mi-gao'))?.availableByLocation[STORE_ID]).toBe(beforeStock);
+    expect((await memoryRepo.getMember(shopper.id))?.points).toBe(0);
   });
 });

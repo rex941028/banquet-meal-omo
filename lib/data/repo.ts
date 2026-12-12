@@ -25,6 +25,20 @@ export interface LabelUpdate {
   storage: string;
   shelfLifeDays: number | null;
   heating: string[];
+  imageUrl?: string | null;
+}
+
+export interface CreateProductInput extends LabelUpdate {
+  slug: string;
+  tone?: string;
+}
+
+export interface CreateLotInput {
+  productId: string;
+  locationId: string;
+  lotNo: string;
+  expiresOn: string;
+  qty: number;
 }
 
 export type PosSaleResult =
@@ -85,12 +99,17 @@ export interface Repo {
   // Admin
   listLocations(): Promise<Location[]>;
   listLots(): Promise<(InventoryLot & { productName: string; locationName: string })[]>;
+  createLot(input: CreateLotInput, actorId: string): Promise<{ ok: true; lot: InventoryLot } | { ok: false; message: string }>;
   listAdjustments(): Promise<StockAdjustment[]>;
   adjustStock(lotId: string, delta: number, reason: string, actorId: string): Promise<{ ok: boolean; message?: string }>;
+  createProduct(input: CreateProductInput): Promise<{ ok: true; product: Product } | { ok: false; message: string }>;
   updateProduct(slug: string, update: LabelUpdate): Promise<Product>;
   setProductActive(slug: string, active: boolean): Promise<{ ok: boolean; message?: string }>;
   listAllOrders(): Promise<AdminOrderRow[]>;
+  getAdminOrder(orderId: string): Promise<AdminOrderRow | null>;
   advanceOrder(orderId: string, to: OrderStatus): Promise<{ ok: boolean; message?: string }>;
+  cancelOrder(orderId: string, actorId: string, isAdmin: boolean): Promise<{ ok: boolean; message?: string }>;
+  refundOrder(orderId: string, actorId: string): Promise<{ ok: boolean; restocked?: boolean; message?: string }>;
   listEventStats(): Promise<EventStats[]>;
   createEvent(input: Omit<BanquetEvent, 'id'> & { id?: string }): Promise<BanquetEvent>;
 }

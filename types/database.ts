@@ -337,8 +337,14 @@ isOneToOne: false
 "advance_order":
 { Args: { "p_order": string,"p_to": string }; Returns: Json
                            },
+"cancel_order":
+{ Args: { "p_order": string }; Returns: Json
+                           },
 "commit_payment":
 { Args: { "p_amount": number,"p_raw": Json,"p_trade_no": string }; Returns: Json
+                           },
+"create_inventory_lot":
+{ Args: { "p_expires_on": string,"p_location": string,"p_lot_no": string,"p_product": string,"p_qty": number }; Returns: Json
                            },
 "current_role_name":
 { Args: Record<PropertyKey, never>; Returns: string
@@ -362,6 +368,9 @@ isOneToOne: false
                            },
 "redeem_pickup":
 { Args: { "p_commit"?: boolean,"p_location": string,"p_token": string }; Returns: Json
+                           },
+"refund_order":
+{ Args: { "p_order": string }; Returns: Json
                            },
 "release_expired":
 { Args: Record<PropertyKey, never>; Returns: number

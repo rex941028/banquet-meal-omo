@@ -1,23 +1,45 @@
 ---
 name: supabase-migration
-description: Safely add or change Supabase tables, RLS policies, and stock/order DB functions with a migration, regenerated types, and policy tests.
+description: Safely add or modify Supabase tables, RLS policies, and stock/order/voucher DB functions with a migration, regenerated types, upgrade verification, and pgTAP + concurrency tests.
 ---
 
 # Supabase Migration Workflow
 
+## Cross-Module Inventory & Preorder Lifecycle Rules (Target Specification)
+All stock, preorder hold, voucher, and pickup fulfillment migrations must enforce these state invariants (example: lot physical qty `10`, customer orders `2`):
+
+| Operation | Physical Qty | Reserved Qty | Available Qty | Expected Acceptance Result |
+|---|---:|---:|---:|---|
+| Add to cart | 10 | 0 | 10 | Cart never reserves stock. |
+| Submit bank-transfer order (`31.2`) | 10 | 2 | 8 | Single order created; server-side 24h payment countdown starts. |
+| Path A: Unpaid & 24h countdown hits 0 | 10 | 2 | 8 | Cron/expiry must **not** auto-cancel or restock transfer orders. |
+| Path A: Staff confirms cancellation | 10 | 0 | 10 | Releases hold **exactly once**; retries must not restock again. |
+| Path B: Staff confirms transfer before expiry (`33.3`) | 10 | 2 | 8 | Records confirmer, timestamp, result; issues unique pickup voucher (does NOT deduct physical qty yet). |
+| Path B: Staff redeems pickup (`31.3` / `33.2`) | 8 | 0 | 8 | Single atomic TX deducts physical qty, clears hold, binds lot, sets `picked_up`, invalidates voucher. |
+
+> Note: Store POS (`pos_sale`) deducts store physical qty immediately and does not enter preorder pickup hold. Behavioral shifts from legacy payment-time deduction to transfer confirm + voucher + pickup-time physical deduction must be introduced via a **new timestamped migration**, never by editing already-applied migrations.
+
+## Current RPC Inventory (Check Before Modifying)
+- Ordering & Payment: `place_order`, `commit_payment`, `release_expired`, `cancel_order`, `refund_order`
+- Store & POS: `redeem_pickup`, `pos_sale`, `lookup_member_for_pos`
+- Admin & Catalog: `create_inventory_lot`, `adjust_stock`, `advance_order`, `product_availability`
+- Guest Reviews: `submit_product_review` (internal helpers prefixed with `_` must revoke execute from `public, anon, authenticated`)
+
 ## Workflow Steps
-1. **Review:** read the data model in `docs/ARCHITECTURE.md` section 4 and domain rules in section 5 before changing schema.
-2. **Create migration:** `npx supabase migration new <description>`; write SQL in the generated file under `supabase/migrations/`.
+1. **Review:** Read `docs/ARCHITECTURE.md` §4–§5 and the cross-module table above before editing SQL.
+2. **Create migration:** `npx supabase migration new <description>` under `supabase/migrations/`:
    - Money columns: `integer` (TWD). Never `numeric` with decimals or `float`.
    - Enable RLS on every new table: `alter table <t> enable row level security;`
-   - Write least-privilege policies (owner via `auth.uid()`, staff/admin via role claim). `using (true)` for write is banned.
-   - Stock changes go through `security definer` functions (`reserve_stock`, `commit_stock`, `release_stock`) that lock rows (`select ... for update`) inside one transaction.
-3. **Apply locally:** `npx supabase db reset` (re-runs migrations and `seed.sql`).
-4. **Regenerate types:** `npx supabase gen types typescript --local > types/database.ts`.
-5. **Test policies:** add tests proving an anonymous user and a different member cannot read or modify another member's orders or profile, and that concurrent orders cannot oversell stock.
-6. **Docs:** update the table list in `docs/ARCHITECTURE.md` if tables or columns changed.
+   - Least-privilege RLS only (never `using (true)` for writes); mutations go through `security definer` RPCs with `set search_path = public`, explicit `auth.uid()` / role guards, and `select ... for update` locking.
+3. **Apply locally:** `$env:SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN = "test"; npx supabase db reset`
+   - Also verify upgrade safety on an existing database where prior migrations are already applied (never modify historical migration files).
+4. **Regenerate types (UTF-8 LF, no BOM):**
+   - Run `npm run db:types` (do **not** use PowerShell `>` redirection, which produces UTF-16LE BOM + CRLF and fails CI `diff -q`).
+5. **Test policies & concurrency (`supabase/tests/`):**
+   - Cover: unauthorized (`anon` / wrong member / non-staff) rejection, duplicate payment confirmation idempotency, duplicate pickup redemption refusal, wrong-store / invalid-lot rejection, and concurrent contention (`node supabase/tests/stock-concurrency.mjs`).
+6. **Docs:** Update table & RPC lists in `docs/ARCHITECTURE.md`.
 
 ## Acceptance Criteria
-- Migration applies cleanly on a fresh `db reset`.
-- `types/database.ts` is regenerated and the project type-checks.
-- RLS and oversell tests pass.
+- Fresh `npx supabase db reset` AND upgrade from previous migration both succeed cleanly.
+- `types/database.ts` matches `supabase gen types typescript --local` byte-for-byte in CI (`diff -q`).
+- `npm run typecheck`, `npx supabase test db`, and `node supabase/tests/stock-concurrency.mjs` all pass.

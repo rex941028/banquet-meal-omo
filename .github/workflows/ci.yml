@@ -40,11 +40,13 @@ jobs:
   database:
     name: Migrations, RLS and stock tests (pgTAP)
     runs-on: ubuntu-latest
+    env:
+      SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN: test
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.2.0
       - run: supabase db start
       - run: supabase db reset --local
       - run: supabase test db

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isLabelComplete, missingLabelFields, splitList } from '@/lib/products/label';
-import { defaultValidUntil, eventDiscount, isEventActive } from '@/lib/events/rules';
+import { defaultValidUntil, eventDiscount, isEventActive, resolveIncomingEventCookie } from '@/lib/events/rules';
 import { maskPhone, normalizeTwPhone } from '@/lib/utils';
 import { SEED_PRODUCTS } from '@/lib/data/seed';
 import type { BanquetEvent } from '@/types/domain';
@@ -40,5 +40,30 @@ describe('phone numbers (US-1.1, domain rule 8)', () => {
   });
   it('masks phones for display and logs', () => {
     expect(maskPhone('0912345678')).toBe('0912-***-678');
+  });
+});
+
+describe('resolveIncomingEventCookie (prefetch isolation)', () => {
+  it('extracts eventId on real document navigation to /e/[eventId]', () => {
+    expect(resolveIncomingEventCookie('/e/ajie-xiaowen', new Headers())).toBe('ajie-xiaowen');
+    expect(resolveIncomingEventCookie('/e/ajie-xiaowen/', new Headers())).toBe('ajie-xiaowen');
+    expect(resolveIncomingEventCookie('/products/hong-xun-mi-gao', new Headers())).toBeNull();
+    expect(resolveIncomingEventCookie('/', new Headers())).toBeNull();
+    expect(resolveIncomingEventCookie('/e/ajie-xiaowen', new Headers({ 'next-router-prefetch': '   ' }))).toBe('ajie-xiaowen');
+  });
+
+  it('ignores Next.js 15 and browser prefetch requests so normal shoppers do not get banquet cookies', () => {
+    const cases = [
+      new Headers({ 'next-router-prefetch': '1' }),
+      new Headers({ 'next-router-prefetch': '2' }),
+      new Headers({ 'next-router-segment-prefetch': '/_tree' }),
+      new Headers({ 'x-middleware-prefetch': '1' }),
+      new Headers({ purpose: 'prefetch' }),
+      new Headers({ Purpose: 'PREFETCH' }),
+      new Headers({ 'sec-purpose': 'Prefetch;prerender' }),
+    ];
+    for (const headers of cases) {
+      expect(resolveIncomingEventCookie('/e/ajie-xiaowen', headers)).toBeNull();
+    }
   });
 });

@@ -20,3 +20,23 @@ export function defaultValidUntil(eventDate: string): string {
   // 23:59:59 in UTC+8 is 15:59:59Z.
   return new Date(Date.UTC(y, m - 1, d + EVENT_VALID_DAYS, 15, 59, 59)).toISOString();
 }
+
+const EVENT_PATH_RE = /^\/e\/([a-z0-9-]{1,64})\/?$/;
+const PREFETCH_HEADER_NAMES = ['next-router-prefetch', 'next-router-segment-prefetch', 'x-middleware-prefetch'] as const;
+
+/** Detects Next.js 15 / browser prefetch requests that must not mutate session cookies. */
+export function isPrefetchHeaders(headers: Pick<Headers, 'get'>): boolean {
+  for (const name of PREFETCH_HEADER_NAMES) {
+    if ((headers.get(name) ?? '').trim() !== '') return true;
+  }
+  const purpose = (headers.get('purpose') ?? '').toLowerCase();
+  const secPurpose = (headers.get('sec-purpose') ?? '').toLowerCase();
+  return purpose.includes('prefetch') || secPurpose.includes('prefetch');
+}
+
+/** Extracts the banquet event id only for real page navigations to `/e/[eventId]`. */
+export function resolveIncomingEventCookie(pathname: string, headers: Pick<Headers, 'get'>): string | null {
+  if (isPrefetchHeaders(headers)) return null;
+  const match = pathname.match(EVENT_PATH_RE);
+  return match?.[1] ?? null;
+}

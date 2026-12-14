@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { EVENT_COOKIE, EVENT_COOKIE_MAX_AGE } from '@/lib/events/rules';
+import { EVENT_COOKIE, EVENT_COOKIE_MAX_AGE, resolveIncomingEventCookie } from '@/lib/events/rules';
 
 function applyEventCookie(res: NextResponse, eventId: string | null): void {
   if (!eventId) return;
@@ -19,8 +19,7 @@ function applyEventCookie(res: NextResponse, eventId: string | null): void {
  *    Server Components never lose an expired access token.
  */
 export async function middleware(req: NextRequest) {
-  const match = req.nextUrl.pathname.match(/^\/e\/([a-z0-9-]{1,64})\/?$/);
-  const eventId = match?.[1] ?? null;
+  const eventId = resolveIncomingEventCookie(req.nextUrl.pathname, req.headers);
 
   let res = NextResponse.next({ request: req });
   applyEventCookie(res, eventId);

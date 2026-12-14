@@ -34,7 +34,7 @@ export function ShopFooter() {
           </p>
           <div className="mt-1 flex flex-wrap gap-3 text-xs font-bold text-primary-hover">
             <Link href="/products" className="hover:underline">全部招牌菜</Link>
-            <Link href="/e/ajie-xiaowen" className="hover:underline">體驗喜宴桌卡</Link>
+            <Link href="/e/ajie-xiaowen" prefetch={false} className="hover:underline">體驗喜宴桌卡</Link>
             <Link href="/account" className="hover:underline">會員點數中心</Link>
           </div>
         </div>

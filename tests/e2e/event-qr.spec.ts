@@ -10,7 +10,9 @@ test('banquet QR order applies the offer and records the event', async ({ page }
 
   await page.goto('/checkout');
   await signIn(page, '0911555666');
-  await page.getByText('會館門市自取').click();
+  const pickupRadio = page.getByRole('radio', { name: /會館門市自取/ });
+  await pickupRadio.check();
+  await expect(pickupRadio).toBeChecked();
   await expect(page.getByText('−NT$100').first()).toBeVisible();
   await payInDemo(page);
 

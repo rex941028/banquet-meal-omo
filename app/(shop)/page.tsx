@@ -68,6 +68,7 @@ export default async function HomePage() {
             </Link>
             <Link
               href="/e/ajie-xiaowen"
+              prefetch={false}
               className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/40 bg-white/10 px-4 text-sm font-bold text-white backdrop-blur-xs transition-colors hover:bg-white/20"
             >
               體驗喜宴桌卡折 NT$100

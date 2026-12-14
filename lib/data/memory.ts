@@ -4,10 +4,12 @@ import type {
   BanquetEvent,
   InventoryLot,
   Location,
+  LotTrace,
   Member,
   Notification,
   Order,
   OrderStatus,
+  PickupSlot,
   PointEntry,
   Product,
   ProductReview,
@@ -19,10 +21,10 @@ import type {
 import type { AvailableLotOption, CartLine, CommitResult, CreateOrderInput, CreateOrderResult, PaymentNotification, RedeemResult } from '@/types/contracts';
 import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
 import { eventDiscount } from '@/lib/events/rules';
-import { isLabelComplete } from '@/lib/products/label';
+import { evaluatePublishReadiness, isLabelComplete } from '@/lib/products/label';
 import { isReviewableStatus, maskAuthorName } from '@/lib/reviews/mask';
 import { extractVoucherDigits, isTransferOverdue, normalizeVoucherCode } from '@/lib/vouchers/rules';
-import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedEvents, seedHistoricalOrders, seedLots, seedReviews } from './seed';
+import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedEvents, seedHistoricalOrders, seedLots, seedPickupSlots, seedReviews } from './seed';
 import { resolveFulfillmentLocationId } from '@/lib/locations/resolve';
 import {
   NEXT_STATUS,
@@ -45,6 +47,7 @@ interface Reservation {
 interface Store {
   products: Product[];
   locations: Location[];
+  pickupSlots: PickupSlot[];
   lots: InventoryLot[];
   reservations: Reservation[];
   events: BanquetEvent[];
@@ -63,6 +66,7 @@ function createStore(): Store {
   return {
     products: structuredClone(SEED_PRODUCTS),
     locations: structuredClone(SEED_LOCATIONS),
+    pickupSlots: seedPickupSlots(),
     lots: seedLots(),
     reservations: [],
     events: seedEvents(),
@@ -199,8 +203,15 @@ function addPoints(s: Store, memberId: string, delta: number, reason: string, or
   s.points.unshift({ id: randomUUID(), memberId, orderId, delta, reason, createdAt: new Date().toISOString() });
 }
 
+function releaseSlotForOrder(s: Store, order: Order): void {
+  if (!order.pickupSlotId) return;
+  const slot = s.pickupSlots.find((x) => x.id === order.pickupSlotId);
+  if (slot) slot.reserved = Math.max(0, slot.reserved - 1);
+}
+
 function release(s: Store, order: Order): void {
   s.reservations = s.reservations.filter((r) => r.orderId !== order.id);
+  releaseSlotForOrder(s, order);
   if (order.memberId && order.pointsUsed > 0) addPoints(s, order.memberId, order.pointsUsed, `訂單 ${order.number} 未付款，退回折抵點數`, order.id);
   order.status = 'cancelled';
 }
@@ -365,6 +376,14 @@ export const memoryRepo: Repo = {
     if (!member) return { ok: false, code: 'PRODUCT_UNAVAILABLE', message: '請先登入' };
 
     const locationId = resolveFulfillmentLocationId(input.fulfillment, s.locations);
+    let selectedSlot: PickupSlot | undefined;
+    if (input.fulfillment === 'pickup' && input.pickupSlotId) {
+      selectedSlot = s.pickupSlots.find((sl) => sl.id === input.pickupSlotId);
+      if (!selectedSlot || selectedSlot.locationId !== locationId || !selectedSlot.isOpen || selectedSlot.reserved >= selectedSlot.capacity) {
+        return { ok: false, code: 'SLOT_FULL', message: '此時段自取名額已滿，請改選其他時段' };
+      }
+    }
+
     const priced: { product: Product; qty: number }[] = [];
     for (const line of lines) {
       const product = s.products.find((p) => p.slug === line.slug);
@@ -395,6 +414,7 @@ export const memoryRepo: Repo = {
     });
 
     const id = randomUUID();
+    if (selectedSlot) selectedSlot.reserved += 1;
     for (const { product, qty } of priced) {
       for (const allocation of allocateStock(s, product.id, locationId, qty)) {
         s.reservations.push({ orderId: id, lotId: allocation.lot.id, qty: allocation.qty });
@@ -417,6 +437,8 @@ export const memoryRepo: Repo = {
       pointsUsed: quote.pointsUsed,
       total: quote.total,
       pickupLocationId: input.fulfillment === 'pickup' ? locationId : null,
+      pickupSlotId: input.fulfillment === 'pickup' ? (selectedSlot?.id ?? null) : null,
+      pickupSlotLabel: input.fulfillment === 'pickup' ? (selectedSlot?.label ?? null) : null,
       pickupToken: null,
       pickedUpAt: null,
       shippingAddress: input.shippingAddress,
@@ -643,6 +665,7 @@ export const memoryRepo: Repo = {
     }
 
     s.reservations = s.reservations.filter((r) => r.orderId !== order.id);
+    releaseSlotForOrder(s, order);
     if (order.memberId && order.pointsUsed > 0) {
       addPoints(s, order.memberId, order.pointsUsed, `訂單 ${order.number} 門市取消，退回折抵點數`, order.id);
     }
@@ -824,6 +847,14 @@ export const memoryRepo: Repo = {
     return clone(db().locations);
   },
 
+  async listPickupSlots(locationId: string) {
+    return clone(
+      db()
+        .pickupSlots.filter((sl) => sl.locationId === locationId)
+        .sort((a, b) => a.slotDate.localeCompare(b.slotDate) || a.id.localeCompare(b.id)),
+    );
+  },
+
   async listLots() {
     const s = db();
     return s.lots
@@ -833,6 +864,47 @@ export const memoryRepo: Repo = {
         locationName: s.locations.find((x) => x.id === l.locationId)?.name ?? '',
       }))
       .sort((a, b) => a.productName.localeCompare(b.productName, 'zh-Hant') || a.expiresOn.localeCompare(b.expiresOn));
+  },
+
+  async getLotTrace(lotNo: string): Promise<LotTrace | null> {
+    const s = db();
+    const norm = lotNo.trim().toUpperCase();
+    if (!norm) return null;
+    const lot = s.lots
+      .filter((l) => l.lotNo.toUpperCase() === norm)
+      .sort((a, b) => b.expiresOn.localeCompare(a.expiresOn) || a.id.localeCompare(b.id))[0];
+    if (!lot) return null;
+    const p = s.products.find((x) => x.id === lot.productId);
+    if (!p) return null;
+    const today = todayTaipeiDate();
+    return {
+      lotNo: lot.lotNo,
+      origin: lot.origin?.trim() || '台灣在地嚴選',
+      supplier: lot.supplier?.trim() || '喜宴好味中央廚房嚴選供應鏈',
+      inspectedOn: lot.inspectedOn ?? null,
+      expiresOn: lot.expiresOn,
+      isExpired: lot.expiresOn < today,
+      product: {
+        slug: p.slug,
+        name: p.name,
+        category: p.category,
+        servings: p.servings,
+        netWeightG: p.netWeightG,
+        storage: p.storage,
+        shelfLifeDays: p.shelfLifeDays,
+        ingredients: [...p.ingredients],
+        allergens: [...p.allergens],
+        heating: [...p.heating],
+      },
+    };
+  },
+
+  async getLatestLotNoForProduct(productId: string): Promise<string | null> {
+    const today = todayTaipeiDate();
+    const lot = db()
+      .lots.filter((l) => l.productId === productId && l.expiresOn >= today && l.qty > 0)
+      .sort((a, b) => b.expiresOn.localeCompare(a.expiresOn) || a.id.localeCompare(b.id))[0];
+    return lot?.lotNo ?? null;
   },
 
   async createLot(input: CreateLotInput, actorId: string) {
@@ -853,6 +925,9 @@ export const memoryRepo: Repo = {
       lotNo,
       expiresOn: input.expiresOn,
       qty: input.qty,
+      origin: input.origin?.trim() || '',
+      supplier: input.supplier?.trim() || '',
+      inspectedOn: input.inspectedOn ?? todayTaipeiDate(),
     };
     s.lots.push(lot);
     const actor = s.members.find((m) => m.id === actorId)?.displayName ?? '管理者';
@@ -923,14 +998,24 @@ export const memoryRepo: Repo = {
     Object.assign(p, rest);
     if (imageUrl !== undefined) p.imageUrl = imageUrl;
     p.status = isLabelComplete(p) ? 'ready' : 'draft';
-    if (p.status === 'draft') p.isActive = false;
+    if (p.status === 'draft' || p.price <= 0) p.isActive = false;
     return clone(p);
   },
 
   async setProductActive(slug, active) {
-    const p = db().products.find((x) => x.slug === slug);
+    const s = db();
+    const p = s.products.find((x) => x.slug === slug);
     if (!p) return { ok: false, message: '找不到商品' };
-    if (active && !isLabelComplete(p)) return { ok: false, message: '食品標示未填完，無法上架' };
+    if (active) {
+      const today = todayTaipeiDate();
+      const sellableStock = s.lots
+        .filter((l) => l.productId === p.id && l.expiresOn >= today && l.qty > 0)
+        .reduce((sum, l) => sum + l.qty, 0);
+      const readiness = evaluatePublishReadiness(p, sellableStock);
+      if (!readiness.canPublish) {
+        return { ok: false, message: readiness.reasons.join('；') };
+      }
+    }
     p.isActive = active;
     return { ok: true };
   },
@@ -1047,6 +1132,7 @@ export const memoryRepo: Repo = {
     if (!isAdmin && o.memberId !== actorId) return { ok: false, message: '無權限取消此訂單' };
     if (o.status !== 'pending_payment') return { ok: false, message: '只有待付款訂單才能取消' };
     s.reservations = s.reservations.filter((r) => r.orderId !== o.id);
+    releaseSlotForOrder(s, o);
     if (o.memberId && o.pointsUsed > 0) {
       addPoints(s, o.memberId, o.pointsUsed, `訂單 ${o.number} 取消，退回折抵點數`, o.id);
     }
@@ -1067,6 +1153,7 @@ export const memoryRepo: Repo = {
 
     let restocked = false;
     if (preHandoff.includes(o.status)) {
+      releaseSlotForOrder(s, o);
       if (s.reservations.some((r) => r.orderId === o.id)) {
         s.reservations = s.reservations.filter((r) => r.orderId !== o.id);
         restocked = true;

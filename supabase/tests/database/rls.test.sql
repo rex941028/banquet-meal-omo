@@ -1,6 +1,6 @@
 -- US-8.1 / US-8.2 / domain rule 8: who can read and write what.
 begin;
-select plan(36);
+select plan(39);
 
 -- 小美 places an order so there is something to protect.
 set local role authenticated;
@@ -168,6 +168,27 @@ select is(
    where (elem -> 'order' ->> 'id') = '33333333-0000-4000-8000-000000000099'),
   '陳小美（更新）',
   'staff sees delivery bank_transfer order and customer_name via list_pending_transfers'
+);
+
+-- Phase 2B: public packaging QR trace (get_lot_trace) & pickup_slots RLS.
+reset role;
+set local role anon;
+select is(
+  public.get_lot_trace('FTQ-A01') -> 'product' ->> 'slug',
+  'fo-tiao-qiang',
+  'anon can look up packaging provenance via get_lot_trace'
+);
+select is(
+  (public.get_lot_trace('FTQ-A01') ? 'qty'),
+  false,
+  'get_lot_trace never exposes internal lot qty'
+);
+update public.pickup_slots set reserved = 0 where id = 'slot-today-eve';
+reset role;
+select is(
+  (select reserved from public.pickup_slots where id = 'slot-today-eve'),
+  4,
+  'anon cannot mutate pickup_slots reserved count'
 );
 
 select * from finish();

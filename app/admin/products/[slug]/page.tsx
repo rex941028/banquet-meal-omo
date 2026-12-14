@@ -14,7 +14,11 @@ export default async function AdminProductPage({ params }: { params: Promise<{ s
       <p className="text-sm text-muted">
         <Link href="/admin/products">商品</Link> › 編輯
       </p>
-      <ProductForm key={`${product.slug}-${product.isActive}-${product.status}`} product={product} />
+      <ProductForm
+        key={product.slug}
+        product={product}
+        availableStock={product.available}
+      />
       {product.isActive ? (
         <form action={unpublishProduct}>
           <input type="hidden" name="slug" value={product.slug} />

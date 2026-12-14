@@ -2,7 +2,7 @@
 import { useActionState, useEffect, useState } from 'react';
 import type { Product } from '@/types/domain';
 import { createProduct, saveProduct, type FormState } from '@/app/actions/admin';
-import { LABEL_FIELDS, missingLabelFields, splitList } from '@/lib/products/label';
+import { evaluatePublishReadiness, LABEL_FIELDS, splitList } from '@/lib/products/label';
 import { Badge } from '@/components/ui/badge';
 import { Input, Label, Select, Textarea } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
@@ -30,12 +30,21 @@ const EMPTY_PRODUCT: Product = {
   isActive: false,
 };
 
-/** US-2.3 / US-8.3: the publish button stays disabled until the food label is complete. */
-export function ProductForm({ product, mode = 'edit' }: { product?: Product; mode?: 'edit' | 'create' }) {
+/** US-2.3 / US-8.3 / 31.8 #38: the publish button stays disabled until labels, price > 0, and sellable stock are ready. */
+export function ProductForm({
+  product,
+  mode = 'edit',
+  availableStock = 0,
+}: {
+  product?: Product;
+  mode?: 'edit' | 'create';
+  availableStock?: number;
+}) {
   const target = product ?? EMPTY_PRODUCT;
   const isCreate = mode === 'create';
   const [state, action] = useActionState<FormState, FormData>(isCreate ? createProduct : saveProduct, null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [priceInput, setPriceInput] = useState<string>(isCreate ? '' : String(target.price));
   const [label, setLabel] = useState({
     ingredients: target.ingredients.join('、'),
     allergens: target.allergens.join('、'),
@@ -50,13 +59,20 @@ export function ProductForm({ product, mode = 'edit' }: { product?: Product; mod
     };
   }, [previewUrl]);
 
-  const missing = missingLabelFields({
-    ingredients: splitList(label.ingredients),
-    allergens: splitList(label.allergens),
-    netWeightG: label.netWeightG ? Number(label.netWeightG) : null,
-    storage: label.storage,
-    shelfLifeDays: label.shelfLifeDays ? Number(label.shelfLifeDays) : null,
-  });
+  const parsedPrice = priceInput.trim() === '' ? 0 : Number(priceInput);
+  const readiness = evaluatePublishReadiness(
+    {
+      price: Number.isFinite(parsedPrice) ? parsedPrice : 0,
+      ingredients: splitList(label.ingredients),
+      allergens: splitList(label.allergens),
+      netWeightG: label.netWeightG ? Number(label.netWeightG) : null,
+      storage: label.storage,
+      shelfLifeDays: label.shelfLifeDays ? Number(label.shelfLifeDays) : null,
+    },
+    isCreate ? 0 : availableStock,
+  );
+  const missing = readiness.missingLabels;
+  const missingTotal = missing.length + (readiness.invalidPrice ? 1 : 0) + (readiness.noStock ? 1 : 0);
   const set = (k: keyof typeof label) => (e: React.ChangeEvent<HTMLInputElement>) => setLabel((s) => ({ ...s, [k]: e.target.value }));
 
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -73,17 +89,17 @@ export function ProductForm({ product, mode = 'edit' }: { product?: Product; mod
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="flex items-center gap-3 text-2xl font-bold">
           {isCreate ? '新增商品' : target.name}
-          <Badge tone={target.isActive ? 'success' : missing.length ? 'neutral' : 'warning'}>
-            {target.isActive ? '上架中' : missing.length ? '草稿' : '可上架'}
+          <Badge tone={target.isActive ? 'success' : readiness.canPublish ? 'warning' : 'neutral'}>
+            {target.isActive ? '上架中' : readiness.canPublish ? '可上架' : missing.length ? '草稿' : '待補齊'}
           </Badge>
         </h1>
         <div className="flex gap-2">
           <SubmitButton variant="secondary" name="intent" value="save" pendingText={isCreate ? '建立中…' : '儲存中…'}>
             {isCreate ? (missing.length ? '建立草稿' : '建立商品') : '儲存'}
           </SubmitButton>
-          {!target.isActive ? (
-            <SubmitButton name="intent" value="publish" disabled={missing.length > 0} pendingText="上架中…">
-              {missing.length ? `上架（還缺 ${missing.length} 項）` : isCreate ? '建立並上架' : '儲存並上架'}
+          {!target.isActive && !isCreate ? (
+            <SubmitButton name="intent" value="publish" disabled={!readiness.canPublish} pendingText="上架中…">
+              {missingTotal ? `上架（還缺 ${missingTotal} 項）` : '儲存並上架'}
             </SubmitButton>
           ) : null}
         </div>
@@ -125,7 +141,16 @@ export function ProductForm({ product, mode = 'edit' }: { product?: Product; mod
             </div>
             <div>
               <Label htmlFor="price">售價（新台幣，整數）</Label>
-              <Input id="price" name="price" inputMode="numeric" pattern="\d+" defaultValue={isCreate ? '' : target.price} placeholder="例如 480" required />
+              <Input
+                id="price"
+                name="price"
+                inputMode="numeric"
+                pattern="\d+"
+                value={priceInput}
+                onChange={(e) => setPriceInput(e.target.value)}
+                placeholder="例如 480"
+                required
+              />
             </div>
             <div>
               <Label htmlFor="servings">份量</Label>
@@ -178,7 +203,11 @@ export function ProductForm({ product, mode = 'edit' }: { product?: Product; mod
         </section>
         <aside className="flex flex-col gap-3 rounded-[14px] border border-border bg-card p-5 lg:w-72">
           <h2 className="font-bold">上架檢查</h2>
-          <p className="text-sm text-muted">全部打勾才能上架；商品頁會原文顯示這些資訊。</p>
+          <p className="text-sm text-muted">
+            {isCreate
+              ? '新建商品尚無批號庫存；請先建立草稿，再至「庫存與批號」入庫後即可上架。'
+              : '全部打勾才能上架；商品頁會原文顯示食品標示。'}
+          </p>
           <ul className="flex flex-col gap-2">
             {LABEL_FIELDS.map((f) => {
               const ok = !missing.includes(f.key);
@@ -198,6 +227,24 @@ export function ProductForm({ product, mode = 'edit' }: { product?: Product; mod
                 </li>
               );
             })}
+            {[
+              { key: 'price', label: '售價大於 NT$0', ok: !readiness.invalidPrice, yes: '有效', no: '無效' },
+              { key: 'stock', label: '未過期可售庫存', ok: !readiness.noStock, yes: `剩 ${availableStock} 份`, no: '零庫存' },
+            ].map((item) => (
+              <li key={item.key} className="flex min-h-8 items-center gap-2.5 border-t border-border/60 pt-1.5">
+                {item.ok ? (
+                  <span className="flex size-[22px] items-center justify-center rounded-full bg-success text-white">
+                    <IconCheck size={14} />
+                  </span>
+                ) : (
+                  <span className="flex size-[22px] items-center justify-center rounded-full bg-primary-soft text-sm font-bold text-primary-hover" aria-hidden="true">
+                    !
+                  </span>
+                )}
+                <span>{item.label}</span>
+                <span className={`ml-auto text-[13px] ${item.ok ? 'text-success' : 'text-primary-hover'}`}>{item.ok ? item.yes : item.no}</span>
+              </li>
+            ))}
           </ul>
         </aside>
       </div>

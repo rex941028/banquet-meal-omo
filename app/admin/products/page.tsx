@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getRepo } from '@/lib/data';
 import { formatTWD } from '@/lib/utils';
-import { missingLabelFields } from '@/lib/products/label';
+import { evaluatePublishReadiness, missingLabelFields } from '@/lib/products/label';
 import { Badge } from '@/components/ui/badge';
 import { buttonClass } from '@/components/ui/button';
 import { ProductVisual } from '@/components/common/product-visual';
@@ -34,6 +34,7 @@ export default async function AdminProductsPage() {
           <tbody>
             {products.map((p) => {
               const missing = missingLabelFields(p).length;
+              const canPublish = evaluatePublishReadiness(p, p.available).canPublish;
               return (
                 <tr key={p.id} className="border-t border-border">
                   <td className="px-4 py-3 font-bold">
@@ -51,7 +52,9 @@ export default async function AdminProductsPage() {
                   </td>
                   <td className="px-4 py-3">{missing ? <span className="text-primary-hover">缺 {missing} 項</span> : <span className="text-success">完整</span>}</td>
                   <td className="px-4 py-3">
-                    <Badge tone={p.isActive ? 'success' : missing ? 'neutral' : 'warning'}>{p.isActive ? '上架中' : missing ? '草稿' : '可上架'}</Badge>
+                    <Badge tone={p.isActive ? 'success' : canPublish ? 'warning' : 'neutral'}>
+                      {p.isActive ? '上架中' : canPublish ? '可上架' : missing ? '草稿' : '待補齊'}
+                    </Badge>
                   </td>
                   <td className="px-4 py-3 text-right">
                     <Link href={`/admin/products/${p.slug}`} className="inline-flex min-h-10 items-center font-bold">

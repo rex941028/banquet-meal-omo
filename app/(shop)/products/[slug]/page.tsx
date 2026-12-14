@@ -24,7 +24,10 @@ export default async function ProductPage({ params }: Props) {
   const [product, allProducts, cart] = await Promise.all([repo.getProduct(slug), repo.listProducts(), readCart()]);
   if (!product || !product.isActive) notFound();
 
-  const reviews = await repo.listProductReviews(product.id);
+  const [reviews, latestLotNo] = await Promise.all([
+    repo.listProductReviews(product.id),
+    repo.getLatestLotNoForProduct(product.id),
+  ]);
   const reviewCount = reviews.length;
   const avgRating = reviewCount > 0 ? Math.round((reviews.reduce((s, r) => s + r.rating, 0) / reviewCount) * 10) / 10 : 0;
 
@@ -94,6 +97,13 @@ export default async function ProductPage({ params }: Props) {
               <dt className="text-muted">有效期限</dt>
               <dd>冷凍 {product.shelfLifeDays} 天，日期見包裝</dd>
             </dl>
+            {latestLotNo ? (
+              <div className="mt-2 border-t border-border pt-2">
+                <Link href={`/trace/${encodeURIComponent(latestLotNo)}`} className="text-sm font-bold text-primary hover:underline">
+                  查看最新批次產銷履歷與包裝 QR（{latestLotNo}）
+                </Link>
+              </div>
+            ) : null}
           </Card>
 
           <StickyActionBar>

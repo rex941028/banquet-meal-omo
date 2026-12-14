@@ -114,3 +114,75 @@ try {
     `);
   }
 }
+
+// Second concurrency race (31.7 #18 / 31.5 #26): two customers compete for the last pickup slot quota.
+const slotProduct = randomUUID();
+const slotSlug = `slot-race-${slotProduct}`;
+const slotId = `slot-${slotProduct}`;
+let slotFirst;
+let slotSecond;
+let slotSeeded = false;
+try {
+  await sql(`
+    begin;
+    insert into public.products (id, slug, name, price, status, is_active)
+      values ('${slotProduct}', '${slotSlug}', 'Slot race fixture', 100, 'ready', true);
+    insert into public.inventory_lots (id, product_id, location_id, lot_no, expires_on, qty)
+      values ('${slotSlug}', '${slotProduct}', 'st-hall', '${slotSlug}', current_date + 30, 5);
+    insert into public.pickup_slots (id, location_id, slot_date, label, capacity, reserved, is_open)
+      values ('${slotId}', 'st-hall', current_date + 1, '併發測試時段', 1, 0, true);
+    commit;
+  `);
+  slotSeeded = true;
+  slotFirst = connect();
+  slotFirst.child.stdin.write(`
+    begin;
+    set local statement_timeout = '12s';
+    set local role authenticated;
+    set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+    select public.place_order('[{"slug":"${slotSlug}","qty":1}]',
+      'pickup', null, false, 'bank_transfer', null, 'online', '${slotId}') ->> 'ok';
+  `);
+  await waitUntil(() => slotFirst.out.trim() === 'true', 'first customer did not acquire the last slot quota');
+
+  slotSecond = connect();
+  slotSecond.child.stdin.end(`
+    begin;
+    set local statement_timeout = '12s';
+    set local application_name = '${slotSlug}';
+    set local role authenticated;
+    set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
+    select public.place_order('[{"slug":"${slotSlug}","qty":1}]',
+      'pickup', null, false, 'bank_transfer', null, 'online', '${slotId}') ->> 'code';
+    commit;
+  `);
+  await waitUntil(async () => (await sql(`
+    select exists (
+      select 1 from pg_stat_activity
+      where application_name = '${slotSlug}' and wait_event_type = 'Lock'
+    );
+  `)) === 't', 'second customer did not wait for the pickup slot lock');
+
+  slotFirst.child.stdin.end('commit;\n');
+  await finish(slotFirst);
+  assert.equal(await finish(slotSecond), 'SLOT_FULL', 'second customer must get SLOT_FULL when last slot quota is taken');
+  const slotState = await sql(`
+    select reserved from public.pickup_slots where id = '${slotId}';
+    select count(*) from public.orders where pickup_slot_id = '${slotId}';
+  `);
+  assert.equal(slotState, '1\n1', 'only one pickup order acquired the last slot quota');
+  process.stdout.write('Pickup slot contention: only one transaction gets the final slot quota.\n');
+} finally {
+  if (slotFirst && !slotFirst.child.stdin.writableEnded) slotFirst.child.stdin.end('rollback;\n');
+  await Promise.all([slotFirst?.done, slotSecond?.done]);
+  if (slotSeeded) {
+    await sql(`
+      begin;
+      delete from public.orders where pickup_slot_id = '${slotId}';
+      delete from public.pickup_slots where id = '${slotId}';
+      delete from public.inventory_lots where id = '${slotSlug}';
+      delete from public.products where id = '${slotProduct}';
+      commit;
+    `);
+  }
+}

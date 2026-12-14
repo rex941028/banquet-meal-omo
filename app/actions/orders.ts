@@ -8,6 +8,7 @@ import { getRepo } from '@/lib/data';
 import { getSession } from '@/lib/auth/session';
 import { readCart, writeCart } from '@/lib/cart/cookie';
 import { EVENT_COOKIE } from '@/lib/events/rules';
+import { resolveStoreLocationId } from '@/lib/locations/resolve';
 
 export type CheckoutState = { error: string; code?: CreateOrderErrorCode | 'AUTH' | 'INVALID'; slug?: string } | null;
 
@@ -15,6 +16,7 @@ const schema = z
   .object({
     fulfillment: z.enum(['delivery', 'pickup']),
     paymentMethod: z.enum(['bank_transfer']).default('bank_transfer'),
+    pickupSlotId: z.string().trim().max(60).optional(),
     usePoints: z.enum(['on']).optional(),
     recipient: z.string().trim().max(40).optional(),
     city: z.string().trim().max(10).optional(),
@@ -41,8 +43,19 @@ export async function createOrder(_prev: CheckoutState, formData: FormData): Pro
   const v = parsed.data;
 
   const lines = await readCart();
+  const repo = getRepo();
+  let pickupSlotId: string | null = null;
+  if (v.fulfillment === 'pickup') {
+    const storeId = resolveStoreLocationId(await repo.listLocations());
+    const pickupSlots = await repo.listPickupSlots(storeId);
+    if (pickupSlots.length > 0 && !v.pickupSlotId) {
+      return { error: '請選擇自取時段', code: 'SLOT_FULL' };
+    }
+    pickupSlotId = v.pickupSlotId || null;
+  }
+
   const eventId = (await cookies()).get(EVENT_COOKIE)?.value ?? null;
-  const result = await getRepo().placeOrder({
+  const result = await repo.placeOrder({
     memberId: member.id,
     lines,
     channel: eventId ? 'qr' : 'online',
@@ -52,6 +65,7 @@ export async function createOrder(_prev: CheckoutState, formData: FormData): Pro
     paymentMethod: v.paymentMethod,
     shippingAddress:
       v.fulfillment === 'delivery' ? { recipient: v.recipient!, city: v.city ?? '', district: v.district ?? '', line: v.line! } : null,
+    pickupSlotId,
   });
 
   if (!result.ok) return { error: result.message, code: result.code, slug: result.slug };

@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { getRepo } from '@/lib/data';
 import { requireRole } from '@/lib/auth/session';
-import { isLabelComplete, splitList } from '@/lib/products/label';
+import { splitList } from '@/lib/products/label';
 import { uploadProductImage } from '@/lib/products/image';
 import { defaultValidUntil } from '@/lib/events/rules';
 import { DEFAULT_VENUE_NAME } from '@/lib/utils';
@@ -65,8 +65,8 @@ export async function createProduct(_prev: FormState, formData: FormData): Promi
 
   const fields = toProductPayload(parsed.data);
   const publishIntent = formData.get('intent') === 'publish';
-  if (publishIntent && !isLabelComplete(fields)) {
-    return { ok: false, message: '食品標示未填完，無法直接上架；請補齊或改按「建立草稿」' };
+  if (publishIntent) {
+    return { ok: false, message: '新建商品尚無批號庫存，請先建立草稿並至「庫存與批號」入庫後再上架' };
   }
 
   const uploaded = await uploadProductImage(slugParsed.data, extractImageFile(formData));
@@ -79,13 +79,6 @@ export async function createProduct(_prev: FormState, formData: FormData): Promi
   });
   if (!created.ok) return { ok: false, message: created.message };
 
-  if (publishIntent) {
-    const activeRes = await getRepo().setProductActive(created.product.slug, true);
-    if (!activeRes.ok) {
-      revalidatePath('/', 'layout');
-      return { ok: false, message: activeRes.message ?? '無法上架' };
-    }
-  }
   revalidatePath('/', 'layout');
   redirect(`/admin/products/${created.product.slug}`);
 }
@@ -99,12 +92,27 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
   const uploaded = await uploadProductImage(slug, extractImageFile(formData));
   if (!uploaded.ok) return { ok: false, message: uploaded.message };
 
-  const product = await getRepo().updateProduct(slug, {
-    ...toProductPayload(parsed.data),
-    ...(uploaded.imageUrl !== undefined ? { imageUrl: uploaded.imageUrl } : {}),
-  });
+  const fields = toProductPayload(parsed.data);
+  const repo = getRepo();
+  const existing = await repo.getProduct(slug);
+  if (existing?.isActive && fields.price <= 0) {
+    return { ok: false, message: '上架中商品售價必須大於 NT$0，請先下架或調整售價' };
+  }
+
+  let product;
+  try {
+    product = await repo.updateProduct(slug, {
+      ...fields,
+      ...(uploaded.imageUrl !== undefined ? { imageUrl: uploaded.imageUrl } : {}),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.includes('PRODUCT_PRICE_INVALID')) return { ok: false, message: '售價必須大於 NT$0' };
+    if (msg.includes('PRODUCT_LABEL_INCOMPLETE')) return { ok: false, message: '食品標示未填完' };
+    return { ok: false, message: '儲存商品失敗，請確認欄位格式' };
+  }
   if (formData.get('intent') === 'publish') {
-    const res = await getRepo().setProductActive(slug, true);
+    const res = await repo.setProductActive(slug, true);
     revalidatePath('/', 'layout');
     return res.ok ? { ok: true, message: '已上架，商品頁已更新' } : { ok: false, message: res.message ?? '無法上架' };
   }
@@ -124,13 +132,28 @@ const createLotSchema = z.object({
   lotNo: z.string().trim().min(1, '請填寫批號').max(40, '批號不可超過 40 字元'),
   expiresOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '請選擇有效期限'),
   qty: z.coerce.number().int('進貨數量必須是整數').positive('進貨數量必須大於 0'),
+  origin: z.string().trim().max(60).optional(),
+  supplier: z.string().trim().max(60).optional(),
+  inspectedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('')),
 });
 
 export async function createLot(_prev: FormState, formData: FormData): Promise<FormState> {
   const admin = await requireRole(['admin'], '/admin/inventory');
   const parsed = createLotSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? '資料格式錯誤' };
-  const res = await getRepo().createLot(parsed.data, admin.id);
+  const res = await getRepo().createLot(
+    {
+      productId: parsed.data.productId,
+      locationId: parsed.data.locationId,
+      lotNo: parsed.data.lotNo,
+      expiresOn: parsed.data.expiresOn,
+      qty: parsed.data.qty,
+      origin: parsed.data.origin || undefined,
+      supplier: parsed.data.supplier || undefined,
+      inspectedOn: parsed.data.inspectedOn || null,
+    },
+    admin.id,
+  );
   revalidatePath('/', 'layout');
   return res.ok ? { ok: true, message: `已新增批號 ${res.lot.lotNo} 並記錄入庫異動` } : { ok: false, message: res.message };
 }

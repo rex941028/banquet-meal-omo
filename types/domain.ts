@@ -59,6 +59,40 @@ export interface InventoryLot {
   lotNo: string;
   expiresOn: string;
   qty: number;
+  origin?: string;
+  supplier?: string;
+  inspectedOn?: string | null;
+}
+
+export interface PickupSlot {
+  id: string;
+  locationId: string;
+  slotDate: string;
+  label: string;
+  capacity: number;
+  reserved: number;
+  isOpen: boolean;
+}
+
+export interface LotTrace {
+  lotNo: string;
+  origin: string;
+  supplier: string;
+  inspectedOn: string | null;
+  expiresOn: string;
+  isExpired: boolean;
+  product: {
+    slug: string;
+    name: string;
+    category: string;
+    servings: string;
+    netWeightG: number | null;
+    storage: string;
+    shelfLifeDays: number | null;
+    ingredients: string[];
+    allergens: string[];
+    heating: string[];
+  };
 }
 
 export interface BanquetEvent {
@@ -116,6 +150,7 @@ export interface Order {
   transferConfirmedBy?: string | null;
   transferConfirmedAt?: string | null;
   transferNote?: string | null;
+  pickupSlotId?: string | null;
   pickupSlotLabel?: string | null;
   temperatureChecked?: boolean;
   boundLotNo?: string | null;

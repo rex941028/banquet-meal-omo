@@ -698,4 +698,152 @@ describe('demo data driver mirrors the database functions', () => {
     const res = await memoryRepo.redeemPickup(`RD-${digits}`, STORE_ID, staff.id);
     expect(res.status).toBe('not_found');
   });
+
+  it('enforces pickup slot quota and releases it idempotently on cancel or pre-handoff refund (31.7 #18, 31.5 #26)', async () => {
+    const fullRes = await memoryRepo.placeOrder(
+      order({
+        lines: [{ slug: 'yu-chi-geng', qty: 1 }],
+        fulfillment: 'pickup',
+        paymentMethod: 'bank_transfer',
+        shippingAddress: null,
+        pickupSlotId: 'slot-today-eve',
+      }),
+    );
+    expect(fullRes).toMatchObject({ ok: false, code: 'SLOT_FULL' });
+
+    const okRes = await memoryRepo.placeOrder(
+      order({
+        lines: [{ slug: 'yu-chi-geng', qty: 1 }],
+        fulfillment: 'pickup',
+        paymentMethod: 'bank_transfer',
+        shippingAddress: null,
+        pickupSlotId: 'slot-tomorrow-eve',
+      }),
+    );
+    if (!okRes.ok) throw new Error(okRes.message);
+    expect(okRes.order.pickupSlotLabel).toBe('明日晚間 17:30–19:30');
+
+    const secondFull = await memoryRepo.placeOrder(
+      order({
+        lines: [{ slug: 'yu-chi-geng', qty: 1 }],
+        fulfillment: 'pickup',
+        paymentMethod: 'bank_transfer',
+        shippingAddress: null,
+        pickupSlotId: 'slot-tomorrow-eve',
+      }),
+    );
+    expect(secondFull).toMatchObject({ ok: false, code: 'SLOT_FULL' });
+
+    // Cancel releases slot quota once
+    expect((await memoryRepo.cancelOrder(okRes.order.id, shopper.id, false)).ok).toBe(true);
+    const slotsAfterCancel = await memoryRepo.listPickupSlots(STORE_ID);
+    const eveSlot = slotsAfterCancel.find((s) => s.id === 'slot-tomorrow-eve')!;
+    expect(eveSlot.reserved).toBe(5);
+
+    // Re-order, confirm transfer, then refund pre-handoff -> also releases slot quota
+    const okRes2 = await memoryRepo.placeOrder(
+      order({
+        lines: [{ slug: 'yu-chi-geng', qty: 1 }],
+        fulfillment: 'pickup',
+        paymentMethod: 'bank_transfer',
+        shippingAddress: null,
+        pickupSlotId: 'slot-tomorrow-eve',
+      }),
+    );
+    if (!okRes2.ok) throw new Error(okRes2.message);
+    await memoryRepo.confirmBankTransfer(okRes2.order.id, staff.id);
+    await memoryRepo.refundOrder(okRes2.order.id, admin.id);
+    const slotsAfterRefund = await memoryRepo.listPickupSlots(STORE_ID);
+    expect(slotsAfterRefund.find((s) => s.id === 'slot-tomorrow-eve')?.reserved).toBe(5);
+  });
+
+  it('blocks publishing products with zero stock, invalid price, or expired-only lots (31.8 #38)', async () => {
+    await memoryRepo.updateProduct('wu-liu-ju', {
+      name: '五柳枝',
+      price: 760,
+      servings: '4 人份',
+      category: '主菜',
+      description: '炸魚淋上五色蔬菜糖醋醬。',
+      ingredients: ['鱸魚', '紅蘿蔔'],
+      allergens: ['魚類'],
+      netWeightG: 900,
+      storage: '冷凍 −18°C 以下保存',
+      shelfLifeDays: 180,
+      heating: ['加熱後享用'],
+    });
+    const zeroStock = await memoryRepo.setProductActive('wu-liu-ju', true);
+    expect(zeroStock.ok).toBe(false);
+
+    // Expired lot alone must still block publishing
+    addMemoryLot({
+      id: 'wlj-exp',
+      productId: SEED_PRODUCTS[4]!.id,
+      locationId: STORE_ID,
+      lotNo: 'WLJ-EXP',
+      expiresOn: '2020-01-01',
+      qty: 3,
+    });
+    const expiredOnly = await memoryRepo.setProductActive('wu-liu-ju', true);
+    expect(expiredOnly.ok).toBe(false);
+
+    // Non-expired lot allows publishing
+    await memoryRepo.createLot(
+      {
+        productId: SEED_PRODUCTS[4]!.id,
+        locationId: STORE_ID,
+        lotNo: 'WLJ-OK1',
+        expiresOn: '2099-12-31',
+        qty: 5,
+        origin: '台灣嘉義布袋',
+        supplier: '良心水產',
+      },
+      admin.id,
+    );
+    const published = await memoryRepo.setProductActive('wu-liu-ju', true);
+    expect(published.ok).toBe(true);
+  });
+
+  it('returns public lot provenance without exposing internal stock qty (12.10 #45)', async () => {
+    const trace = await memoryRepo.getLotTrace('FTQ-A01');
+    expect(trace).not.toBeNull();
+    expect(trace?.lotNo).toBe('FTQ-A01');
+    expect(trace?.origin).toBeTruthy();
+    expect(trace?.supplier).toBeTruthy();
+    expect(trace?.product.slug).toBe('fo-tiao-qiang');
+    expect('qty' in (trace as unknown as Record<string, unknown>)).toBe(false);
+    expect(await memoryRepo.getLotTrace('NO-SUCH-LOT')).toBeNull();
+  });
+
+  it('releases pickup slot idempotently on staffCancelTransferOrder and deactivates product if price becomes 0', async () => {
+    const placed = await memoryRepo.placeOrder(
+      order({
+        lines: [{ slug: 'yu-chi-geng', qty: 1 }],
+        fulfillment: 'pickup',
+        paymentMethod: 'bank_transfer',
+        shippingAddress: null,
+        pickupSlotId: 'slot-tomorrow-eve',
+      }),
+    );
+    if (!placed.ok) throw new Error(placed.message);
+    expect((await memoryRepo.listPickupSlots(STORE_ID)).find((s) => s.id === 'slot-tomorrow-eve')?.reserved).toBe(6);
+
+    await memoryRepo.staffCancelTransferOrder(placed.order.id, staff.id, '逾期取消');
+    await memoryRepo.staffCancelTransferOrder(placed.order.id, staff.id, '重複呼叫');
+    expect((await memoryRepo.listPickupSlots(STORE_ID)).find((s) => s.id === 'slot-tomorrow-eve')?.reserved).toBe(5);
+
+    const updated = await memoryRepo.updateProduct('fo-tiao-qiang', {
+      name: '佛跳牆',
+      price: 0,
+      servings: '4–6 人份',
+      category: '湯品',
+      description: '干貝、鮑魚、豬腳與芋頭慢燉。',
+      ingredients: ['豬腳', '芋頭'],
+      allergens: ['甲殼類'],
+      netWeightG: 1800,
+      storage: '冷凍 −18°C 以下保存',
+      shelfLifeDays: 365,
+      heating: ['加熱至沸騰'],
+    });
+    expect(updated.isActive).toBe(false);
+  });
 });

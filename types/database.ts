@@ -39,14 +39,14 @@ export type Database = {
                   ]
                 },"inventory_lots": {
                   Row: {
-                    "expires_on": string,"id": string,"location_id": string,"lot_no": string,"product_id": string,"qty": number
+                    "expires_on": string,"id": string,"inspected_on": string | null,"location_id": string,"lot_no": string,"origin": string,"product_id": string,"qty": number,"supplier": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "expires_on": string,"id"?: string,"location_id": string,"lot_no": string,"product_id": string,"qty": number
+                    "expires_on": string,"id"?: string,"inspected_on"?: string | null,"location_id": string,"lot_no": string,"origin"?: string,"product_id": string,"qty": number,"supplier"?: string
                   }
                   Update: {
-                    "expires_on"?: string,"id"?: string,"location_id"?: string,"lot_no"?: string,"product_id"?: string,"qty"?: number
+                    "expires_on"?: string,"id"?: string,"inspected_on"?: string | null,"location_id"?: string,"lot_no"?: string,"origin"?: string,"product_id"?: string,"qty"?: number,"supplier"?: string
                   }
                   Relationships: [
                     {
@@ -145,14 +145,14 @@ isOneToOne: false
                   ]
                 },"orders": {
                   Row: {
-                    "bound_lot_no": string | null,"channel": string,"created_at": string,"discount": number,"event_id": string | null,"expires_at": string | null,"fulfillment": string,"id": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_location_id": string | null,"pickup_slot_label": string | null,"pickup_token": string | null,"points_used": number,"shipping_address": Json | null,"shipping_fee": number,"status": string,"subtotal": number,"temperature_checked": boolean,"total": number,"transfer_confirmed_at": string | null,"transfer_confirmed_by": string | null,"transfer_note": string | null
+                    "bound_lot_no": string | null,"channel": string,"created_at": string,"discount": number,"event_id": string | null,"expires_at": string | null,"fulfillment": string,"id": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_location_id": string | null,"pickup_slot_id": string | null,"pickup_slot_label": string | null,"pickup_token": string | null,"points_used": number,"shipping_address": Json | null,"shipping_fee": number,"status": string,"subtotal": number,"temperature_checked": boolean,"total": number,"transfer_confirmed_at": string | null,"transfer_confirmed_by": string | null,"transfer_note": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "bound_lot_no"?: string | null,"channel": string,"created_at"?: string,"discount"?: number,"event_id"?: string | null,"expires_at"?: string | null,"fulfillment": string,"id"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_location_id"?: string | null,"pickup_slot_label"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"shipping_address"?: Json | null,"shipping_fee"?: number,"status": string,"subtotal": number,"temperature_checked"?: boolean,"total": number,"transfer_confirmed_at"?: string | null,"transfer_confirmed_by"?: string | null,"transfer_note"?: string | null
+                    "bound_lot_no"?: string | null,"channel": string,"created_at"?: string,"discount"?: number,"event_id"?: string | null,"expires_at"?: string | null,"fulfillment": string,"id"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_location_id"?: string | null,"pickup_slot_id"?: string | null,"pickup_slot_label"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"shipping_address"?: Json | null,"shipping_fee"?: number,"status": string,"subtotal": number,"temperature_checked"?: boolean,"total": number,"transfer_confirmed_at"?: string | null,"transfer_confirmed_by"?: string | null,"transfer_note"?: string | null
                   }
                   Update: {
-                    "bound_lot_no"?: string | null,"channel"?: string,"created_at"?: string,"discount"?: number,"event_id"?: string | null,"expires_at"?: string | null,"fulfillment"?: string,"id"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_location_id"?: string | null,"pickup_slot_label"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"shipping_address"?: Json | null,"shipping_fee"?: number,"status"?: string,"subtotal"?: number,"temperature_checked"?: boolean,"total"?: number,"transfer_confirmed_at"?: string | null,"transfer_confirmed_by"?: string | null,"transfer_note"?: string | null
+                    "bound_lot_no"?: string | null,"channel"?: string,"created_at"?: string,"discount"?: number,"event_id"?: string | null,"expires_at"?: string | null,"fulfillment"?: string,"id"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_location_id"?: string | null,"pickup_slot_id"?: string | null,"pickup_slot_label"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"shipping_address"?: Json | null,"shipping_fee"?: number,"status"?: string,"subtotal"?: number,"temperature_checked"?: boolean,"total"?: number,"transfer_confirmed_at"?: string | null,"transfer_confirmed_by"?: string | null,"transfer_note"?: string | null
                   }
                   Relationships: [
                     {
@@ -172,6 +172,12 @@ isOneToOne: false
       columns: ["pickup_location_id"]
 isOneToOne: false
       referencedRelation: "locations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "orders_pickup_slot_id_fkey"
+      columns: ["pickup_slot_id"]
+isOneToOne: false
+      referencedRelation: "pickup_slots"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "orders_transfer_confirmed_by_fkey"
@@ -198,6 +204,26 @@ isOneToOne: false
       columns: ["order_id"]
 isOneToOne: false
       referencedRelation: "orders"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"pickup_slots": {
+                  Row: {
+                    "capacity": number,"id": string,"is_open": boolean,"label": string,"location_id": string,"reserved": number,"slot_date": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "capacity": number,"id": string,"is_open"?: boolean,"label": string,"location_id": string,"reserved"?: number,"slot_date": string
+                  }
+                  Update: {
+                    "capacity"?: number,"id"?: string,"is_open"?: boolean,"label"?: string,"location_id"?: string,"reserved"?: number,"slot_date"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pickup_slots_location_id_fkey"
+      columns: ["location_id"]
+isOneToOne: false
+      referencedRelation: "locations"
       referencedColumns: ["id"]
     }
                   ]
@@ -432,10 +458,16 @@ isOneToOne: false
 { Args: { "p_note"?: string,"p_order": string }; Returns: Json
                            },
 "create_inventory_lot":
-{ Args: { "p_expires_on": string,"p_location": string,"p_lot_no": string,"p_product": string,"p_qty": number }; Returns: Json
+{ Args: { "p_expires_on": string,"p_inspected_on"?: string,"p_location": string,"p_lot_no": string,"p_origin"?: string,"p_product": string,"p_qty": number,"p_supplier"?: string }; Returns: Json
                            },
 "current_role_name":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"get_latest_lot_no_for_product":
+{ Args: { "p_product": string }; Returns: string
+                           },
+"get_lot_trace":
+{ Args: { "p_lot_no": string }; Returns: Json
                            },
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
@@ -450,7 +482,7 @@ isOneToOne: false
 { Args: { "p_phone": string }; Returns: Json
                            },
 "place_order":
-{ Args: { "p_address": Json,"p_channel"?: string,"p_event_id": string,"p_fulfillment": string,"p_lines": Json,"p_payment_method": string,"p_use_points": boolean }; Returns: Json
+{ Args: { "p_address": Json,"p_channel"?: string,"p_event_id": string,"p_fulfillment": string,"p_lines": Json,"p_payment_method": string,"p_pickup_slot_id"?: string,"p_use_points": boolean }; Returns: Json
                            },
 "pos_sale":
 { Args: { "p_lines": Json,"p_location": string,"p_member_phone": string,"p_use_points"?: boolean }; Returns: Json

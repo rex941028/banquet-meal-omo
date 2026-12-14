@@ -4,10 +4,12 @@ import type {
   BanquetEvent,
   InventoryLot,
   Location,
+  LotTrace,
   Member,
   Notification,
   Order,
   OrderStatus,
+  PickupSlot,
   PointEntry,
   Product,
   ProductReview,
@@ -72,6 +74,7 @@ function toOrder(r: Row): Order {
     transferConfirmedBy: (r.transfer_confirmed_by as string | null) ?? null,
     transferConfirmedAt: (r.transfer_confirmed_at as string | null) ?? null,
     transferNote: (r.transfer_note as string | null) ?? null,
+    pickupSlotId: (r.pickup_slot_id as string | null) ?? null,
     pickupSlotLabel: (r.pickup_slot_label as string | null) ?? null,
     temperatureChecked: Boolean(r.temperature_checked),
     boundLotNo: (r.bound_lot_no as string | null) ?? null,
@@ -201,6 +204,7 @@ export const supabaseRepo: Repo = {
         p_payment_method: input.paymentMethod,
         p_address: input.shippingAddress,
         p_channel: input.channel,
+        p_pickup_slot_id: input.pickupSlotId ?? null,
       }),
     ) as Row;
     if (!res.ok) {
@@ -434,6 +438,22 @@ export const supabaseRepo: Repo = {
     return must(await sb.from('locations').select('*').order('id')) as Location[];
   },
 
+  async listPickupSlots(locationId: string): Promise<PickupSlot[]> {
+    const sb = await createServerSupabase();
+    const rows = must(
+      await sb.from('pickup_slots').select('*').eq('location_id', locationId).order('slot_date').order('id'),
+    ) as Row[];
+    return rows.map((r) => ({
+      id: r.id as string,
+      locationId: r.location_id as string,
+      slotDate: r.slot_date as string,
+      label: r.label as string,
+      capacity: r.capacity as number,
+      reserved: r.reserved as number,
+      isOpen: Boolean(r.is_open),
+    }));
+  },
+
   async listLots() {
     const sb = await createServerSupabase();
     const rows = must(await sb.from('inventory_lots').select('*, products(name), locations(name)').order('expires_on')) as Row[];
@@ -444,9 +464,47 @@ export const supabaseRepo: Repo = {
       lotNo: r.lot_no as string,
       expiresOn: r.expires_on as string,
       qty: r.qty as number,
+      origin: (r.origin as string | undefined) ?? '',
+      supplier: (r.supplier as string | undefined) ?? '',
+      inspectedOn: (r.inspected_on as string | null | undefined) ?? null,
       productName: ((r.products as Row | null)?.name as string) ?? '',
       locationName: ((r.locations as Row | null)?.name as string) ?? '',
     })) satisfies (InventoryLot & { productName: string; locationName: string })[];
+  },
+
+  async getLotTrace(lotNo: string): Promise<LotTrace | null> {
+    const sb = await createServerSupabase();
+    const { data, error } = await sb.rpc('get_lot_trace', { p_lot_no: lotNo });
+    if (error || !data) return null;
+    const r = data as Row;
+    const p = (r.product as Row | undefined) ?? {};
+    return {
+      lotNo: r.lot_no as string,
+      origin: (r.origin as string) || '台灣在地嚴選',
+      supplier: (r.supplier as string) || '喜宴好味中央廚房嚴選供應鏈',
+      inspectedOn: (r.inspected_on as string | null) ?? null,
+      expiresOn: r.expires_on as string,
+      isExpired: Boolean(r.is_expired),
+      product: {
+        slug: p.slug as string,
+        name: p.name as string,
+        category: (p.category as string) ?? '',
+        servings: (p.servings as string) ?? '',
+        netWeightG: (p.net_weight_g as number | null) ?? null,
+        storage: (p.storage as string) ?? '',
+        shelfLifeDays: (p.shelf_life_days as number | null) ?? null,
+        ingredients: (p.ingredients as string[]) ?? [],
+        allergens: (p.allergens as string[]) ?? [],
+        heating: (p.heating as string[]) ?? [],
+      },
+    };
+  },
+
+  async getLatestLotNoForProduct(productId: string): Promise<string | null> {
+    const sb = await createServerSupabase();
+    const { data, error } = await sb.rpc('get_latest_lot_no_for_product', { p_product: productId });
+    if (error || !data) return null;
+    return data as string;
   },
 
   async createLot(input) {
@@ -458,6 +516,9 @@ export const supabaseRepo: Repo = {
         p_lot_no: input.lotNo,
         p_expires_on: input.expiresOn,
         p_qty: input.qty,
+        p_origin: input.origin ?? '',
+        p_supplier: input.supplier ?? '',
+        p_inspected_on: input.inspectedOn ?? null,
       }),
     ) as Row;
     if (!res.ok) return { ok: false, message: (res.message as string | undefined) ?? '新增批號失敗' };
@@ -471,6 +532,9 @@ export const supabaseRepo: Repo = {
         lotNo: row.lot_no as string,
         expiresOn: row.expires_on as string,
         qty: row.qty as number,
+        origin: (row.origin as string | undefined) ?? '',
+        supplier: (row.supplier as string | undefined) ?? '',
+        inspectedOn: (row.inspected_on as string | null | undefined) ?? null,
       },
     };
   },
@@ -553,7 +617,15 @@ export const supabaseRepo: Repo = {
   async setProductActive(slug, active) {
     const sb = await createServerSupabase();
     const { error } = await sb.from('products').update({ is_active: active }).eq('slug', slug);
-    if (error) return { ok: false, message: active ? '食品標示未填完，無法上架' : error.message };
+    if (error) {
+      if (error.message.includes('PRODUCT_NO_STOCK')) {
+        return { ok: false, message: '尚無未過期可售庫存，請先新增進貨批號再上架' };
+      }
+      if (error.message.includes('PRODUCT_PRICE_INVALID')) {
+        return { ok: false, message: '售價必須大於 NT$0 才可上架' };
+      }
+      return { ok: false, message: active ? '食品標示未填完，無法上架' : error.message };
+    }
     return { ok: true };
   },
 

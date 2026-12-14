@@ -16,11 +16,13 @@ export interface CreateOrderInput {
   usePoints: boolean;
   paymentMethod: PaymentMethod;
   shippingAddress: ShippingAddress | null;
+  pickupSlotId?: string | null;
 }
 
 export type CreateOrderErrorCode =
   | 'EMPTY_CART'
   | 'OUT_OF_STOCK'
+  | 'SLOT_FULL'
   | 'PRODUCT_UNAVAILABLE'
   | 'ADDRESS_REQUIRED'
   | 'POINTS_EXCEEDED';

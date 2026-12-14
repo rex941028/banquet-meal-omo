@@ -28,6 +28,7 @@ export default async function CheckoutPage() {
   ]);
   const warehouseId = resolveWarehouseLocationId(locations);
   const storeId = resolveStoreLocationId(locations);
+  const pickupSlots = await repo.listPickupSlots(storeId);
   const storeRecord = locations.find((l) => l.id === storeId);
   const storeLocation = { id: storeId, name: storeRecord ? `${DEFAULT_VENUE_NAME}・${storeRecord.name}` : `${DEFAULT_VENUE_NAME} 一樓櫃檯` };
   const lines: CheckoutLine[] = cart.flatMap((l) => {
@@ -62,6 +63,7 @@ export default async function CheckoutPage() {
         eventDiscount={eventDiscount(event)}
         defaultRecipient={member?.displayName ?? ''}
         storeLocation={storeLocation}
+        pickupSlots={pickupSlots}
       />
     </>
   );

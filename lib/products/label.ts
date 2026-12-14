@@ -17,14 +17,40 @@ export function missingLabelFields(p: LabelSource): LabelFieldKey[] {
   const missing: LabelFieldKey[] = [];
   if (p.ingredients.length === 0) missing.push('ingredients');
   if (p.allergens.length === 0) missing.push('allergens');
-  if (p.netWeightG === null || p.netWeightG <= 0) missing.push('netWeightG');
+  if (p.netWeightG === null || !Number.isFinite(p.netWeightG) || p.netWeightG <= 0) missing.push('netWeightG');
   if (p.storage.trim() === '') missing.push('storage');
-  if (p.shelfLifeDays === null || p.shelfLifeDays <= 0) missing.push('shelfLifeDays');
+  if (p.shelfLifeDays === null || !Number.isFinite(p.shelfLifeDays) || p.shelfLifeDays <= 0) missing.push('shelfLifeDays');
   return missing;
 }
 
 export function isLabelComplete(p: LabelSource): boolean {
   return missingLabelFields(p).length === 0;
+}
+
+export interface PublishReadiness {
+  canPublish: boolean;
+  missingLabels: LabelFieldKey[];
+  invalidPrice: boolean;
+  noStock: boolean;
+  reasons: string[];
+}
+
+/** Strict publish readiness check (31.8 #38): food labels + positive price + sellable stock. */
+export function evaluatePublishReadiness(p: LabelSource & { price: number }, sellableStock: number): PublishReadiness {
+  const missingLabels = missingLabelFields(p);
+  const invalidPrice = !Number.isInteger(p.price) || p.price <= 0;
+  const noStock = sellableStock <= 0;
+  const reasons: string[] = [];
+  if (missingLabels.length > 0) reasons.push(`食品標示尚缺 ${missingLabels.length} 項`);
+  if (invalidPrice) reasons.push('售價必須大於 NT$0');
+  if (noStock) reasons.push('尚無未過期可售庫存，請先新增進貨批號');
+  return {
+    canPublish: missingLabels.length === 0 && !invalidPrice && !noStock,
+    missingLabels,
+    invalidPrice,
+    noStock,
+    reasons,
+  };
 }
 
 /** Splits 「糯米、紅蟳, 香菇」 style input into a clean list. */

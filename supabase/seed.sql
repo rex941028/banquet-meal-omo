@@ -36,27 +36,33 @@ insert into public.products (id, slug, name, category, description, price, servi
    '{圓糯米,桂圓,蓮子,紅棗,紅豆沙,芋頭,白果,二砂糖,米酒}', '{堅果類}', '冷凍 −18°C 以下保存', 180,
    '{"冷藏解凍 6 小時","連盒移至瓷盤放入電鍋，外鍋加 1 杯水蒸至跳起即可享用"}', '#7C3E2F', '/images/products/gui-yuan-ba-bao-fan.jpg', 'ready', true);
 
-insert into public.inventory_lots (id, product_id, location_id, lot_no, expires_on, qty) values
-  ('lot-1', '11111111-0000-4000-8000-000000000001', 'wh-main', 'FTQ-A01', current_date + 300, 10),
-  ('lot-2', '11111111-0000-4000-8000-000000000001', 'wh-main', 'FTQ-A02', current_date + 200, 4),
-  ('lot-3', '11111111-0000-4000-8000-000000000001', 'st-hall', 'FTQ-S01', current_date + 180, 4),
-  ('lot-4', '11111111-0000-4000-8000-000000000002', 'wh-main', 'HXM-A01', current_date + 150, 9),
-  ('lot-5', '11111111-0000-4000-8000-000000000002', 'st-hall', 'HXM-S01', current_date + 120, 3),
-  ('lot-6', '11111111-0000-4000-8000-000000000003', 'wh-main', 'DPR-A01', current_date + 150, 1),
-  ('lot-7', '11111111-0000-4000-8000-000000000003', 'st-hall', 'DPR-S01', current_date + 140, 1),
-  ('lot-8', '11111111-0000-4000-8000-000000000004', 'wh-main', 'YCG-A01', current_date + 160, 12),
-  ('lot-9', '11111111-0000-4000-8000-000000000004', 'st-hall', 'YCG-S01', current_date + 150, 3),
-  ('lot-10', '11111111-0000-4000-8000-000000000006', 'wh-main', 'SRX-A01', current_date + 170, 10),
-  ('lot-11', '11111111-0000-4000-8000-000000000006', 'st-hall', 'SRX-S01', current_date + 150, 4),
-  ('lot-12', '11111111-0000-4000-8000-000000000007', 'wh-main', 'WGJ-A01', current_date + 240, 8),
-  ('lot-13', '11111111-0000-4000-8000-000000000007', 'st-hall', 'WGJ-S01', current_date + 210, 3),
-  ('lot-14', '11111111-0000-4000-8000-000000000008', 'wh-main', 'XLR-A01', current_date + 160, 14),
-  ('lot-15', '11111111-0000-4000-8000-000000000008', 'st-hall', 'XLR-S01', current_date + 140, 5),
-  ('lot-16', '11111111-0000-4000-8000-000000000009', 'wh-main', 'YHX-A01', current_date + 165, 11),
-  ('lot-17', '11111111-0000-4000-8000-000000000009', 'st-hall', 'YHX-S01', current_date + 145, 4),
-  ('lot-18', '11111111-0000-4000-8000-000000000010', 'wh-main', 'BBF-A01', current_date + 175, 15),
-  ('lot-19', '11111111-0000-4000-8000-000000000010', 'st-hall', 'BBF-S01', current_date + 155, 6),
-  ('lot-20', '11111111-0000-4000-8000-000000000007', 'st-hall', 'WGJ-S02', current_date + 14, 2);
+insert into public.inventory_lots (id, product_id, location_id, lot_no, expires_on, qty, origin, supplier, inspected_on) values
+  ('lot-1',  '11111111-0000-4000-8000-000000000001', 'wh-main', 'FTQ-A01', current_date + 300, 10, '台灣雲林・大甲溪流域', '喜宴好味中央廚房嚴選供應鏈', current_date - 7),
+  ('lot-2',  '11111111-0000-4000-8000-000000000001', 'wh-main', 'FTQ-A02', current_date + 200, 4,  '台灣雲林・大甲溪流域', '喜宴好味中央廚房嚴選供應鏈', current_date - 7),
+  ('lot-3',  '11111111-0000-4000-8000-000000000001', 'st-hall', 'FTQ-S01', current_date + 180, 4,  '台灣雲林・大甲溪流域', '喜宴好味中央廚房嚴選供應鏈', current_date - 7),
+  ('lot-4',  '11111111-0000-4000-8000-000000000002', 'wh-main', 'HXM-A01', current_date + 150, 9,  '台灣彰化・濁水溪流域', '喜宴好味中央廚房嚴選供應鏈', current_date - 7),
+  ('lot-5',  '11111111-0000-4000-8000-000000000002', 'st-hall', 'HXM-S01', current_date + 120, 3,  '台灣彰化・濁水溪流域', '喜宴好味中央廚房嚴選供應鏈', current_date - 7),
+  ('lot-6',  '11111111-0000-4000-8000-000000000003', 'wh-main', 'DPR-A01', current_date + 150, 1,  '台灣屏東・台糖安心豚', '福氣安心畜產食品有限公司', current_date - 7),
+  ('lot-7',  '11111111-0000-4000-8000-000000000003', 'st-hall', 'DPR-S01', current_date + 140, 1,  '台灣屏東・台糖安心豚', '福氣安心畜產食品有限公司', current_date - 7),
+  ('lot-8',  '11111111-0000-4000-8000-000000000004', 'wh-main', 'YCG-A01', current_date + 160, 12, '台灣基隆・北海岸', '良心水產冷鏈股份有限公司', current_date - 7),
+  ('lot-9',  '11111111-0000-4000-8000-000000000004', 'st-hall', 'YCG-S01', current_date + 150, 3,  '台灣基隆・北海岸', '良心水產冷鏈股份有限公司', current_date - 7),
+  ('lot-10', '11111111-0000-4000-8000-000000000006', 'wh-main', 'SRX-A01', current_date + 170, 10, '台灣嘉義・布袋養殖場', '良心水產冷鏈股份有限公司', current_date - 7),
+  ('lot-11', '11111111-0000-4000-8000-000000000006', 'st-hall', 'SRX-S01', current_date + 150, 4,  '台灣嘉義・布袋養殖場', '良心水產冷鏈股份有限公司', current_date - 7),
+  ('lot-12', '11111111-0000-4000-8000-000000000007', 'wh-main', 'WGJ-A01', current_date + 240, 8,  '台灣南投・放山禽場', '福氣安心畜產食品有限公司', current_date - 7),
+  ('lot-13', '11111111-0000-4000-8000-000000000007', 'st-hall', 'WGJ-S01', current_date + 210, 3,  '台灣南投・放山禽場', '福氣安心畜產食品有限公司', current_date - 7),
+  ('lot-14', '11111111-0000-4000-8000-000000000008', 'wh-main', 'XLR-A01', current_date + 160, 14, '台灣宜蘭・三星鄉', '喜宴好味中央廚房嚴選供應鏈', current_date - 7),
+  ('lot-15', '11111111-0000-4000-8000-000000000008', 'st-hall', 'XLR-S01', current_date + 140, 5,  '台灣宜蘭・三星鄉', '喜宴好味中央廚房嚴選供應鏈', current_date - 7),
+  ('lot-16', '11111111-0000-4000-8000-000000000009', 'wh-main', 'YHX-A01', current_date + 165, 11, '台灣屏東・東港漁港', '良心水產冷鏈股份有限公司', current_date - 7),
+  ('lot-17', '11111111-0000-4000-8000-000000000009', 'st-hall', 'YHX-S01', current_date + 145, 4,  '台灣屏東・東港漁港', '良心水產冷鏈股份有限公司', current_date - 7),
+  ('lot-18', '11111111-0000-4000-8000-000000000010', 'wh-main', 'BBF-A01', current_date + 175, 15, '台灣台南・東山龍眼園', '喜宴好味中央廚房嚴選供應鏈', current_date - 7),
+  ('lot-19', '11111111-0000-4000-8000-000000000010', 'st-hall', 'BBF-S01', current_date + 155, 6,  '台灣台南・東山龍眼園', '喜宴好味中央廚房嚴選供應鏈', current_date - 7),
+  ('lot-20', '11111111-0000-4000-8000-000000000007', 'st-hall', 'WGJ-S02', current_date + 14,  2,  '台灣南投・放山禽場', '福氣安心畜產食品有限公司', current_date - 7);
+
+insert into public.pickup_slots (id, location_id, slot_date, label, capacity, reserved, is_open) values
+  ('slot-tomorrow-noon', 'st-hall', current_date + 1, '明日午間 11:30–13:30', 6, 2, true),
+  ('slot-tomorrow-eve',  'st-hall', current_date + 1, '明日晚間 17:30–19:30', 6, 5, true),
+  ('slot-today-eve',     'st-hall', current_date,     '今日晚間 17:30–19:30', 4, 4, true)
+on conflict (id) do nothing;
 
 insert into public.events (id, venue, couple_name, event_date, discount_amount, valid_until, featured_slugs) values
   ('ajie-xiaowen', '喜宴好味會館', '阿傑 & 小雯', current_date - 2, 100,

@@ -1,6 +1,6 @@
 -- US-4.1, US-3.5, US-3.6, US-5.2, US-6.2, US-6.3, US-7.1, US-7.2: stock, payments and points.
 begin;
-select plan(68);
+select plan(86);
 
 create temp table t (k text primary key, v jsonb) on commit drop;
 grant all on t to authenticated, service_role;
@@ -315,6 +315,71 @@ set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
 select is(
   public.confirm_bank_transfer((select (v ->> 'order_id')::uuid from t where k = 'card_ord')) ->> 'ok',
   'false', 'confirm_bank_transfer rejects non-bank_transfer orders');
+
+-- Phase 2B: pickup_slots quota control (31.7 #18 / 31.5 #26)
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+select is(
+  public.place_order('[{"slug":"yu-chi-geng","qty":1}]', 'pickup', null, false, 'bank_transfer', null, 'online', 'slot-today-eve') ->> 'code',
+  'SLOT_FULL', 'place_order rejects already-full pickup slot');
+
+insert into t values ('slot_ok', public.place_order(
+  '[{"slug":"yu-chi-geng","qty":1}]', 'pickup', null, false, 'bank_transfer', null, 'online', 'slot-tomorrow-eve'));
+select is((select v ->> 'ok' from t where k = 'slot_ok'), 'true', 'place_order reserves last remaining slot quota');
+select is((select reserved from public.pickup_slots where id = 'slot-tomorrow-eve'), 6, 'pickup_slots.reserved incremented to capacity');
+select is(
+  public.place_order('[{"slug":"yu-chi-geng","qty":1}]', 'pickup', null, false, 'bank_transfer', null, 'online', 'slot-tomorrow-eve') ->> 'code',
+  'SLOT_FULL', 'second pickup order to same full slot is rejected');
+
+select is(public.cancel_order((select (v ->> 'order_id')::uuid from t where k = 'slot_ok')) ->> 'ok', 'true', 'cancelling slot order succeeds');
+select is((select reserved from public.pickup_slots where id = 'slot-tomorrow-eve'), 5, 'cancelling order releases slot quota');
+select is(public.cancel_order((select (v ->> 'order_id')::uuid from t where k = 'slot_ok')) ->> 'ok', 'false', 're-cancelling cannot double-release slot quota');
+
+-- Staff cancel transfer also releases slot quota idempotently.
+insert into t values ('slot_staff', public.place_order(
+  '[{"slug":"yu-chi-geng","qty":1}]', 'pickup', null, false, 'bank_transfer', null, 'online', 'slot-tomorrow-eve'));
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
+select is(public.staff_cancel_transfer_order((select (v ->> 'order_id')::uuid from t where k = 'slot_staff'), '取消釋放') ->> 'ok', 'true', 'staff cancel transfer succeeds');
+select is((select reserved from public.pickup_slots where id = 'slot-tomorrow-eve'), 5, 'staff_cancel_transfer_order releases slot quota');
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+
+-- Confirm & pre-handoff refund also releases slot quota.
+insert into t values ('slot_ref', public.place_order(
+  '[{"slug":"yu-chi-geng","qty":1}]', 'pickup', null, false, 'bank_transfer', null, 'online', 'slot-tomorrow-eve'));
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
+select is(public.confirm_bank_transfer((select (v ->> 'order_id')::uuid from t where k = 'slot_ref')) ->> 'ok', 'true', 'confirm slot transfer order');
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000003';
+select is(public.refund_order((select (v ->> 'order_id')::uuid from t where k = 'slot_ref')) ->> 'ok', 'true', 'refund pre-handoff slot order');
+select is((select reserved from public.pickup_slots where id = 'slot-tomorrow-eve'), 5, 'refunding pre-handoff pickup order releases slot quota');
+
+-- Phase 2B: strict publish gate trigger (31.8 #38)
+reset role;
+select throws_ok(
+  $$ update public.products set net_weight_g = 900, storage = '冷凍 −18°C 以下保存', shelf_life_days = 180, status = 'ready', is_active = true where slug = 'wu-liu-ju' $$,
+  'P0001', 'PRODUCT_NO_STOCK', 'cannot publish product with zero stock');
+select throws_ok(
+  $$ update public.products set price = 0, is_active = true where slug = 'fo-tiao-qiang' $$,
+  'P0001', 'PRODUCT_PRICE_INVALID', 'cannot keep product active with price <= 0');
+
+-- Expired lot alone does not satisfy publish stock gate; non-expired lot does.
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000003';
+select is(
+  public.create_inventory_lot('11111111-0000-4000-8000-000000000005', 'st-hall', 'WLJ-EXP', (now() at time zone 'Asia/Taipei')::date - 1, 5, '台灣嘉義', '良心水產') ->> 'ok',
+  'true', 'admin can add expired lot');
+reset role;
+select throws_ok(
+  $$ update public.products set net_weight_g = 900, storage = '冷凍 −18°C 以下保存', shelf_life_days = 180, status = 'ready', is_active = true where slug = 'wu-liu-ju' $$,
+  'P0001', 'PRODUCT_NO_STOCK', 'expired lot alone still blocks publishing');
+
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000003';
+select is(
+  public.create_inventory_lot('11111111-0000-4000-8000-000000000005', 'st-hall', 'WLJ-OK1', (now() at time zone 'Asia/Taipei')::date + 90, 5, '台灣嘉義', '良心水產') ->> 'ok',
+  'true', 'admin adds non-expired lot with provenance');
+reset role;
+select lives_ok(
+  $$ update public.products set net_weight_g = 900, storage = '冷凍 −18°C 以下保存', shelf_life_days = 180, status = 'ready', is_active = true where slug = 'wu-liu-ju' $$,
+  'product with complete labels, positive price, and non-expired stock can be published');
 
 select * from finish();
 rollback;

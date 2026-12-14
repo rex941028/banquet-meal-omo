@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { getRepo } from '@/lib/data';
 import { lotExpiryStatus } from '@/lib/inventory/expiry';
 import { formatDate, formatDateTime } from '@/lib/utils';
@@ -41,12 +42,13 @@ export default async function InventoryPage() {
         products={products.map((p) => ({ id: p.id, name: p.name }))}
         locations={locations.map((l) => ({ id: l.id, name: l.name }))}
         defaultExpiresOn={defaultFutureDate(180)}
+        defaultInspectedOn={defaultFutureDate(0)}
       />
       <div className="overflow-x-auto rounded-[14px] border border-border bg-card">
-        <table className="w-full min-w-[760px] text-[15px]">
+        <table className="w-full min-w-[840px] text-[15px]">
           <thead className="bg-[#fcfaf7] text-left text-[13px] text-muted">
             <tr>
-              {['商品', '地點', '批號', '有效期限', '數量', ''].map((h) => (
+              {['商品', '地點', '批號', '產銷履歷', '有效期限', '數量', ''].map((h) => (
                 <th key={h} className="px-4 py-3 font-medium">
                   {h}
                 </th>
@@ -60,7 +62,16 @@ export default async function InventoryPage() {
                 <tr key={l.id} className="border-t border-border align-top">
                   <td className="px-4 py-3">{l.productName}</td>
                   <td className="px-4 py-3">{l.locationName}</td>
-                  <td className="px-4 py-3 font-mono text-sm">{l.lotNo}</td>
+                  <td className="px-4 py-3 font-mono text-sm">
+                    <div>{l.lotNo}</div>
+                    <Link href={`/trace/${encodeURIComponent(l.lotNo)}`} className="text-xs text-primary hover:underline">
+                      包裝 QR
+                    </Link>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-muted">
+                    <div>{l.origin || '台灣在地嚴選'}</div>
+                    <div>{l.supplier || '喜宴好味中央廚房嚴選供應鏈'}</div>
+                  </td>
                   <td className="px-4 py-3">
                     <span>{formatDate(`${l.expiresOn}T12:00:00+08:00`)}</span>
                     {expiry.status === 'expired' ? (

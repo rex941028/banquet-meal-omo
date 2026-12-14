@@ -1,7 +1,7 @@
 'use client';
 import { useActionState, useMemo, useState } from 'react';
 import Link from 'next/link';
-import type { Fulfillment, PaymentMethod } from '@/types/domain';
+import type { Fulfillment, PaymentMethod, PickupSlot } from '@/types/domain';
 import { createOrder, type CheckoutState } from '@/app/actions/orders';
 import { computeQuote, PRICING_RULES } from '@/lib/orders/pricing';
 import { cn, DEFAULT_VENUE_NAME, formatTWD } from '@/lib/utils';
@@ -33,6 +33,7 @@ export function CheckoutForm({
   eventDiscount,
   defaultRecipient,
   storeLocation,
+  pickupSlots = [],
 }: {
   lines: CheckoutLine[];
   signedIn: boolean;
@@ -40,11 +41,15 @@ export function CheckoutForm({
   eventDiscount: number;
   defaultRecipient: string;
   storeLocation?: { id: string; name: string };
+  pickupSlots?: PickupSlot[];
 }) {
   const [state, action] = useActionState<CheckoutState, FormData>(createOrder, null);
   const [fulfillment, setFulfillment] = useState<Fulfillment>('delivery');
   const [payment, setPayment] = useState<PaymentMethod>('bank_transfer');
   const [usePoints, setUsePoints] = useState(true);
+  const [selectedSlotId, setSelectedSlotId] = useState<string>(
+    () => pickupSlots.find((s) => s.isOpen && s.reserved < s.capacity)?.id ?? pickupSlots[0]?.id ?? '',
+  );
 
   const quote = useMemo(
     () =>
@@ -58,6 +63,8 @@ export function CheckoutForm({
     [lines, fulfillment, eventDiscount, signedIn, points, usePoints],
   );
   const shortages = lines.filter((l) => l.qty > (fulfillment === 'pickup' ? l.availablePickup : l.availableDelivery));
+  const selectedSlot = pickupSlots.find((s) => s.id === selectedSlotId) ?? null;
+  const slotFull = fulfillment === 'pickup' && Boolean(selectedSlot && (!selectedSlot.isOpen || selectedSlot.reserved >= selectedSlot.capacity));
 
   const option = (value: Fulfillment, title: string, price: string, desc: string) => (
     <label
@@ -118,11 +125,52 @@ export function CheckoutForm({
             </div>
           </div>
         ) : (
-          <div>
-            <Label htmlFor="store">自取門市</Label>
-            <Select id="store" name="store" defaultValue={storeLocation?.id ?? 'st-hall'}>
-              <option value={storeLocation?.id ?? 'st-hall'}>{storeLocation?.name ?? `${DEFAULT_VENUE_NAME} 一樓櫃檯`}</option>
-            </Select>
+          <div className="flex flex-col gap-3">
+            <div>
+              <Label htmlFor="store">自取門市</Label>
+              <Select id="store" name="store" defaultValue={storeLocation?.id ?? 'st-hall'}>
+                <option value={storeLocation?.id ?? 'st-hall'}>{storeLocation?.name ?? `${DEFAULT_VENUE_NAME} 一樓櫃檯`}</option>
+              </Select>
+            </div>
+            {pickupSlots.length > 0 ? (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1 text-sm font-bold text-foreground">自取時段</legend>
+                {pickupSlots.map((sl) => {
+                  const remainingQuota = Math.max(0, sl.capacity - sl.reserved);
+                  const isFull = !sl.isOpen || remainingQuota === 0;
+                  const checked = selectedSlotId === sl.id;
+                  return (
+                    <label
+                      key={sl.id}
+                      className={cn(
+                        'flex cursor-pointer items-center justify-between gap-2 rounded-xl border bg-card px-3.5 py-2.5 text-sm',
+                        checked ? 'border-2 border-primary bg-primary-soft' : 'border-input',
+                      )}
+                    >
+                      <span className="flex items-center gap-2 font-medium">
+                        <input
+                          type="radio"
+                          name="pickupSlotId"
+                          value={sl.id}
+                          checked={checked}
+                          onChange={() => setSelectedSlotId(sl.id)}
+                          className="size-4 accent-[var(--primary)]"
+                        />
+                        {sl.label}
+                      </span>
+                      <span className={cn('text-xs font-bold', isFull ? 'text-primary-hover' : 'text-muted')}>
+                        {isFull ? '已額滿' : `剩 ${remainingQuota} 名額`}
+                      </span>
+                    </label>
+                  );
+                })}
+              </fieldset>
+            ) : null}
+            {slotFull ? (
+              <Notice tone="danger" title="時段名額已滿">
+                「{selectedSlot?.label}」名額已滿，請改選其他尚有名額的自取時段。
+              </Notice>
+            ) : null}
           </div>
         )}
       </Card>
@@ -213,7 +261,7 @@ export function CheckoutForm({
           <span className="font-bold">應付</span>
           <strong className="text-2xl text-primary-hover">{formatTWD(quote.total)}</strong>
         </div>
-        <SubmitButton className="w-full" disabled={!signedIn || shortages.length > 0} pendingText="建立訂單中…">
+        <SubmitButton className="w-full" disabled={!signedIn || shortages.length > 0 || slotFull} pendingText="建立訂單中…">
           {signedIn ? '送出轉帳訂單' : '請先完成手機驗證'}
         </SubmitButton>
       </StickyActionBar>

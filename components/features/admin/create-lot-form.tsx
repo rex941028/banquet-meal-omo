@@ -9,10 +9,12 @@ export function CreateLotForm({
   products,
   locations,
   defaultExpiresOn,
+  defaultInspectedOn,
 }: {
   products: { id: string; name: string }[];
   locations: { id: string; name: string }[];
   defaultExpiresOn: string;
+  defaultInspectedOn: string;
 }) {
   const [state, action] = useActionState<FormState, FormData>(createLot, null);
   return (
@@ -50,6 +52,18 @@ export function CreateLotForm({
         <div>
           <Label htmlFor="lot-qty">進貨數量</Label>
           <Input id="lot-qty" name="qty" inputMode="numeric" pattern="[1-9]\d*" placeholder="例如 10" required />
+        </div>
+        <div>
+          <Label htmlFor="lot-origin">產地（溯源）</Label>
+          <Input id="lot-origin" name="origin" placeholder="例如 台灣嘉義・布袋" />
+        </div>
+        <div>
+          <Label htmlFor="lot-supplier">供應商</Label>
+          <Input id="lot-supplier" name="supplier" placeholder="例如 良心水產冷鏈" />
+        </div>
+        <div>
+          <Label htmlFor="lot-inspected">驗收日期</Label>
+          <Input id="lot-inspected" name="inspectedOn" type="date" defaultValue={defaultInspectedOn} />
         </div>
       </div>
       <p className="text-[13px] text-muted">新批次入庫會自動記一筆異動紀錄；已過期批號會標示紅牌且不列入前台可售庫存。</p>

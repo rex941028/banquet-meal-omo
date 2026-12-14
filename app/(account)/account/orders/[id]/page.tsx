@@ -146,6 +146,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             {order.shippingAddress.line}
           </p>
         ) : null}
+        {order.boundLotNo ? (
+          <p className="text-[13px] text-muted">
+            核銷批號：<span className="font-mono font-bold text-foreground">{order.boundLotNo}</span>・
+            <Link href={`/trace/${encodeURIComponent(order.boundLotNo)}`} className="font-bold text-primary hover:underline">
+              查看包裝產銷履歷
+            </Link>
+          </p>
+        ) : null}
       </Card>
       {canReview ? (
         <OrderReviewPanel orderId={order.id} items={order.items} existingReviews={existingReviews} />

@@ -2,10 +2,12 @@ import type {
   BanquetEvent,
   InventoryLot,
   Location,
+  LotTrace,
   Member,
   Notification,
   Order,
   OrderStatus,
+  PickupSlot,
   PointEntry,
   Product,
   ProductReview,
@@ -42,6 +44,9 @@ export interface CreateLotInput {
   lotNo: string;
   expiresOn: string;
   qty: number;
+  origin?: string;
+  supplier?: string;
+  inspectedOn?: string | null;
 }
 
 export type PosSaleResult =
@@ -141,9 +146,12 @@ export interface Repo {
   lookupPosMember(phone: string): Promise<PosMemberPreview | null>;
   posSale(lines: CartLine[], locationId: string, memberPhone: string | null, staffId: string, usePoints?: boolean): Promise<PosSaleResult>;
 
-  // Admin
+  // Admin & Traceability
   listLocations(): Promise<Location[]>;
+  listPickupSlots(locationId: string): Promise<PickupSlot[]>;
   listLots(): Promise<(InventoryLot & { productName: string; locationName: string })[]>;
+  getLotTrace(lotNo: string): Promise<LotTrace | null>;
+  getLatestLotNoForProduct(productId: string): Promise<string | null>;
   createLot(input: CreateLotInput, actorId: string): Promise<{ ok: true; lot: InventoryLot } | { ok: false; message: string }>;
   listAdjustments(): Promise<StockAdjustment[]>;
   adjustStock(lotId: string, delta: number, reason: string, actorId: string): Promise<{ ok: boolean; message?: string }>;

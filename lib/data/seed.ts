@@ -1,7 +1,7 @@
 // Demo data — illustrative only. Dishes, prices and labels must be replaced
 // with the venue's real records (see the dish-to-product skill). Keep this in
 // sync with supabase/seed.sql.
-import type { BanquetEvent, InventoryLot, Location, Member, Order, Product, ProductReview } from '@/types/domain';
+import type { BanquetEvent, InventoryLot, Location, Member, Order, PickupSlot, Product, ProductReview } from '@/types/domain';
 import { defaultValidUntil } from '@/lib/events/rules';
 import { DEFAULT_VENUE_NAME } from '@/lib/utils';
 
@@ -269,8 +269,41 @@ export function seedEvents(): BanquetEvent[] {
   ];
 }
 
+const LOT_PROVENANCE_BY_PRODUCT: Record<string, { origin: string; supplier: string }> = {
+  '11111111-0000-4000-8000-000000000001': { origin: '台灣雲林・大甲溪流域', supplier: '喜宴好味中央廚房嚴選供應鏈' },
+  '11111111-0000-4000-8000-000000000002': { origin: '台灣彰化・濁水溪流域', supplier: '喜宴好味中央廚房嚴選供應鏈' },
+  '11111111-0000-4000-8000-000000000003': { origin: '台灣屏東・台糖安心豚', supplier: '福氣安心畜產食品有限公司' },
+  '11111111-0000-4000-8000-000000000004': { origin: '台灣基隆・北海岸', supplier: '良心水產冷鏈股份有限公司' },
+  '11111111-0000-4000-8000-000000000006': { origin: '台灣嘉義・布袋養殖場', supplier: '良心水產冷鏈股份有限公司' },
+  '11111111-0000-4000-8000-000000000007': { origin: '台灣南投・放山禽場', supplier: '福氣安心畜產食品有限公司' },
+  '11111111-0000-4000-8000-000000000008': { origin: '台灣宜蘭・三星鄉', supplier: '喜宴好味中央廚房嚴選供應鏈' },
+  '11111111-0000-4000-8000-000000000009': { origin: '台灣屏東・東港漁港', supplier: '良心水產冷鏈股份有限公司' },
+  '11111111-0000-4000-8000-000000000010': { origin: '台灣台南・東山龍眼園', supplier: '喜宴好味中央廚房嚴選供應鏈' },
+};
+
+export function seedPickupSlots(): PickupSlot[] {
+  return [
+    { id: 'slot-tomorrow-noon', locationId: STORE_ID, slotDate: isoDate(1), label: '明日午間 11:30–13:30', capacity: 6, reserved: 2, isOpen: true },
+    { id: 'slot-tomorrow-eve', locationId: STORE_ID, slotDate: isoDate(1), label: '明日晚間 17:30–19:30', capacity: 6, reserved: 5, isOpen: true },
+    { id: 'slot-today-eve', locationId: STORE_ID, slotDate: isoDate(0), label: '今日晚間 17:30–19:30', capacity: 4, reserved: 4, isOpen: true },
+  ];
+}
+
 export function seedLots(): InventoryLot[] {
-  return SEED_LOTS.map(({ expiresInDays, ...lot }) => ({ ...lot, expiresOn: isoDate(expiresInDays) }));
+  const inspectedOn = isoDate(-7);
+  return SEED_LOTS.map(({ expiresInDays, ...lot }) => {
+    const prov = LOT_PROVENANCE_BY_PRODUCT[lot.productId] ?? {
+      origin: '台灣在地嚴選',
+      supplier: '喜宴好味中央廚房嚴選供應鏈',
+    };
+    return {
+      ...lot,
+      expiresOn: isoDate(expiresInDays),
+      origin: lot.origin ?? prov.origin,
+      supplier: lot.supplier ?? prov.supplier,
+      inspectedOn: lot.inspectedOn ?? inspectedOn,
+    };
+  });
 }
 
 function isoDateTimeDaysAgo(daysAgo: number, hourOffset = 4): string {

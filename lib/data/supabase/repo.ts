@@ -14,8 +14,9 @@ import type {
   ProductWithStock,
   ReviewSummary,
   StockAdjustment,
+  Voucher,
 } from '@/types/domain';
-import type { CommitResult, CreateOrderResult, RedeemResult } from '@/types/contracts';
+import type { AvailableLotOption, CommitResult, CreateOrderResult, RedeemResult } from '@/types/contracts';
 import { createServerSupabase, createServiceSupabase } from '@/lib/data/supabase/server';
 import { isLabelComplete } from '@/lib/products/label';
 import type { AdminOrderRow, EventStats, Repo } from '../repo';
@@ -68,6 +69,12 @@ function toOrder(r: Row): Order {
     shippingAddress: (r.shipping_address as Order['shippingAddress']) ?? null,
     createdAt: r.created_at as string,
     expiresAt: (r.expires_at as string | null) ?? null,
+    transferConfirmedBy: (r.transfer_confirmed_by as string | null) ?? null,
+    transferConfirmedAt: (r.transfer_confirmed_at as string | null) ?? null,
+    transferNote: (r.transfer_note as string | null) ?? null,
+    pickupSlotLabel: (r.pickup_slot_label as string | null) ?? null,
+    temperatureChecked: Boolean(r.temperature_checked),
+    boundLotNo: (r.bound_lot_no as string | null) ?? null,
     items: items.map((i) => ({
       productId: i.product_id as string,
       name: i.name as string,
@@ -112,6 +119,30 @@ function toReview(r: Row): ProductReview {
     eventCoupleName: (ev?.couple_name as string | null | undefined) ?? null,
     createdAt: r.created_at as string,
     updatedAt: r.updated_at as string,
+  };
+}
+
+function toVoucher(r: Row): Voucher {
+  const loc = r.locations as Row | null | undefined;
+  return {
+    id: r.id as string,
+    code: r.code as string,
+    kind: r.kind as Voucher['kind'],
+    status: r.status as Voucher['status'],
+    memberId: r.member_id as string,
+    orderId: (r.order_id as string | null) ?? null,
+    locationId: (r.location_id as string | null) ?? null,
+    locationName: (loc?.name as string | null | undefined) ?? null,
+    slotLabel: (r.slot_label as string) ?? '門市營業時間內',
+    title: r.title as string,
+    rules: (r.rules as string) ?? '',
+    validUntil: r.valid_until as string,
+    issuedAt: r.issued_at as string,
+    usedAt: (r.used_at as string | null) ?? null,
+    usedBy: (r.used_by as string | null) ?? null,
+    boundLotNo: (r.bound_lot_no as string | null) ?? null,
+    temperatureChecked: Boolean(r.temperature_checked),
+    failureReason: (r.failure_reason as string | null) ?? null,
   };
 }
 
@@ -261,6 +292,8 @@ export const supabaseRepo: Repo = {
       memberId: r.member_id as string,
       kind: r.kind as Notification['kind'],
       orderId: (r.order_id as string | null) ?? null,
+      message: (r.message as string | undefined) ?? '',
+      linkPath: (r.link_path as string | null) ?? null,
       createdAt: r.created_at as string,
       readAt: (r.read_at as string | null) ?? null,
     }));
@@ -289,6 +322,18 @@ export const supabaseRepo: Repo = {
     );
   },
 
+  async listMemberVouchers(memberId): Promise<Voucher[]> {
+    const sb = await createServerSupabase();
+    const rows = must(
+      await sb
+        .from('vouchers')
+        .select('*, locations(name)')
+        .eq('member_id', memberId)
+        .order('issued_at', { ascending: false }),
+    ) as Row[];
+    return rows.map(toVoucher);
+  },
+
   async listPickupQueue(locationId) {
     const sb = await createServerSupabase();
     const since = new Date();
@@ -305,12 +350,58 @@ export const supabaseRepo: Repo = {
     return rows.map((r) => ({ order: toOrder(r), customerName: ((r.members as Row | null)?.display_name as string) || '會員' }));
   },
 
+  async listPendingTransfers(): Promise<AdminOrderRow[]> {
+    const sb = await createServerSupabase();
+    const { data, error } = await sb.rpc('list_pending_transfers');
+    if (error) return [];
+    const rows = Array.isArray(data) ? (data as Array<{ order: Row; customer_name?: string }>) : [];
+    return rows.map((r) => ({
+      order: toOrder({ ...r.order, order_items: r.order.items ?? [] }),
+      customerName: r.customer_name || '會員',
+    }));
+  },
+
+  async confirmBankTransfer(orderId, _staffId, note) {
+    const sb = await createServerSupabase();
+    const { data, error } = await sb.rpc('confirm_bank_transfer', {
+      p_order: orderId,
+      p_note: note ?? null,
+    });
+    if (error) return { ok: false, message: error.code === '42501' ? '無權限確認入帳' : error.message };
+    const res = data as Row;
+    if (!res.ok) {
+      return { ok: false, reason: res.reason as string | undefined, message: (res.message as string) || '確認入帳失敗' };
+    }
+    return { ok: true, already: Boolean(res.already), voucherCode: (res.voucher_code as string | null) ?? undefined };
+  },
+
+  async staffCancelTransferOrder(orderId, _staffId, note) {
+    const sb = await createServerSupabase();
+    const { data, error } = await sb.rpc('staff_cancel_transfer_order', {
+      p_order: orderId,
+      p_note: note ?? null,
+    });
+    if (error) return { ok: false, message: error.code === '42501' ? '無權限取消此訂單' : error.message };
+    const res = data as Row;
+    if (!res.ok) return { ok: false, message: (res.message as string) || '取消失敗' };
+    return { ok: true, already: Boolean(res.already) };
+  },
+
+  async reissueOrderVoucher(orderId) {
+    const sb = await createServerSupabase();
+    const { data, error } = await sb.rpc('reissue_order_voucher', { p_order: orderId });
+    if (error) return { ok: false, message: error.code === '42501' ? '無權限補發憑證' : error.message };
+    const res = data as Row;
+    if (!res.ok) return { ok: false, message: (res.message as string) || '補發失敗' };
+    return { ok: true, already: Boolean(res.already), voucherCode: res.voucher_code as string };
+  },
+
   async lookupPickup(token, locationId) {
     return redeem(token, locationId, false);
   },
 
-  async redeemPickup(token, locationId) {
-    return redeem(token, locationId, true);
+  async redeemPickup(token, locationId, _staffId, opts) {
+    return redeem(token, locationId, true, opts);
   },
 
   async lookupPosMember(phone) {
@@ -596,11 +687,53 @@ export const supabaseRepo: Repo = {
   },
 };
 
-async function redeem(token: string, locationId: string, commit: boolean): Promise<RedeemResult> {
+async function redeem(
+  token: string,
+  locationId: string,
+  commit: boolean,
+  opts?: { lotNo?: string; tempOk?: boolean },
+): Promise<RedeemResult> {
   const sb = await createServerSupabase();
-  const res = must(await sb.rpc('redeem_pickup', { p_token: token, p_location: locationId, p_commit: commit })) as Row;
+  const res = must(
+    await sb.rpc('redeem_pickup', {
+      p_token: token,
+      p_location: locationId,
+      p_commit: commit,
+      p_lot_no: opts?.lotNo ?? null,
+      p_temp_ok: Boolean(opts?.tempOk),
+    }),
+  ) as Row;
   if (res.status === 'not_found') return { status: 'not_found' };
   const order = await orderById(sb, res.order_id as string);
   if (!order) return { status: 'not_found' };
-  return { status: res.status as 'ok' | 'already' | 'not_ready', order };
+  if (res.status === 'invalid_temp' || res.status === 'invalid_lot') {
+    return { status: res.status, order, message: (res.message as string) || '核銷驗證未通過' };
+  }
+  const voucher = res.voucher_id
+    ? await sb
+        .from('vouchers')
+        .select('*, locations(name)')
+        .eq('id', res.voucher_id as string)
+        .maybeSingle()
+        .then((r) => (r.data ? toVoucher(r.data as Row) : null))
+    : null;
+  if (res.status === 'ok' && !commit) {
+    const productIds = order.items.map((i) => i.productId);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const { data: lotRows } = await sb
+      .from('inventory_lots')
+      .select('lot_no, expires_on, qty')
+      .eq('location_id', locationId)
+      .in('product_id', productIds)
+      .gt('qty', 0)
+      .gte('expires_on', today)
+      .order('expires_on');
+    const availableLots: AvailableLotOption[] = ((lotRows as Row[] | null) ?? []).map((l) => ({
+      lotNo: l.lot_no as string,
+      expiresOn: l.expires_on as string,
+      qty: l.qty as number,
+    }));
+    return { status: 'ok', order, voucher, availableLots };
+  }
+  return { status: res.status as 'ok' | 'already' | 'wrong_store' | 'expired' | 'not_ready', order, voucher };
 }

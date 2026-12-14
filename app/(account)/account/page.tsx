@@ -13,7 +13,13 @@ import { ProfileNameForm } from '@/components/features/account/profile-name-form
 
 export const metadata: Metadata = { title: '會員中心' };
 
-const NOTE: Record<string, string> = { order_paid: '付款成功，訂單成立', ready_for_pickup: '已可到門市取貨', shipped: '商品已出貨' };
+const NOTE: Record<string, string> = {
+  order_paid: '付款成功，訂單成立',
+  ready_for_pickup: '已可到門市取貨',
+  shipped: '商品已出貨',
+  voucher_issued: '轉帳已確認，取貨憑證已發放至我的票夾',
+  order_cancelled: '轉帳訂單已取消，保留庫存已釋放',
+};
 
 export default async function AccountPage() {
   const member = await requireRole(['customer', 'staff', 'admin'], '/account');
@@ -37,9 +43,14 @@ export default async function AccountPage() {
             </p>
             <p className="text-[13px] text-muted">1 點折 NT$1・線上與門市通用</p>
           </div>
-          <Link href="/account/points" className="shrink-0 text-sm font-bold">
-            點數紀錄
-          </Link>
+          <div className="flex flex-col items-end gap-1.5">
+            <Link href="/account/wallet" className="shrink-0 rounded-lg bg-primary-soft px-3 py-1.5 text-sm font-bold text-primary-hover">
+              我的票夾（QR）
+            </Link>
+            <Link href="/account/points" className="shrink-0 text-sm font-bold">
+              點數紀錄
+            </Link>
+          </div>
         </div>
         <ProfileNameForm currentName={member.displayName} />
       </Card>
@@ -74,11 +85,11 @@ export default async function AccountPage() {
                     <div className="flex items-center gap-2">
                       {unread ? <span className="size-2 shrink-0 rounded-full bg-primary" aria-label="未讀" /> : null}
                       {o ? (
-                        <Link href={`/account/orders/${o.id}`} className={unread ? 'font-bold' : ''}>
-                          {`${o.number}：${NOTE[n.kind]}`}
+                        <Link href={n.linkPath ?? `/account/orders/${o.id}`} className={unread ? 'font-bold' : ''}>
+                          {`${o.number}：${n.message || NOTE[n.kind] || '訂單通知'}`}
                         </Link>
                       ) : (
-                        <span className={unread ? 'font-bold' : ''}>{NOTE[n.kind]}</span>
+                        <span className={unread ? 'font-bold' : ''}>{n.message || NOTE[n.kind] || '訂單通知'}</span>
                       )}
                     </div>
                     <span className="block text-xs text-muted">{formatDateTime(n.createdAt)}</span>

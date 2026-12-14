@@ -1,6 +1,6 @@
 -- US-4.1, US-3.5, US-3.6, US-5.2, US-6.2, US-6.3, US-7.1, US-7.2: stock, payments and points.
 begin;
-select plan(49);
+select plan(68);
 
 create temp table t (k text primary key, v jsonb) on commit drop;
 grant all on t to authenticated, service_role;
@@ -228,6 +228,93 @@ select is((select v ->> 'review_id' from t where k = 'rev2'), (select v ->> 'rev
 select is(
   (select rating from public.product_reviews where id = (select (v ->> 'review_id')::uuid from t where k = 'rev2')),
   5, 'resubmitted review persists updated rating');
+
+-- Phase 2A §2 cross-module bank transfer + voucher + pickup physical stock deduction.
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+
+-- Path A: bank_transfer order is NOT auto-cancelled by release_expired, and staff cancel releases hold once.
+insert into t values ('bt_a', public.place_order('[{"slug":"yu-chi-geng","qty":2}]', 'pickup', null, false, 'bank_transfer', null));
+select is((select v ->> 'ok' from t where k = 'bt_a'), 'true', 'bank transfer Path A order created');
+reset role;
+update public.orders set expires_at = now() - interval '1 hour' where id = (select (v ->> 'order_id')::uuid from t where k = 'bt_a');
+set local role service_role;
+select is(public.release_expired(), 0, 'release_expired never auto-cancels bank_transfer orders');
+
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
+-- Overdue order cannot be directly confirmed (unsettled policy #17).
+select is(
+  public.confirm_bank_transfer((select (v ->> 'order_id')::uuid from t where k = 'bt_a')) ->> 'reason',
+  'OVERDUE', 'overdue transfer order cannot be auto-confirmed');
+select is(
+  public.staff_cancel_transfer_order((select (v ->> 'order_id')::uuid from t where k = 'bt_a'), '逾期取消') ->> 'ok',
+  'true', 'staff cancels overdue transfer order');
+select is(
+  public.staff_cancel_transfer_order((select (v ->> 'order_id')::uuid from t where k = 'bt_a')) ->> 'already',
+  'true', 're-cancelling transfer order is idempotent');
+select is(
+  public.confirm_bank_transfer((select (v ->> 'order_id')::uuid from t where k = 'bt_a')) ->> 'ok',
+  'false', 'cancelled transfer order cannot be confirmed');
+
+-- Path B: confirm transfer keeps physical qty unchanged & issues voucher; pickup deducts physical qty.
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+insert into t values ('bt_b', public.place_order('[{"slug":"yu-chi-geng","qty":2}]', 'pickup', null, false, 'bank_transfer', null));
+
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
+insert into t values ('bt_confirm', public.confirm_bank_transfer((select (v ->> 'order_id')::uuid from t where k = 'bt_b'), '已確認'));
+select is((select v ->> 'ok' from t where k = 'bt_confirm'), 'true', 'staff confirms bank transfer');
+select is((select qty from public.inventory_lots where id = 'lot-9'), 3,
+  'confirming pickup transfer does NOT deduct physical lot qty yet');
+select is((select count(*)::int from public.vouchers where order_id = (select (v ->> 'order_id')::uuid from t where k = 'bt_b') and status = 'active'),
+  1, 'confirming transfer issues one active pickup voucher');
+
+-- Missing temperature check or invalid lot fails without deducting stock.
+select is(
+  public.redeem_pickup((select v ->> 'voucher_code' from t where k = 'bt_confirm'), 'st-hall', true, 'YCG-S01', false) ->> 'status',
+  'invalid_temp', 'pickup refuses missing temperature check');
+select is(
+  public.redeem_pickup((select v ->> 'voucher_code' from t where k = 'bt_confirm'), 'st-hall', true, 'BAD-LOT', true) ->> 'status',
+  'invalid_lot', 'pickup refuses invalid lot');
+
+-- Valid temp + valid lot atomically deducts physical qty and marks voucher used.
+select is(
+  public.redeem_pickup((select v ->> 'voucher_code' from t where k = 'bt_confirm'), 'st-hall', true, 'YCG-S01', true) ->> 'status',
+  'ok', 'valid temp and lot redeems pickup voucher');
+select is((select qty from public.inventory_lots where id = 'lot-9'), 1,
+  'pickup atomically deducts physical store lot qty');
+
+-- Fix pass regression tests:
+-- 1) RD-xxxxxx must NOT fall back to PK-xxxxxx order.
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+insert into t values ('bt_rd', public.place_order('[{"slug":"yu-chi-geng","qty":1}]', 'pickup', null, false, 'bank_transfer', null));
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
+insert into t values ('bt_rd_conf', public.confirm_bank_transfer((select (v ->> 'order_id')::uuid from t where k = 'bt_rd')));
+select is(
+  public.redeem_pickup('RD-' || regexp_replace((select v ->> 'voucher_code' from t where k = 'bt_rd_conf'), '^PK-', ''), 'st-hall') ->> 'status',
+  'not_found', 'RD- prefix never falls back to PK- pickup token');
+
+-- 2) refund_order on ready_for_pickup bank_transfer order clears reservations without inflating lot-9 and voids voucher.
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000003';
+select is(
+  public.refund_order((select (v ->> 'order_id')::uuid from t where k = 'bt_rd')) ->> 'ok',
+  'true', 'admin can refund confirmed ready_for_pickup bank_transfer order');
+select is((select qty from public.inventory_lots where id = 'lot-9'), 1,
+  'refunding unpicked bank_transfer order does NOT inflate physical lot qty');
+select is((select count(*)::int from public.stock_reservations where order_id = (select (v ->> 'order_id')::uuid from t where k = 'bt_rd')), 0,
+  'refunding unpicked bank_transfer order clears stock_reservations');
+select is((select status from public.vouchers where order_id = (select (v ->> 'order_id')::uuid from t where k = 'bt_rd') limit 1), 'void',
+  'refunding confirmed bank_transfer order voids its pickup voucher');
+
+-- 3) confirm_bank_transfer refuses non-bank_transfer orders.
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+insert into t values ('card_ord', public.place_order('[{"slug":"yu-chi-geng","qty":1}]', 'delivery', null, false, 'card',
+  '{"recipient":"陳小美","city":"新北市","district":"新莊區","line":"中正路 1 號"}'));
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
+select is(
+  public.confirm_bank_transfer((select (v ->> 'order_id')::uuid from t where k = 'card_ord')) ->> 'ok',
+  'false', 'confirm_bank_transfer rejects non-bank_transfer orders');
 
 select * from finish();
 rollback;

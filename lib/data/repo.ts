@@ -12,6 +12,7 @@ import type {
   ProductWithStock,
   ReviewSummary,
   StockAdjustment,
+  Voucher,
 } from '@/types/domain';
 import type { CartLine, CommitResult, CreateOrderInput, CreateOrderResult, PaymentNotification, RedeemResult } from '@/types/contracts';
 
@@ -111,11 +112,32 @@ export interface Repo {
   listNotifications(memberId: string): Promise<Notification[]>;
   markNotificationRead(memberId: string, notificationId: string): Promise<void>;
   markAllNotificationsRead(memberId: string): Promise<void>;
+  listMemberVouchers(memberId: string): Promise<Voucher[]>;
 
-  // Store (package B3)
+  // Store (package B3) & Transfer Confirmation
   listPickupQueue(locationId: string): Promise<PickupQueueItem[]>;
+  listPendingTransfers(): Promise<AdminOrderRow[]>;
+  confirmBankTransfer(
+    orderId: string,
+    staffId: string,
+    note?: string,
+  ): Promise<{ ok: true; already: boolean; voucherCode?: string } | { ok: false; reason?: string; message: string }>;
+  staffCancelTransferOrder(
+    orderId: string,
+    staffId: string,
+    note?: string,
+  ): Promise<{ ok: true; already: boolean } | { ok: false; message: string }>;
+  reissueOrderVoucher(
+    orderId: string,
+    staffId: string,
+  ): Promise<{ ok: true; already: boolean; voucherCode: string } | { ok: false; message: string }>;
   lookupPickup(token: string, locationId: string): Promise<RedeemResult>;
-  redeemPickup(token: string, locationId: string, staffId: string): Promise<RedeemResult>;
+  redeemPickup(
+    token: string,
+    locationId: string,
+    staffId: string,
+    opts?: { lotNo?: string; tempOk?: boolean },
+  ): Promise<RedeemResult>;
   lookupPosMember(phone: string): Promise<PosMemberPreview | null>;
   posSale(lines: CartLine[], locationId: string, memberPhone: string | null, staffId: string, usePoints?: boolean): Promise<PosSaleResult>;
 

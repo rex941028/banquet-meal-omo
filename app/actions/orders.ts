@@ -14,7 +14,7 @@ export type CheckoutState = { error: string; code?: CreateOrderErrorCode | 'AUTH
 const schema = z
   .object({
     fulfillment: z.enum(['delivery', 'pickup']),
-    paymentMethod: z.enum(['card', 'atm', 'cvs']),
+    paymentMethod: z.enum(['bank_transfer']).default('bank_transfer'),
     usePoints: z.enum(['on']).optional(),
     recipient: z.string().trim().max(40).optional(),
     city: z.string().trim().max(10).optional(),

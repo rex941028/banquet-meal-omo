@@ -3,9 +3,11 @@
 export type Role = 'customer' | 'staff' | 'admin';
 export type Channel = 'online' | 'qr' | 'store';
 export type Fulfillment = 'delivery' | 'pickup';
-export type PaymentMethod = 'card' | 'atm' | 'cvs';
+export type PaymentMethod = 'bank_transfer' | 'card' | 'atm' | 'cvs';
 export type LocationType = 'warehouse' | 'store';
 export type ProductStatus = 'draft' | 'ready';
+export type VoucherKind = 'pickup' | 'redemption' | 'coupon';
+export type VoucherStatus = 'active' | 'used' | 'expired' | 'void' | 'issue_failed';
 
 export type OrderStatus =
   | 'pending_payment'
@@ -111,6 +113,12 @@ export interface Order {
   shippingAddress: ShippingAddress | null;
   createdAt: string;
   expiresAt: string | null;
+  transferConfirmedBy?: string | null;
+  transferConfirmedAt?: string | null;
+  transferNote?: string | null;
+  pickupSlotLabel?: string | null;
+  temperatureChecked?: boolean;
+  boundLotNo?: string | null;
   items: OrderItem[];
 }
 
@@ -126,10 +134,33 @@ export interface PointEntry {
 export interface Notification {
   id: string;
   memberId: string;
-  kind: 'order_paid' | 'ready_for_pickup' | 'shipped';
+  kind: 'order_paid' | 'ready_for_pickup' | 'shipped' | 'voucher_issued' | 'order_cancelled';
   orderId: string | null;
+  message?: string;
+  linkPath?: string | null;
   createdAt: string;
   readAt: string | null;
+}
+
+export interface Voucher {
+  id: string;
+  code: string;
+  kind: VoucherKind;
+  status: VoucherStatus;
+  memberId: string;
+  orderId: string | null;
+  locationId: string | null;
+  locationName?: string | null;
+  slotLabel: string;
+  title: string;
+  rules: string;
+  validUntil: string;
+  issuedAt: string;
+  usedAt: string | null;
+  usedBy: string | null;
+  boundLotNo: string | null;
+  temperatureChecked: boolean;
+  failureReason: string | null;
 }
 
 export interface StockAdjustment {

@@ -93,14 +93,14 @@ isOneToOne: false
                   ]
                 },"notifications": {
                   Row: {
-                    "created_at": string,"id": string,"kind": string,"member_id": string,"order_id": string | null,"read_at": string | null
+                    "channel_status": string,"created_at": string,"id": string,"kind": string,"link_path": string | null,"member_id": string,"message": string,"order_id": string | null,"read_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"kind": string,"member_id": string,"order_id"?: string | null,"read_at"?: string | null
+                    "channel_status"?: string,"created_at"?: string,"id"?: string,"kind": string,"link_path"?: string | null,"member_id": string,"message"?: string,"order_id"?: string | null,"read_at"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"kind"?: string,"member_id"?: string,"order_id"?: string | null,"read_at"?: string | null
+                    "channel_status"?: string,"created_at"?: string,"id"?: string,"kind"?: string,"link_path"?: string | null,"member_id"?: string,"message"?: string,"order_id"?: string | null,"read_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -145,14 +145,14 @@ isOneToOne: false
                   ]
                 },"orders": {
                   Row: {
-                    "channel": string,"created_at": string,"discount": number,"event_id": string | null,"expires_at": string | null,"fulfillment": string,"id": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_location_id": string | null,"pickup_token": string | null,"points_used": number,"shipping_address": Json | null,"shipping_fee": number,"status": string,"subtotal": number,"total": number
+                    "bound_lot_no": string | null,"channel": string,"created_at": string,"discount": number,"event_id": string | null,"expires_at": string | null,"fulfillment": string,"id": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_location_id": string | null,"pickup_slot_label": string | null,"pickup_token": string | null,"points_used": number,"shipping_address": Json | null,"shipping_fee": number,"status": string,"subtotal": number,"temperature_checked": boolean,"total": number,"transfer_confirmed_at": string | null,"transfer_confirmed_by": string | null,"transfer_note": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "channel": string,"created_at"?: string,"discount"?: number,"event_id"?: string | null,"expires_at"?: string | null,"fulfillment": string,"id"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"shipping_address"?: Json | null,"shipping_fee"?: number,"status": string,"subtotal": number,"total": number
+                    "bound_lot_no"?: string | null,"channel": string,"created_at"?: string,"discount"?: number,"event_id"?: string | null,"expires_at"?: string | null,"fulfillment": string,"id"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_location_id"?: string | null,"pickup_slot_label"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"shipping_address"?: Json | null,"shipping_fee"?: number,"status": string,"subtotal": number,"temperature_checked"?: boolean,"total": number,"transfer_confirmed_at"?: string | null,"transfer_confirmed_by"?: string | null,"transfer_note"?: string | null
                   }
                   Update: {
-                    "channel"?: string,"created_at"?: string,"discount"?: number,"event_id"?: string | null,"expires_at"?: string | null,"fulfillment"?: string,"id"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"shipping_address"?: Json | null,"shipping_fee"?: number,"status"?: string,"subtotal"?: number,"total"?: number
+                    "bound_lot_no"?: string | null,"channel"?: string,"created_at"?: string,"discount"?: number,"event_id"?: string | null,"expires_at"?: string | null,"fulfillment"?: string,"id"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_location_id"?: string | null,"pickup_slot_label"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"shipping_address"?: Json | null,"shipping_fee"?: number,"status"?: string,"subtotal"?: number,"temperature_checked"?: boolean,"total"?: number,"transfer_confirmed_at"?: string | null,"transfer_confirmed_by"?: string | null,"transfer_note"?: string | null
                   }
                   Relationships: [
                     {
@@ -172,6 +172,12 @@ isOneToOne: false
       columns: ["pickup_location_id"]
 isOneToOne: false
       referencedRelation: "locations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "orders_transfer_confirmed_by_fkey"
+      columns: ["transfer_confirmed_by"]
+isOneToOne: false
+      referencedRelation: "members"
       referencedColumns: ["id"]
     }
                   ]
@@ -325,6 +331,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"vouchers": {
+                  Row: {
+                    "bound_lot_no": string | null,"code": string,"failure_reason": string | null,"id": string,"issued_at": string,"kind": string,"location_id": string | null,"member_id": string,"order_id": string | null,"rules": string,"slot_label": string,"status": string,"temperature_checked": boolean,"title": string,"used_at": string | null,"used_by": string | null,"valid_until": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "bound_lot_no"?: string | null,"code": string,"failure_reason"?: string | null,"id"?: string,"issued_at"?: string,"kind": string,"location_id"?: string | null,"member_id": string,"order_id"?: string | null,"rules"?: string,"slot_label"?: string,"status": string,"temperature_checked"?: boolean,"title": string,"used_at"?: string | null,"used_by"?: string | null,"valid_until": string
+                  }
+                  Update: {
+                    "bound_lot_no"?: string | null,"code"?: string,"failure_reason"?: string | null,"id"?: string,"issued_at"?: string,"kind"?: string,"location_id"?: string | null,"member_id"?: string,"order_id"?: string | null,"rules"?: string,"slot_label"?: string,"status"?: string,"temperature_checked"?: boolean,"title"?: string,"used_at"?: string | null,"used_by"?: string | null,"valid_until"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "vouchers_location_id_fkey"
+      columns: ["location_id"]
+isOneToOne: false
+      referencedRelation: "locations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "vouchers_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "vouchers_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "vouchers_used_by_fkey"
+      columns: ["used_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -384,6 +428,9 @@ isOneToOne: false
 "commit_payment":
 { Args: { "p_amount": number,"p_raw": Json,"p_trade_no": string }; Returns: Json
                            },
+"confirm_bank_transfer":
+{ Args: { "p_note"?: string,"p_order": string }; Returns: Json
+                           },
 "create_inventory_lot":
 { Args: { "p_expires_on": string,"p_location": string,"p_lot_no": string,"p_product": string,"p_qty": number }; Returns: Json
                            },
@@ -395,6 +442,9 @@ isOneToOne: false
                            },
 "is_staff":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"list_pending_transfers":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "lookup_member_for_pos":
 { Args: { "p_phone": string }; Returns: Json
@@ -411,13 +461,19 @@ isOneToOne: false
             }[]
                            },
 "redeem_pickup":
-{ Args: { "p_commit"?: boolean,"p_location": string,"p_token": string }; Returns: Json
+{ Args: { "p_commit"?: boolean,"p_location": string,"p_lot_no"?: string,"p_temp_ok"?: boolean,"p_token": string }; Returns: Json
                            },
 "refund_order":
 { Args: { "p_order": string }; Returns: Json
                            },
+"reissue_order_voucher":
+{ Args: { "p_order": string }; Returns: Json
+                           },
 "release_expired":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"staff_cancel_transfer_order":
+{ Args: { "p_note"?: string,"p_order": string }; Returns: Json
                            },
 "submit_product_review":
 { Args: { "p_comment": string,"p_order_id": string,"p_product_id": string,"p_rating": number }; Returns: Json

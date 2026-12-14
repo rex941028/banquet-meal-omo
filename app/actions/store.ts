@@ -1,33 +1,86 @@
 'use server';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { z } from 'zod';
 import { getRepo } from '@/lib/data';
 import type { PosMemberPreview } from '@/lib/data/repo';
 import { requireRole } from '@/lib/auth/session';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import { pointsEarnedFor } from '@/lib/orders/pricing';
 import { normalizeTwPhone } from '@/lib/utils';
+import { normalizeVoucherCode } from '@/lib/vouchers/rules';
 import type { CartLine } from '@/types/contracts';
-
-/** Accepts the 6-digit code typed by staff or read by a barcode scanner (which types it too). */
-const tokenSchema = z.string().trim().regex(/^\d{6}$/);
 
 export async function lookupPickup(formData: FormData): Promise<void> {
   await requireRole(['staff', 'admin'], '/store');
-  const token = tokenSchema.safeParse(formData.get('code'));
-  redirect(token.success ? `/store?code=${token.data}` : '/store?invalid=1');
+  const code = normalizeVoucherCode(String(formData.get('code') ?? ''));
+  redirect(code ? `/store?code=${encodeURIComponent(code)}` : '/store?invalid=1');
 }
 
 export async function confirmPickup(formData: FormData): Promise<void> {
   const staff = await requireRole(['staff', 'admin'], '/store');
-  const token = tokenSchema.safeParse(formData.get('code'));
-  if (!token.success) redirect('/store?invalid=1');
+  const code = normalizeVoucherCode(String(formData.get('code') ?? ''));
+  if (!code) redirect('/store?invalid=1');
+  const lotNo = String(formData.get('lotNo') ?? '').trim();
+  const tempOk = formData.get('tempOk') === 'on';
   const repo = getRepo();
   const storeId = resolveStoreLocationId(await repo.listLocations());
-  const res = await repo.redeemPickup(token.data, storeId, staff.id);
+  const res = await repo.redeemPickup(code, storeId, staff.id, { lotNo, tempOk });
   revalidatePath('/store');
-  redirect(`/store?code=${token.data}&result=${res.status === 'ok' ? 'redeemed' : res.status}`);
+  revalidatePath('/store/pos');
+  revalidatePath('/account/wallet');
+  revalidatePath('/admin', 'layout');
+  const resultParam = res.status === 'ok' ? 'redeemed' : res.status;
+  redirect(`/store?code=${encodeURIComponent(code)}&result=${encodeURIComponent(resultParam)}`);
+}
+
+export async function confirmTransferAction(formData: FormData): Promise<void> {
+  const staff = await requireRole(['staff', 'admin'], '/store');
+  const orderId = String(formData.get('orderId') ?? '').trim();
+  const note = String(formData.get('note') ?? '').trim();
+  if (!orderId) redirect('/store');
+  const res = await getRepo().confirmBankTransfer(orderId, staff.id, note || undefined);
+  revalidatePath('/store');
+  revalidatePath('/account');
+  revalidatePath('/account/wallet');
+  revalidatePath('/admin', 'layout');
+  if (!res.ok) {
+    redirect(`/store?transferMsg=${encodeURIComponent(res.message)}`);
+  }
+  const msg = res.already
+    ? '此筆轉帳先前已確認入帳（冪等處理）'
+    : res.voucherCode
+      ? `已確認入帳，已發放取貨憑證 ${res.voucherCode} 至會員票夾`
+      : '已確認入帳，宅配訂單已進入出貨準備';
+  redirect(`/store?transferMsg=${encodeURIComponent(msg)}`);
+}
+
+export async function cancelTransferAction(formData: FormData): Promise<void> {
+  const staff = await requireRole(['staff', 'admin'], '/store');
+  const orderId = String(formData.get('orderId') ?? '').trim();
+  const note = String(formData.get('note') ?? '').trim();
+  if (!orderId) redirect('/store');
+  const res = await getRepo().staffCancelTransferOrder(orderId, staff.id, note || undefined);
+  revalidatePath('/store');
+  revalidatePath('/store/pos');
+  revalidatePath('/account');
+  revalidatePath('/admin', 'layout');
+  const msg = res.ok
+    ? res.already
+      ? '此訂單先前已取消（未重複回補庫存）'
+      : '已確認取消並釋放保留庫存'
+    : res.message;
+  redirect(`/store?transferMsg=${encodeURIComponent(msg)}`);
+}
+
+export async function reissueVoucherAction(formData: FormData): Promise<void> {
+  const staff = await requireRole(['staff', 'admin'], '/store');
+  const orderId = String(formData.get('orderId') ?? '').trim();
+  if (!orderId) redirect('/store');
+  const res = await getRepo().reissueOrderVoucher(orderId, staff.id);
+  revalidatePath('/store');
+  revalidatePath('/account/wallet');
+  const msg = res.ok ? `取貨憑證已備妥：${res.voucherCode}` : res.message;
+  redirect(`/store?transferMsg=${encodeURIComponent(msg)}`);
 }
 
 export type PosMemberLookupResult =

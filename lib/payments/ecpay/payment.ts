@@ -3,7 +3,7 @@ import type { Order, PaymentMethod } from '@/types/domain';
 import { ecpayConfig, siteUrl } from '@/lib/env';
 import { computeCheckMacValue, verifyCheckMacValue } from './checkmac';
 
-const CHOOSE_PAYMENT: Record<PaymentMethod, string> = { card: 'Credit', atm: 'ATM', cvs: 'CVS' };
+const CHOOSE_PAYMENT: Record<PaymentMethod, string> = { bank_transfer: 'ATM', card: 'Credit', atm: 'ATM', cvs: 'CVS' };
 
 function taipeiTimestamp(d: Date): string {
   const parts = new Intl.DateTimeFormat('en-CA', {

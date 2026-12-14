@@ -43,7 +43,7 @@ export function CheckoutForm({
 }) {
   const [state, action] = useActionState<CheckoutState, FormData>(createOrder, null);
   const [fulfillment, setFulfillment] = useState<Fulfillment>('delivery');
-  const [payment, setPayment] = useState<PaymentMethod>('card');
+  const [payment, setPayment] = useState<PaymentMethod>('bank_transfer');
   const [usePoints, setUsePoints] = useState(true);
 
   const quote = useMemo(
@@ -84,7 +84,7 @@ export function CheckoutForm({
         <fieldset className="flex flex-col gap-2">
           <legend className="sr-only">配送方式</legend>
           {option('delivery', '冷凍宅配', quote.subtotal >= PRICING_RULES.freeShippingThreshold ? '免運' : formatTWD(PRICING_RULES.deliveryFee), `黑貓／新竹物流冷凍，滿 ${formatTWD(PRICING_RULES.freeShippingThreshold)} 免運`)}
-          {option('pickup', '會館門市自取', '免運', '付款後即可到門市出示取貨 QR 領取')}
+          {option('pickup', '會館門市自取', '免運', '門市確認轉帳入帳後發放取貨憑證至我的票夾')}
         </fieldset>
         <p className="text-[13px] text-muted">調理包需全程冷凍，不提供超商常溫取貨。</p>
         {shortages.length > 0 ? (
@@ -148,19 +148,21 @@ export function CheckoutForm({
 
       <Card className="gap-1">
         <CardTitle className="mb-1">4. 付款方式</CardTitle>
-        {(
-          [
-            ['card', '信用卡'],
-            ['atm', 'ATM 轉帳（3 天內繳費）'],
-            ['cvs', '超商代碼繳費（3 天內繳費）'],
-          ] as const
-        ).map(([v, label]) => (
-          <label key={v} className="flex min-h-11 cursor-pointer items-center gap-3">
-            <input type="radio" name="paymentMethod" value={v} checked={payment === v} onChange={() => setPayment(v)} className="size-5 accent-[var(--primary)]" />
-            {label}
-          </label>
-        ))}
-        <p className="text-[13px] text-muted">由綠界 ECPay 處理付款，本站不會儲存卡號。</p>
+        <label className="flex min-h-11 cursor-pointer items-center gap-3">
+          <input
+            type="radio"
+            name="paymentMethod"
+            value="bank_transfer"
+            checked={payment === 'bank_transfer'}
+            onChange={() => setPayment('bank_transfer')}
+            className="size-5 accent-[var(--primary)]"
+          />
+          <span>
+            銀行轉帳（24 小時內完成匯款）
+            <span className="block text-[13px] text-muted">送出後保留庫存 24 小時，由門市人員確認入帳並發放憑證</span>
+          </span>
+        </label>
+        <p className="text-[13px] text-muted">未確認入帳前不會扣除實體庫存；超過 24 小時不會自動取消，待門市確認。</p>
       </Card>
 
       <Card className="gap-1.5">
@@ -212,7 +214,7 @@ export function CheckoutForm({
           <strong className="text-2xl text-primary-hover">{formatTWD(quote.total)}</strong>
         </div>
         <SubmitButton className="w-full" disabled={!signedIn || shortages.length > 0} pendingText="建立訂單中…">
-          {signedIn ? '前往綠界付款' : '請先完成手機驗證'}
+          {signedIn ? '送出轉帳訂單' : '請先完成手機驗證'}
         </SubmitButton>
       </StickyActionBar>
     </form>

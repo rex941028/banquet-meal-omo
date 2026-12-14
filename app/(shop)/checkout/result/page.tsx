@@ -83,9 +83,15 @@ export default async function ResultPage({ searchParams }: { searchParams: Promi
         {event ? <p className="border-t border-border pt-2 text-sm text-muted">這筆訂單來自 {event.coupleName} 的喜宴</p> : null}
       </Card>
       <div className="flex w-full max-w-md flex-col gap-2">
-        <Link href={`/account/orders/${order.id}`} className={buttonClass('primary', 'md', 'w-full')}>
-          {order.fulfillment === 'pickup' ? '查看取貨 QR' : '查看訂單'}
-        </Link>
+        {order.fulfillment === 'pickup' ? (
+          <Link href="/account/wallet" className={buttonClass('primary', 'md', 'w-full')}>
+            前往我的票夾出示取貨 QR
+          </Link>
+        ) : (
+          <Link href={`/account/orders/${order.id}`} className={buttonClass('primary', 'md', 'w-full')}>
+            查看訂單
+          </Link>
+        )}
         <Link href="/" className={buttonClass('secondary', 'md', 'w-full')}>
           繼續逛逛
         </Link>

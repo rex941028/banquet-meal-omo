@@ -1,6 +1,6 @@
 -- US-8.1 / US-8.2 / domain rule 8: who can read and write what.
 begin;
-select plan(31);
+select plan(36);
 
 -- 小美 places an order so there is something to protect.
 set local role authenticated;
@@ -126,6 +126,49 @@ set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
 select throws_ok(
   $$ select public.submit_product_review('33333333-0000-4000-8000-000000000007', '11111111-0000-4000-8000-000000000002', 5, '冒充評價') $$,
   '42501', null, 'another member cannot review someone else''s order');
+
+-- Vouchers RLS & transfer confirmation permissions: customer cannot confirm transfer or read others' vouchers.
+reset role;
+set local role anon;
+select is((select count(*)::int from public.vouchers), 0, 'anon cannot read vouchers');
+
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+select throws_ok(
+  $$ select public.confirm_bank_transfer('33333333-0000-4000-8000-000000000007', '自已確認') $$,
+  '42501', null, 'customer cannot call confirm_bank_transfer');
+select throws_ok(
+  $$ select public.staff_cancel_transfer_order('33333333-0000-4000-8000-000000000007', '自己取消') $$,
+  '42501', null, 'customer cannot call staff_cancel_transfer_order');
+select throws_ok(
+  $$ select public.list_pending_transfers() $$,
+  '42501', null, 'customer cannot call list_pending_transfers');
+
+-- Staff can read pending delivery & pickup bank_transfer orders + customer_name via list_pending_transfers().
+reset role;
+insert into public.orders (id, number, member_id, channel, fulfillment, status, payment_method, subtotal, shipping_fee, discount, points_used, total, shipping_address, expires_at)
+values (
+  '33333333-0000-4000-8000-000000000099',
+  'BM-TEST-TR-01',
+  '22222222-0000-4000-8000-000000000001',
+  'online',
+  'delivery',
+  'pending_payment',
+  'bank_transfer',
+  520, 180, 0, 0, 700,
+  '{"recipient":"陳小美","city":"新北市","district":"新莊區","line":"中正路 1 號"}'::jsonb,
+  now() + interval '24 hours'
+);
+
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
+select is(
+  (select elem ->> 'customer_name'
+   from jsonb_array_elements(public.list_pending_transfers()) as elem
+   where (elem -> 'order' ->> 'id') = '33333333-0000-4000-8000-000000000099'),
+  '陳小美（更新）',
+  'staff sees delivery bank_transfer order and customer_name via list_pending_transfers'
+);
 
 select * from finish();
 rollback;

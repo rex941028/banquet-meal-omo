@@ -535,4 +535,167 @@ describe('demo data driver mirrors the database functions', () => {
     expect(orderReviews[0]?.rating).toBe(5);
     expect(orderReviews[0]?.comment).toBe('加熱後跟現場喜宴一樣好吃！');
   });
+
+  it('implements §2 bank transfer Path A (no auto-cancel on 24h expiry, idempotent staff cancel)', async () => {
+    const beforeStoreStock = (await memoryRepo.getProduct('fo-tiao-qiang'))!.availableByLocation[STORE_ID]!;
+    const placed = await memoryRepo.placeOrder(
+      order({
+        lines: [{ slug: 'fo-tiao-qiang', qty: 2 }],
+        fulfillment: 'pickup',
+        paymentMethod: 'bank_transfer',
+        shippingAddress: null,
+      }),
+    );
+    if (!placed.ok) throw new Error(placed.message);
+    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.availableByLocation[STORE_ID]).toBe(beforeStoreStock - 2);
+
+    // Even when 24h expires, releaseExpired & listMemberOrders must NOT auto-cancel bank_transfer orders.
+    const expired = await memoryRepo.releaseExpired(new Date(Date.now() + 25 * 60 * 60 * 1000));
+    expect(expired).toBe(0);
+    expect((await memoryRepo.getOrder(placed.order.id))?.status).toBe('pending_payment');
+    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.availableByLocation[STORE_ID]).toBe(beforeStoreStock - 2);
+
+    // Staff manually cancels once -> hold released once; retry is idempotent.
+    const cancel1 = await memoryRepo.staffCancelTransferOrder(placed.order.id, staff.id, '逾期未匯款');
+    expect(cancel1).toEqual({ ok: true, already: false });
+    expect((await memoryRepo.getOrder(placed.order.id))?.status).toBe('cancelled');
+    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.availableByLocation[STORE_ID]).toBe(beforeStoreStock);
+
+    const cancel2 = await memoryRepo.staffCancelTransferOrder(placed.order.id, staff.id);
+    expect(cancel2).toEqual({ ok: true, already: true });
+    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.availableByLocation[STORE_ID]).toBe(beforeStoreStock);
+
+    // Confirming an already-cancelled order is refused (mutual exclusion).
+    const confirmAfterCancel = await memoryRepo.confirmBankTransfer(placed.order.id, staff.id);
+    expect(confirmAfterCancel.ok).toBe(false);
+  });
+
+  it('implements §2 bank transfer Path B (voucher issued without physical deduction; pickup deducts atomically)', async () => {
+    const yuChiGengId = (await memoryRepo.getProduct('yu-chi-geng'))!.id;
+    const beforeStoreLotsQty = (await memoryRepo.listLots())
+      .filter((l) => l.locationId === STORE_ID && l.productId === yuChiGengId)
+      .reduce((s, l) => s + l.qty, 0);
+
+    const placed = await memoryRepo.placeOrder(
+      order({
+        lines: [{ slug: 'yu-chi-geng', qty: 2 }],
+        fulfillment: 'pickup',
+        paymentMethod: 'bank_transfer',
+        shippingAddress: null,
+      }),
+    );
+    if (!placed.ok) throw new Error(placed.message);
+
+    // Confirm transfer -> issues unique voucher idempotently, keeps physical qty unchanged!
+    const c1 = await memoryRepo.confirmBankTransfer(placed.order.id, staff.id, '已核對末五碼');
+    expect(c1).toMatchObject({ ok: true, already: false });
+    if (!c1.ok) throw new Error(c1.message);
+    expect(c1.voucherCode).toMatch(/^PK-\d{6}$/);
+
+    const c2 = await memoryRepo.confirmBankTransfer(placed.order.id, staff.id);
+    expect(c2).toEqual({ ok: true, already: true, voucherCode: c1.voucherCode });
+
+    const cancelAfterConfirm = await memoryRepo.staffCancelTransferOrder(placed.order.id, staff.id);
+    expect(cancelAfterConfirm.ok).toBe(false);
+
+    const wallet = await memoryRepo.listMemberVouchers(shopper.id);
+    expect(wallet.some((v) => v.code === c1.voucherCode && v.status === 'active')).toBe(true);
+
+    // Physical store lot qty is STILL untouched until pickup redemption!
+    const midStoreLotsQty = (await memoryRepo.listLots())
+      .filter((l) => l.locationId === STORE_ID && l.productId === yuChiGengId)
+      .reduce((s, l) => s + l.qty, 0);
+    expect(midStoreLotsQty).toBe(beforeStoreLotsQty);
+
+    // Missing temperature check or invalid lot must reject without deducting physical stock or marking voucher used.
+    const badTemp = await memoryRepo.redeemPickup(c1.voucherCode!, STORE_ID, staff.id, { lotNo: 'YCG-S01', tempOk: false });
+    expect(badTemp.status).toBe('invalid_temp');
+    const badLot = await memoryRepo.redeemPickup(c1.voucherCode!, STORE_ID, staff.id, { lotNo: 'NO-SUCH-LOT', tempOk: true });
+    expect(badLot.status).toBe('invalid_lot');
+
+    // Valid temp + valid lot -> atomically deducts physical qty, clears reservation, marks voucher used.
+    const okRedeem = await memoryRepo.redeemPickup(c1.voucherCode!, STORE_ID, staff.id, { lotNo: 'YCG-S01', tempOk: true });
+    expect(okRedeem.status).toBe('ok');
+    const afterStoreLotsQty = (await memoryRepo.listLots())
+      .filter((l) => l.locationId === STORE_ID && l.productId === yuChiGengId)
+      .reduce((s, l) => s + l.qty, 0);
+    expect(afterStoreLotsQty).toBe(beforeStoreLotsQty - 2);
+
+    // Second scan is refused as already used.
+    const secondRedeem = await memoryRepo.redeemPickup(c1.voucherCode!, STORE_ID, staff.id, { lotNo: 'YCG-S01', tempOk: true });
+    expect(secondRedeem.status).toBe('already');
+  });
+
+  it('refunds confirmed bank_transfer pickup order by clearing reservations without inflating lot.qty and voids voucher', async () => {
+    const yuChiGengId = (await memoryRepo.getProduct('yu-chi-geng'))!.id;
+    const beforeStoreLotsQty = (await memoryRepo.listLots())
+      .filter((l) => l.locationId === STORE_ID && l.productId === yuChiGengId)
+      .reduce((s, l) => s + l.qty, 0);
+
+    const placed = await memoryRepo.placeOrder(
+      order({
+        lines: [{ slug: 'yu-chi-geng', qty: 2 }],
+        fulfillment: 'pickup',
+        paymentMethod: 'bank_transfer',
+        shippingAddress: null,
+      }),
+    );
+    if (!placed.ok) throw new Error(placed.message);
+
+    const confirmed = await memoryRepo.confirmBankTransfer(placed.order.id, staff.id);
+    if (!confirmed.ok) throw new Error(confirmed.message);
+
+    const refunded = await memoryRepo.refundOrder(placed.order.id, admin.id);
+    expect(refunded.ok).toBe(true);
+
+    // Physical store lot qty must NOT be inflated above original qty!
+    const afterStoreLotsQty = (await memoryRepo.listLots())
+      .filter((l) => l.locationId === STORE_ID && l.productId === yuChiGengId)
+      .reduce((s, l) => s + l.qty, 0);
+    expect(afterStoreLotsQty).toBe(beforeStoreLotsQty);
+
+    // Reservation must be released so availability is restored.
+    expect((await memoryRepo.getProduct('yu-chi-geng'))?.availableByLocation[STORE_ID]).toBe(beforeStoreLotsQty);
+
+    // Active pickup voucher must be voided.
+    const wallet = await memoryRepo.listMemberVouchers(shopper.id);
+    expect(wallet.find((v) => v.orderId === placed.order.id)?.status).toBe('void');
+  });
+
+  it('guards confirmBankTransfer and staffCancelTransferOrder against non-bank_transfer orders and stays idempotent in preparing', async () => {
+    const cardOrder = await memoryRepo.placeOrder(order({ paymentMethod: 'card' }));
+    if (!cardOrder.ok) throw new Error(cardOrder.message);
+
+    const badConfirm = await memoryRepo.confirmBankTransfer(cardOrder.order.id, staff.id);
+    expect(badConfirm.ok).toBe(false);
+    const badCancel = await memoryRepo.staffCancelTransferOrder(cardOrder.order.id, staff.id);
+    expect(badCancel.ok).toBe(false);
+
+    const btDelivery = await memoryRepo.placeOrder(order({ lines: [{ slug: 'yu-chi-geng', qty: 1 }], paymentMethod: 'bank_transfer' }));
+    if (!btDelivery.ok) throw new Error(btDelivery.message);
+    const c1 = await memoryRepo.confirmBankTransfer(btDelivery.order.id, staff.id);
+    expect(c1).toMatchObject({ ok: true, already: false });
+
+    await memoryRepo.advanceOrder(btDelivery.order.id, 'preparing');
+    const c2 = await memoryRepo.confirmBankTransfer(btDelivery.order.id, staff.id);
+    expect(c2).toMatchObject({ ok: true, already: true });
+  });
+
+  it('does not fall back RD-xxxxxx code to PK-xxxxxx pickup order', async () => {
+    const placed = await memoryRepo.placeOrder(
+      order({
+        lines: [{ slug: 'yu-chi-geng', qty: 1 }],
+        fulfillment: 'pickup',
+        paymentMethod: 'bank_transfer',
+        shippingAddress: null,
+      }),
+    );
+    if (!placed.ok) throw new Error(placed.message);
+    const confirmed = await memoryRepo.confirmBankTransfer(placed.order.id, staff.id);
+    if (!confirmed.ok || !confirmed.voucherCode) throw new Error('confirm failed');
+
+    const digits = confirmed.voucherCode.replace(/^PK-/, '');
+    const res = await memoryRepo.redeemPickup(`RD-${digits}`, STORE_ID, staff.id);
+    expect(res.status).toBe('not_found');
+  });
 });

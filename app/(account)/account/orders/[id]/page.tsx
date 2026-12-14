@@ -11,9 +11,9 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
 import { buttonClass } from '@/components/ui/button';
 import { SubmitButton } from '@/components/common/submit-button';
-import { QrCode } from '@/components/common/qr-code';
 import { IconCheck } from '@/components/common/icons';
 import { OrderReviewPanel } from '@/components/features/reviews/order-review-panel';
+import { TransferCountdown } from '@/components/features/checkout/transfer-countdown';
 
 export const metadata: Metadata = { title: '訂單明細' };
 
@@ -37,10 +37,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
       {order.status === 'pending_payment' ? (
         <Card>
-          <p>尚未付款，商品保留到 {order.expiresAt ? formatDateTime(order.expiresAt) : ''}。</p>
+          {order.paymentMethod === 'bank_transfer' && order.expiresAt ? (
+            <TransferCountdown expiresAt={order.expiresAt} />
+          ) : (
+            <p>尚未付款，商品保留到 {order.expiresAt ? formatDateTime(order.expiresAt) : ''}。</p>
+          )}
           <div className="flex flex-wrap gap-2">
             <Link href={`/checkout/pay?order=${order.id}`} className={buttonClass('primary', 'md', 'flex-1')}>
-              前往付款
+              {order.paymentMethod === 'bank_transfer' ? '查看轉帳資訊' : '前往付款'}
             </Link>
             <form action={cancelMyOrder}>
               <input type="hidden" name="orderId" value={order.id} />
@@ -64,14 +68,15 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         </Card>
       ) : null}
 
-      {order.status === 'ready_for_pickup' && order.pickupToken ? (
-        <Card className="items-center p-5 text-center">
-          <CardTitle>取貨 QR</CardTitle>
-          <QrCode value={order.pickupToken} label={`取貨 QR code，取貨碼 ${order.pickupToken}`} />
-          <p className="text-[15px]">
-            掃不到時，請門市輸入取貨碼 <strong className="tracking-[0.2em]">{order.pickupToken}</strong>
+      {order.status === 'ready_for_pickup' ? (
+        <Card className="items-center gap-3 p-5 text-center">
+          <CardTitle>取貨憑證已發放</CardTitle>
+          <p className="text-[15px] text-muted">
+            為確保憑證唯一性，取貨 QR Code 統一於「我的票夾」顯示（{DEFAULT_VENUE_NAME} 一樓櫃檯）。
           </p>
-          <p className="text-[13px] text-muted">{DEFAULT_VENUE_NAME} 一樓櫃檯・調理包已在門市冷凍櫃為你保留</p>
+          <Link href="/account/wallet" className={buttonClass('primary', 'md', 'w-full max-w-xs')}>
+            前往我的票夾出示取貨 QR
+          </Link>
         </Card>
       ) : null}
 

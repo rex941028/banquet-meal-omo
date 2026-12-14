@@ -14,12 +14,14 @@ import type {
   ProductWithStock,
   ReviewSummary,
   StockAdjustment,
+  Voucher,
 } from '@/types/domain';
-import type { CartLine, CommitResult, CreateOrderInput, CreateOrderResult, PaymentNotification, RedeemResult } from '@/types/contracts';
+import type { AvailableLotOption, CartLine, CommitResult, CreateOrderInput, CreateOrderResult, PaymentNotification, RedeemResult } from '@/types/contracts';
 import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
 import { eventDiscount } from '@/lib/events/rules';
 import { isLabelComplete } from '@/lib/products/label';
 import { isReviewableStatus, maskAuthorName } from '@/lib/reviews/mask';
+import { extractVoucherDigits, isTransferOverdue, normalizeVoucherCode } from '@/lib/vouchers/rules';
 import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedEvents, seedHistoricalOrders, seedLots, seedReviews } from './seed';
 import { resolveFulfillmentLocationId } from '@/lib/locations/resolve';
 import {
@@ -48,6 +50,7 @@ interface Store {
   events: BanquetEvent[];
   members: Member[];
   orders: Order[];
+  vouchers: Voucher[];
   reviews: ProductReview[];
   points: PointEntry[];
   notifications: Notification[];
@@ -65,6 +68,7 @@ function createStore(): Store {
     events: seedEvents(),
     members: structuredClone(DEMO_MEMBERS),
     orders: seedHistoricalOrders(),
+    vouchers: [],
     reviews: seedReviews(),
     points: [
       {
@@ -204,7 +208,7 @@ function release(s: Store, order: Order): void {
 function sweepExpired(s: Store, now = new Date()): number {
   let n = 0;
   for (const o of s.orders) {
-    if (o.status === 'pending_payment' && o.expiresAt && new Date(o.expiresAt) < now) {
+    if (o.status === 'pending_payment' && o.paymentMethod !== 'bank_transfer' && o.expiresAt && new Date(o.expiresAt) < now) {
       release(s, o);
       n += 1;
     }
@@ -235,6 +239,30 @@ function fulfillPaidOrder(s: Store, order: Order): void {
   if (order.fulfillment === 'pickup') {
     order.status = 'ready_for_pickup';
     order.pickupToken = uniquePickupToken(s);
+    if (
+      order.memberId &&
+      !s.vouchers.some((v) => v.orderId === order.id && v.kind === 'pickup' && (v.status === 'active' || v.status === 'used'))
+    ) {
+      s.vouchers.unshift({
+        id: randomUUID(),
+        code: `PK-${order.pickupToken}`,
+        kind: 'pickup',
+        status: 'active',
+        memberId: order.memberId,
+        orderId: order.id,
+        locationId: order.pickupLocationId,
+        slotLabel: order.pickupSlotLabel ?? '門市營業時間內',
+        title: `自取取貨憑證・${order.number}`,
+        rules: '請於有效期限內至指定門市出示本憑證 QR，由門市人員完成 −18°C 溫控與批號核銷後領取。',
+        validUntil: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        issuedAt: new Date().toISOString(),
+        usedAt: null,
+        usedBy: null,
+        boundLotNo: null,
+        temperatureChecked: false,
+        failureReason: null,
+      });
+    }
   } else {
     order.status = 'paid';
   }
@@ -251,12 +279,57 @@ function fulfillPaidOrder(s: Store, order: Order): void {
   }
 }
 
-function resolvePickupOrder(s: Store, token: string, locationId: string): { result: RedeemResult; order?: Order } {
-  const order = s.orders.find((o) => o.pickupToken === token.trim() && o.pickupLocationId === locationId);
+function resolveAvailableLotsForOrder(s: Store, order: Order, locationId: string): AvailableLotOption[] {
+  const today = todayTaipeiDate();
+  const productIds = new Set(order.items.map((i) => i.productId));
+  return s.lots
+    .filter((l) => l.locationId === locationId && productIds.has(l.productId) && l.qty > 0 && l.expiresOn >= today)
+    .sort((a, b) => a.expiresOn.localeCompare(b.expiresOn))
+    .map((l) => ({ lotNo: l.lotNo, expiresOn: l.expiresOn, qty: l.qty }));
+}
+
+function resolvePickupTarget(
+  s: Store,
+  rawToken: string,
+  locationId: string,
+): { result: RedeemResult; order?: Order; voucher?: Voucher } {
+  const norm = normalizeVoucherCode(rawToken);
+  const digits = extractVoucherDigits(rawToken);
+  const isPickupCode = norm !== null && /^(PK-?)?\d{6}$/.test(norm);
+  const voucher = norm
+    ? isPickupCode
+      ? s.vouchers.find((v) => v.code === norm || v.code === `PK-${digits}`)
+      : s.vouchers.find((v) => v.code === norm)
+    : undefined;
+  const order = voucher?.orderId
+    ? s.orders.find((o) => o.id === voucher.orderId)
+    : !voucher && isPickupCode
+      ? s.orders.find((o) => o.pickupToken === digits)
+      : undefined;
+
   if (!order) return { result: { status: 'not_found' } };
-  if (order.status === 'picked_up') return { result: { status: 'already', order: clone(order) } };
-  if (order.status !== 'ready_for_pickup') return { result: { status: 'not_ready', order: clone(order) } };
-  return { result: { status: 'ok', order: clone(order) }, order };
+  if (order.pickupLocationId !== locationId) {
+    return { result: { status: 'wrong_store', order: clone(order), voucher: voucher ? clone(voucher) : null } };
+  }
+  if (order.status === 'picked_up' || voucher?.status === 'used') {
+    return { result: { status: 'already', order: clone(order), voucher: voucher ? clone(voucher) : null } };
+  }
+  if (order.status !== 'ready_for_pickup') {
+    return { result: { status: 'not_ready', order: clone(order) } };
+  }
+  if (voucher && (voucher.status === 'expired' || voucher.status === 'void' || new Date(voucher.validUntil) < new Date())) {
+    return { result: { status: 'expired', order: clone(order), voucher: voucher ? clone(voucher) : null } };
+  }
+  return {
+    result: {
+      status: 'ok',
+      order: clone(order),
+      voucher: voucher ? clone(voucher) : null,
+      availableLots: resolveAvailableLotsForOrder(s, order, locationId),
+    },
+    order,
+    voucher,
+  };
 }
 
 export const memoryRepo: Repo = {
@@ -434,6 +507,16 @@ export const memoryRepo: Repo = {
     }
   },
 
+  async listMemberVouchers(memberId: string): Promise<Voucher[]> {
+    const s = db();
+    return s.vouchers
+      .filter((v) => v.memberId === memberId)
+      .map((v) => ({
+        ...clone(v),
+        locationName: s.locations.find((l) => l.id === v.locationId)?.name ?? null,
+      }));
+  },
+
   async listPickupQueue(locationId): Promise<PickupQueueItem[]> {
     const s = db();
     const today = new Date().toDateString();
@@ -447,16 +530,229 @@ export const memoryRepo: Repo = {
       .map((o) => ({ order: clone(o), customerName: s.members.find((m) => m.id === o.memberId)?.displayName ?? '訪客' }));
   },
 
-  async lookupPickup(token, locationId): Promise<RedeemResult> {
-    return resolvePickupOrder(db(), token, locationId).result;
+  async listPendingTransfers(): Promise<AdminOrderRow[]> {
+    const s = db();
+    return [...s.orders]
+      .filter((o) => o.status === 'pending_payment' && o.paymentMethod === 'bank_transfer')
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((o) => ({
+        order: clone(o),
+        customerName: s.members.find((m) => m.id === o.memberId)?.displayName || '會員',
+      }));
   },
 
-  async redeemPickup(token, locationId): Promise<RedeemResult> {
-    const resolved = resolvePickupOrder(db(), token, locationId);
+  async confirmBankTransfer(orderId: string, staffId: string, note?: string) {
+    const s = db();
+    const order = s.orders.find((o) => o.id === orderId);
+    if (!order) return { ok: false, message: '找不到訂單' };
+    if (order.paymentMethod !== 'bank_transfer') {
+      return { ok: false, message: '此訂單非銀行轉帳付款，無法執行門市轉帳作業' };
+    }
+
+    if (
+      order.transferConfirmedAt &&
+      (['ready_for_pickup', 'paid', 'preparing', 'shipped', 'delivered', 'picked_up'] as OrderStatus[]).includes(order.status)
+    ) {
+      const existingVoucher = s.vouchers.find((v) => v.orderId === order.id && v.kind === 'pickup' && (v.status === 'active' || v.status === 'used'));
+      return { ok: true, already: true, voucherCode: existingVoucher?.code };
+    }
+
+    if (order.status !== 'pending_payment') {
+      return { ok: false, reason: 'NOT_PENDING', message: '訂單狀態無法確認入帳（可能已取消）' };
+    }
+
+    if (isTransferOverdue(order.expiresAt)) {
+      return { ok: false, reason: 'OVERDUE', message: '已超過 24 小時付款期限，未決前不可直接視為已收款' };
+    }
+
+    order.transferConfirmedBy = staffId;
+    order.transferConfirmedAt = new Date().toISOString();
+    order.transferNote = note?.trim() || null;
+    order.expiresAt = null;
+
+    let voucherCode: string | undefined;
+    if (order.fulfillment === 'pickup') {
+      const token = uniquePickupToken(s);
+      voucherCode = `PK-${token}`;
+      order.status = 'ready_for_pickup';
+      order.pickupToken = token;
+      // Pickup orders keep stock_reservations intact; physical stock is deducted on pickup redemption!
+      s.vouchers.unshift({
+        id: randomUUID(),
+        code: voucherCode,
+        kind: 'pickup',
+        status: 'active',
+        memberId: order.memberId ?? '',
+        orderId: order.id,
+        locationId: order.pickupLocationId,
+        slotLabel: order.pickupSlotLabel ?? '門市營業時間內',
+        title: `自取取貨憑證・${order.number}`,
+        rules: '請於有效期限內至指定門市出示本憑證 QR，由門市人員完成 −18°C 溫控與批號核銷後領取。',
+        validUntil: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        issuedAt: new Date().toISOString(),
+        usedAt: null,
+        usedBy: null,
+        boundLotNo: null,
+        temperatureChecked: false,
+        failureReason: null,
+      });
+      if (order.memberId) {
+        addPoints(s, order.memberId, pointsEarnedFor(order.total), `訂單 ${order.number} 累點`, order.id);
+        s.notifications.unshift({
+          id: randomUUID(),
+          memberId: order.memberId,
+          kind: 'voucher_issued',
+          orderId: order.id,
+          message: '轉帳已確認，取貨憑證已發放至我的票夾',
+          linkPath: '/account/wallet',
+          createdAt: new Date().toISOString(),
+          readAt: null,
+        });
+      }
+    } else {
+      consumeOrderReservations(s, order.id);
+      order.status = 'paid';
+      if (order.memberId) {
+        addPoints(s, order.memberId, pointsEarnedFor(order.total), `訂單 ${order.number} 累點`, order.id);
+        s.notifications.unshift({
+          id: randomUUID(),
+          memberId: order.memberId,
+          kind: 'order_paid',
+          orderId: order.id,
+          message: '轉帳已確認，訂單準備出貨中',
+          linkPath: `/account/orders/${order.id}`,
+          createdAt: new Date().toISOString(),
+          readAt: null,
+        });
+      }
+    }
+
+    return { ok: true, already: false, voucherCode };
+  },
+
+  async staffCancelTransferOrder(orderId: string, _staffId: string, note?: string) {
+    const s = db();
+    const order = s.orders.find((o) => o.id === orderId);
+    if (!order) return { ok: false, message: '找不到訂單' };
+    if (order.paymentMethod !== 'bank_transfer') {
+      return { ok: false, message: '此訂單非銀行轉帳付款，無法執行門市轉帳作業' };
+    }
+    if (order.status === 'cancelled') return { ok: true, already: true };
+    if (order.status !== 'pending_payment') {
+      return { ok: false, message: '訂單已確認入帳或非待付款狀態，無法取消' };
+    }
+
+    s.reservations = s.reservations.filter((r) => r.orderId !== order.id);
+    if (order.memberId && order.pointsUsed > 0) {
+      addPoints(s, order.memberId, order.pointsUsed, `訂單 ${order.number} 門市取消，退回折抵點數`, order.id);
+    }
+    order.status = 'cancelled';
+    order.expiresAt = null;
+    order.transferNote = note?.trim() || '門市確認取消';
+    if (order.memberId) {
+      s.notifications.unshift({
+        id: randomUUID(),
+        memberId: order.memberId,
+        kind: 'order_cancelled',
+        orderId: order.id,
+        message: '轉帳訂單已由門市取消，保留庫存已釋放',
+        linkPath: `/account/orders/${order.id}`,
+        createdAt: new Date().toISOString(),
+        readAt: null,
+      });
+    }
+    return { ok: true, already: false };
+  },
+
+  async reissueOrderVoucher(orderId: string) {
+    const s = db();
+    const order = s.orders.find((o) => o.id === orderId);
+    if (!order || order.fulfillment !== 'pickup' || order.status !== 'ready_for_pickup') {
+      return { ok: false, message: '此訂單目前不可補發取貨憑證' };
+    }
+    const existing = s.vouchers.find((v) => v.orderId === order.id && v.kind === 'pickup' && v.status === 'active');
+    if (existing) return { ok: true, already: true, voucherCode: existing.code };
+
+    for (const v of s.vouchers) {
+      if (v.orderId === order.id && v.kind === 'pickup' && v.status === 'issue_failed') {
+        v.status = 'void';
+      }
+    }
+    const token = uniquePickupToken(s);
+    const code = `PK-${token}`;
+    order.pickupToken = token;
+    s.vouchers.unshift({
+      id: randomUUID(),
+      code,
+      kind: 'pickup',
+      status: 'active',
+      memberId: order.memberId ?? '',
+      orderId: order.id,
+      locationId: order.pickupLocationId,
+      slotLabel: order.pickupSlotLabel ?? '門市營業時間內',
+      title: `自取取貨憑證・${order.number}`,
+      rules: '請於有效期限內至指定門市出示本憑證 QR，由門市人員完成 −18°C 溫控與批號核銷後領取。',
+      validUntil: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      issuedAt: new Date().toISOString(),
+      usedAt: null,
+      usedBy: null,
+      boundLotNo: null,
+      temperatureChecked: false,
+      failureReason: null,
+    });
+    return { ok: true, already: false, voucherCode: code };
+  },
+
+  async lookupPickup(token, locationId): Promise<RedeemResult> {
+    return resolvePickupTarget(db(), token, locationId).result;
+  },
+
+  async redeemPickup(token, locationId, staffId, opts): Promise<RedeemResult> {
+    const s = db();
+    const resolved = resolvePickupTarget(s, token, locationId);
     if (!resolved.order) return resolved.result;
-    resolved.order.status = 'picked_up';
-    resolved.order.pickedUpAt = new Date().toISOString();
-    return { status: 'ok', order: clone(resolved.order) };
+    const order = resolved.order;
+    const voucher = resolved.voucher;
+    const lotTrimmed = opts?.lotNo?.trim() || null;
+
+    if (order.paymentMethod === 'bank_transfer' || lotTrimmed) {
+      if (!opts?.tempOk) {
+        return { status: 'invalid_temp', order: clone(order), message: '請先確認 −18°C 溫控檢核通過再完成核銷' };
+      }
+      const today = todayTaipeiDate();
+      const orderProductIds = new Set(order.items.map((i) => i.productId));
+      const validLot =
+        lotTrimmed !== null &&
+        s.lots.some(
+          (l) =>
+            l.locationId === locationId &&
+            l.lotNo === lotTrimmed &&
+            l.expiresOn >= today &&
+            l.qty > 0 &&
+            orderProductIds.has(l.productId),
+        );
+      if (!validLot) {
+        return { status: 'invalid_lot', order: clone(order), message: '請選擇或輸入有效的門市未過期生產批號' };
+      }
+    }
+
+    if (s.reservations.some((r) => r.orderId === order.id)) {
+      consumeOrderReservations(s, order.id);
+    }
+
+    const now = new Date().toISOString();
+    order.status = 'picked_up';
+    order.pickedUpAt = now;
+    order.temperatureChecked = Boolean(opts?.tempOk);
+    order.boundLotNo = lotTrimmed;
+    if (voucher) {
+      voucher.status = 'used';
+      voucher.usedAt = now;
+      voucher.usedBy = staffId;
+      voucher.temperatureChecked = Boolean(opts?.tempOk);
+      voucher.boundLotNo = lotTrimmed;
+    }
+    return { status: 'ok', order: clone(order), voucher: voucher ? clone(voucher) : null };
   },
 
   async lookupPosMember(phone: string) {
@@ -771,22 +1067,33 @@ export const memoryRepo: Repo = {
 
     let restocked = false;
     if (preHandoff.includes(o.status)) {
-      const targetLocation = o.fulfillment === 'pickup' ? (o.pickupLocationId ?? resolveFulfillmentLocationId('pickup', s.locations)) : resolveFulfillmentLocationId('delivery', s.locations);
-      const actor = s.members.find((m) => m.id === actorId)?.displayName ?? '管理者';
-      for (const item of [...o.items].sort((a, b) => a.productId.localeCompare(b.productId))) {
-        const lot = sellableLotsAt(s, item.productId, targetLocation).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn) || a.id.localeCompare(b.id))[0];
-        if (lot) {
-          lot.qty += item.qty;
-          s.adjustments.unshift({
-            id: randomUUID(),
-            lotId: lot.id,
-            delta: item.qty,
-            reason: `訂單 ${o.number} 退款回補`,
-            actor,
-            createdAt: new Date().toISOString(),
-          });
-          restocked = true;
+      if (s.reservations.some((r) => r.orderId === o.id)) {
+        s.reservations = s.reservations.filter((r) => r.orderId !== o.id);
+        restocked = true;
+      } else {
+        const targetLocation = o.fulfillment === 'pickup' ? (o.pickupLocationId ?? resolveFulfillmentLocationId('pickup', s.locations)) : resolveFulfillmentLocationId('delivery', s.locations);
+        const actor = s.members.find((m) => m.id === actorId)?.displayName ?? '管理者';
+        for (const item of [...o.items].sort((a, b) => a.productId.localeCompare(b.productId))) {
+          const lot = sellableLotsAt(s, item.productId, targetLocation).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn) || a.id.localeCompare(b.id))[0];
+          if (lot) {
+            lot.qty += item.qty;
+            s.adjustments.unshift({
+              id: randomUUID(),
+              lotId: lot.id,
+              delta: item.qty,
+              reason: `訂單 ${o.number} 退款回補`,
+              actor,
+              createdAt: new Date().toISOString(),
+            });
+            restocked = true;
+          }
         }
+      }
+    }
+
+    for (const v of s.vouchers) {
+      if (v.orderId === o.id && v.status === 'active') {
+        v.status = 'void';
       }
     }
 

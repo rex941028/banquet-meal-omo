@@ -1,6 +1,6 @@
 // Cross-domain contracts between package A (transactions & inventory) and
 // package B (members & on-site OMO). Change only with the architect's review.
-import type { Channel, Fulfillment, Order, PaymentMethod, ShippingAddress } from './domain';
+import type { Channel, Fulfillment, Order, PaymentMethod, ShippingAddress, Voucher } from './domain';
 
 export interface CartLine {
   slug: string;
@@ -40,8 +40,18 @@ export type CommitResult =
   | { ok: true; order: Order; alreadyProcessed: boolean }
   | { ok: false; reason: 'NOT_FOUND' | 'AMOUNT_MISMATCH' | 'NOT_PENDING' };
 
+export interface AvailableLotOption {
+  lotNo: string;
+  expiresOn: string;
+  qty: number;
+}
+
 export type RedeemResult =
-  | { status: 'ok'; order: Order }
-  | { status: 'already'; order: Order }
+  | { status: 'ok'; order: Order; voucher?: Voucher | null; availableLots?: AvailableLotOption[] }
+  | { status: 'already'; order: Order; voucher?: Voucher | null }
+  | { status: 'wrong_store'; order?: Order; voucher?: Voucher | null }
+  | { status: 'expired'; order?: Order; voucher?: Voucher | null }
+  | { status: 'invalid_temp'; order: Order; message: string }
+  | { status: 'invalid_lot'; order: Order; message: string }
   | { status: 'not_ready'; order: Order }
   | { status: 'not_found' };

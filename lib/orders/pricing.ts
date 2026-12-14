@@ -14,6 +14,7 @@ export const PRICING_RULES = {
 } as const;
 
 export const PAYMENT_HOLD_MINUTES: Record<PaymentMethod, number> = {
+  bank_transfer: 60 * 24,
   card: 30,
   atm: 60 * 24 * 3,
   cvs: 60 * 24 * 3,

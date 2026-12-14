@@ -221,6 +221,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"product_reviews": {
+                  Row: {
+                    "author_name": string,"comment": string,"created_at": string,"event_id": string | null,"id": string,"member_id": string,"order_id": string,"product_id": string,"rating": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_name": string,"comment": string,"created_at"?: string,"event_id"?: string | null,"id"?: string,"member_id": string,"order_id": string,"product_id": string,"rating": number,"updated_at"?: string
+                  }
+                  Update: {
+                    "author_name"?: string,"comment"?: string,"created_at"?: string,"event_id"?: string | null,"id"?: string,"member_id"?: string,"order_id"?: string,"product_id"?: string,"rating"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "product_reviews_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "events"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "product_reviews_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "product_reviews_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "product_reviews_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"products": {
                   Row: {
                     "allergens": (string)[],"category": string,"created_at": string,"description": string,"heating": (string)[],"id": string,"image_url": string | null,"ingredients": (string)[],"is_active": boolean,"name": string,"net_weight_g": number | null,"price": number,"servings": string,"shelf_life_days": number | null,"slug": string,"status": string,"storage": string,"tone": string
@@ -320,6 +358,9 @@ isOneToOne: false
 "_location_for":
 { Args: { "p_fulfillment": string }; Returns: string
                            },
+"_mask_author_name":
+{ Args: { "p_name": string }; Returns: string
+                           },
 "_next_order_number":
 { Args: { "p_prefix"?: string }; Returns: string
                            },
@@ -377,6 +418,9 @@ isOneToOne: false
                            },
 "release_expired":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"submit_product_review":
+{ Args: { "p_comment": string,"p_order_id": string,"p_product_id": string,"p_rating": number }; Returns: Json
                            }
           }
           Enums: {

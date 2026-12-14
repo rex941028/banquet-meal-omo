@@ -345,7 +345,7 @@ export const supabaseRepo: Repo = {
     const rows = must(
       await sb
         .from('orders')
-        .select(`${ORDER_SELECT}, members(display_name)`)
+        .select(`${ORDER_SELECT}, members!orders_member_id_fkey(display_name)`)
         .eq('pickup_location_id', locationId)
         .neq('channel', 'store')
         .or(`status.eq.ready_for_pickup,and(status.eq.picked_up,picked_up_at.gte.${since.toISOString()})`)
@@ -691,13 +691,13 @@ export const supabaseRepo: Repo = {
   async listAllOrders(opts?: { limit?: number }): Promise<AdminOrderRow[]> {
     const sb = await createServerSupabase();
     const limit = opts?.limit ?? 100;
-    const rows = must(await sb.from('orders').select(`${ORDER_SELECT}, members(display_name)`).order('created_at', { ascending: false }).limit(limit)) as Row[];
+    const rows = must(await sb.from('orders').select(`${ORDER_SELECT}, members!orders_member_id_fkey(display_name)`).order('created_at', { ascending: false }).limit(limit)) as Row[];
     return rows.map((r) => ({ order: toOrder(r), customerName: ((r.members as Row | null)?.display_name as string) || '現場顧客' }));
   },
 
   async getAdminOrder(orderId: string): Promise<AdminOrderRow | null> {
     const sb = await createServerSupabase();
-    const { data } = await sb.from('orders').select(`${ORDER_SELECT}, members(display_name)`).eq('id', orderId).maybeSingle();
+    const { data } = await sb.from('orders').select(`${ORDER_SELECT}, members!orders_member_id_fkey(display_name)`).eq('id', orderId).maybeSingle();
     if (!data) return null;
     const r = data as Row;
     return { order: toOrder(r), customerName: ((r.members as Row | null)?.display_name as string) || '現場顧客' };

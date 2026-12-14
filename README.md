@@ -8,9 +8,9 @@ Next.js 15（App Router）· React 19 · TypeScript（strict）· Tailwind CSS v
 ## 核心功能亮點
 - **前台商城與喜宴 OMO 導購**：首頁 Hero 主視覺與 3 步驟品牌介紹、9 道上架喜宴招牌菜（含 1 道草稿供示範食品標示上架門檻）與實拍圖、商品搜尋／分類／價格排序、精選「一鍵組一桌」套餐、動態 NT$2,000 免運進度條與全域加入購物車 Toast 提示。
 - **已購賓客菜色評價系統**：僅限已付款有效訂單的會員可於訂單明細評分（1–5 星）與留言（可修改），姓名自動脫敏（如 `陳○美`），商品頁顯示星等分布、「已購驗證」徽章與「某新人喜宴賓客」OMO 來源徽章。
-- **會員中心與點數錢包**：手機簡訊 OTP 登入、線上與門市點數共用（滿 100 元累 1 點、單筆折抵上限 20%）、待付款自取消、會員顯示名稱編輯、站內通知已讀標記與歷史訂單明細。
-- **會館門市作業（`/store`）**：自取訂單取貨碼核銷（防重複核銷與已退款警示）、門市現場 POS 快速結帳（支援輸入會員手機查詢點數並折抵／累點）。
-- **後台營運與 BI 儀表板（`/admin`）**：OMO 營運總覽（有效總營收、客單價 AOV、喜宴 QR 占比、跨通路會員數、點數折抵占比、近 14 日三通路堆疊營收趨勢圖）、訂單篩選／詳情／推進／退款、商品新增與圖片上傳（Supabase Storage）、庫存批號新建與 30 天即期／已過期警示、以及訂單／庫存安全 CSV 報表匯出（UTF-8 BOM ＋防公式注入）。
+- **會員中心與統一票夾（`/account/wallet`）**：手機簡訊 OTP 登入、線上與門市點數共用（滿 100 元累 1 點、單筆折抵上限 20%）、24 小時銀行轉帳倒數、統一我的票夾（取貨憑證 QR 與自取時段）、站內通知與歷史訂單明細。
+- **會館門市作業（`/store`）**：轉帳入帳確認與取消互斥核決（確認後發券至票夾，自取核銷才扣實體庫存）、掃碼憑證核銷（強制 `−18°C` 溫控與未過期批號綁定）、門市現場 POS 快速結帳（支援輸入會員手機查詢點數並折抵／累點）。
+- **後台營運、雙層上架與包裝 QR 溯源（`/admin`、`/trace/[lotNo]`）**：OMO 營運總覽（14 日三通路堆疊營收趨勢圖）、商品雙層上架把關（食品標示＋售價 > 0＋未過期庫存）、批號產地／供應商／驗收日管理與免登入包裝 QR 産銷履歷查詢頁（不外洩內部庫存數）。
 
 ## 快速開始
 
@@ -57,9 +57,11 @@ $env:SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN = "test"; npx supabase db reset
 | 指令 | 內容 |
 | :--- | :--- |
 | `npm run lint`、`npm run typecheck` | ESLint、TypeScript strict 靜態檢查 |
-| `npm run test:unit` | Vitest（14 檔 / 88 項）：定價、點數、防超賣、效期、OMO 趨勢分析、CSV 防注入、套餐、評價遮罩與 Memory Repo |
-| `npm run test:e2e` | Playwright（375px 手機）：線上購買、喜宴 QR、門市自取、權限控管、手機版面 |
-| `npx supabase test db` | pgTAP（3 檔 / 94 項）：RLS 權限、FEFO 扣庫存、取消／退款、POS 扣點、已購評價 RPC 與序號保護 |
+| `npm run test:unit` | Vitest（16 檔 / 108 項）：定價、點數、防超賣、效期、上架把關、憑證規則、OMO 趨勢分析與 Memory Repo |
+| `npm run test:e2e` | Playwright 展示模式（375px 手機，port 3100，16 項）：線上轉帳、喜宴 QR、時段與售完防呆、門市核銷、上架檢查、包裝 QR 溯源 |
+| `npm run test:e2e:supabase` | Playwright 本機 Supabase 真實資料庫（port 3101，2 項）：真實 OTP 登入、轉帳確認發券、票夾查詢、溫控批號核銷與 `/trace` RPC |
+| `npx supabase test db` | pgTAP（3 檔 / 139 項）：RLS 權限、轉帳確認與互斥取消、時段配額、上架 Trigger、FEFO 扣庫存與包裝溯源 RPC |
+| `node supabase/tests/stock-concurrency.mjs` | PostgreSQL 併發列鎖測試：最後一份庫存搶購＋最後一個自取時段名額搶購 |
 
 ## 專案文件
 | 檔案 | 用途 |
@@ -67,5 +69,6 @@ $env:SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN = "test"; npx supabase db reset
 | [.github/copilot-instructions.md](.github/copilot-instructions.md) | 專案開發守則（技術邊界、型別與安全規範） |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 系統架構、目錄結構、資料模型、領域鐵律、測試與用語規範 |
 | [docs/PRD.md](docs/PRD.md) | 產品需求文件：問題、Persona、User Stories 與驗收條件 |
+| [docs/STORY_ACCEPTANCE.md](docs/STORY_ACCEPTANCE.md) | Story／Issue 與 AC 實測對照表、未實作項目與 PR 四關審查範本 |
 | [docs/TEAM.md](docs/TEAM.md) | 角色與目錄、資料表的對應（與 `.github/CODEOWNERS` 一致） |
 | [.env.example](.env.example) | 環境變數範本（含 `PAYMENT_MODE=mock` 說明） |

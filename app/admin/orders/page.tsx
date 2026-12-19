@@ -38,7 +38,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
           {result.text}
         </Notice>
       ) : null}
-      <form method="get" role="search" aria-label="篩選訂單" className="no-print grid gap-3 rounded-[14px] border border-border bg-card p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
+      <form method="get" role="search" aria-label="篩選訂單" className="no-print grid gap-3 rounded-3xl border border-border bg-card p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
         <div>
           <Label htmlFor="f-q">搜尋</Label>
           <Input id="f-q" name="q" type="search" defaultValue={filters.q} placeholder="訂單編號、會員、商品" className="h-11" />
@@ -85,9 +85,9 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
       </div>
       {all.length === 0 ? <p className="text-muted">還沒有訂單。到前台下一筆試試。</p> : null}
       {all.length > 0 && rows.length === 0 ? <p className="text-muted">沒有符合條件的訂單，請放寬篩選條件。</p> : null}
-      <div className="overflow-x-auto rounded-[14px] border border-border bg-card">
+      <div className="overflow-x-auto rounded-3xl border border-border bg-card">
         <table className="w-full min-w-[820px] text-[15px]">
-          <thead className="bg-[#fcfaf7] text-left text-[13px] text-muted">
+          <thead className="bg-subtle text-left text-[13px] text-muted">
             <tr>
               {['訂單編號', '時間', '會員', '應付金額', '狀態', ''].map((h) => (
                 <th key={h} className="px-4 py-3 font-medium">

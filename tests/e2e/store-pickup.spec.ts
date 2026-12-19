@@ -3,7 +3,7 @@ import { addFromCard, confirmTransferAsAdmin, placeTransferOrder, signIn, switch
 
 // Journey 3: order → transfer confirmed → staff redeems → picked_up; a second scan is refused.
 test('[31.3][AC-1] store pickup redemption', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/products');
   await addFromCard(page, '瑤池玉露・招牌魚翅羹');
   await page.goto('/checkout');
   await signIn(page, '0911777888');

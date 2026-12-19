@@ -68,7 +68,7 @@ export default async function AccountPage() {
         <ul className="flex flex-col gap-2">
           {visible.map((o) => (
             <li key={o.id}>
-              <Link href={`/account/orders/${o.id}`} className="flex flex-col gap-1 rounded-[14px] border border-border bg-card p-4 text-foreground hover:border-primary-line">
+              <Link href={`/account/orders/${o.id}`} className="flex flex-col gap-1 rounded-3xl border border-border bg-card p-4 text-foreground hover:border-primary-line">
                 <span className="flex items-center justify-between gap-2">
                   <strong>{o.number}</strong>
                   <Badge tone={STATUS_TONE[o.status]}>{STATUS_LABEL[o.status]}</Badge>

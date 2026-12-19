@@ -27,7 +27,7 @@ export function Notice({
   role?: 'status' | 'alert';
 }) {
   return (
-    <div role={role ?? (tone === 'danger' ? 'alert' : 'status')} className={cn('flex items-start gap-3 rounded-xl border px-3.5 py-3', tones[tone], className)}>
+    <div role={role ?? (tone === 'danger' ? 'alert' : 'status')} className={cn('flex items-start gap-3 rounded-2xl border px-3.5 py-3', tones[tone], className)}>
       {icon ? <span className="mt-0.5 shrink-0">{icon}</span> : null}
       <div className="min-w-0">
         {title ? <p className="font-bold">{title}</p> : null}

@@ -9,7 +9,7 @@ export default function Loading() {
           <Skeleton className="h-8 w-2/3" />
           <Skeleton className="h-4" />
           <Skeleton className="h-6 w-1/3" />
-          <Skeleton className="h-32 rounded-[14px]" />
+          <Skeleton className="h-32 rounded-3xl" />
         </div>
       </div>
     </LoadingFrame>

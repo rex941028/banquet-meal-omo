@@ -161,6 +161,64 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"order_return_items": {
+                  Row: {
+                    "condition": string,"disposition": string,"id": number,"lot_id": string | null,"product_id": string,"qty": number,"return_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "condition": string,"disposition": string,"id"?: never,"lot_id"?: string | null,"product_id": string,"qty": number,"return_id": string
+                  }
+                  Update: {
+                    "condition"?: string,"disposition"?: string,"id"?: never,"lot_id"?: string | null,"product_id"?: string,"qty"?: number,"return_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "order_return_items_lot_id_fkey"
+      columns: ["lot_id"]
+isOneToOne: false
+      referencedRelation: "inventory_lots"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_return_items_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_return_items_return_id_fkey"
+      columns: ["return_id"]
+isOneToOne: false
+      referencedRelation: "order_returns"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"order_returns": {
+                  Row: {
+                    "created_at": string,"handled_by": string,"id": string,"order_id": string,"points_clawed_back": number,"points_refunded": number,"reason": string,"request_key": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"handled_by": string,"id"?: string,"order_id": string,"points_clawed_back"?: number,"points_refunded"?: number,"reason": string,"request_key": string
+                  }
+                  Update: {
+                    "created_at"?: string,"handled_by"?: string,"id"?: string,"order_id"?: string,"points_clawed_back"?: number,"points_refunded"?: number,"reason"?: string,"request_key"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "order_returns_handled_by_fkey"
+      columns: ["handled_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_returns_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"orders": {
                   Row: {
                     "created_at": string,"expires_at": string | null,"id": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_location_id": string | null,"pickup_token": string | null,"points_used": number,"status": string,"subtotal": number,"total": number
@@ -241,14 +299,14 @@ isOneToOne: false
                   ]
                 },"products": {
                   Row: {
-                    "allergens": (string)[],"category": string,"created_at": string,"description": string,"heating": (string)[],"id": string,"image_url": string | null,"ingredients": (string)[],"is_active": boolean,"name": string,"net_weight_g": number | null,"nutrition": string,"price": number,"servings": string,"shelf_life_days": number | null,"slug": string,"status": string,"storage": string,"tone": string
+                    "allergens": (string)[],"category": string,"created_at": string,"description": string,"heating": (string)[],"id": string,"image_url": string | null,"ingredients": (string)[],"is_active": boolean,"name": string,"net_weight_g": number | null,"nutrition": string,"price": number,"servings": string,"shelf_life_days": number | null,"slug": string,"status": string,"storage": string,"storage_type": string,"tone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredients"?: (string)[],"is_active"?: boolean,"name": string,"net_weight_g"?: number | null,"nutrition"?: string,"price": number,"servings"?: string,"shelf_life_days"?: number | null,"slug": string,"status"?: string,"storage"?: string,"tone"?: string
+                    "allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredients"?: (string)[],"is_active"?: boolean,"name": string,"net_weight_g"?: number | null,"nutrition"?: string,"price": number,"servings"?: string,"shelf_life_days"?: number | null,"slug": string,"status"?: string,"storage"?: string,"storage_type"?: string,"tone"?: string
                   }
                   Update: {
-                    "allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredients"?: (string)[],"is_active"?: boolean,"name"?: string,"net_weight_g"?: number | null,"nutrition"?: string,"price"?: number,"servings"?: string,"shelf_life_days"?: number | null,"slug"?: string,"status"?: string,"storage"?: string,"tone"?: string
+                    "allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredients"?: (string)[],"is_active"?: boolean,"name"?: string,"net_weight_g"?: number | null,"nutrition"?: string,"price"?: number,"servings"?: string,"shelf_life_days"?: number | null,"slug"?: string,"status"?: string,"storage"?: string,"storage_type"?: string,"tone"?: string
                   }
                   Relationships: [
                     
@@ -276,6 +334,50 @@ isOneToOne: false
       columns: ["lot_id"]
 isOneToOne: false
       referencedRelation: "inventory_lots"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"stock_disposals": {
+                  Row: {
+                    "actor_id": string | null,"created_at": string,"id": string,"lot_id": string | null,"order_id": string,"product_id": string,"qty": number,"reason": string,"return_id": string | null,"source": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id"?: string | null,"created_at"?: string,"id"?: string,"lot_id"?: string | null,"order_id": string,"product_id": string,"qty": number,"reason": string,"return_id"?: string | null,"source": string
+                  }
+                  Update: {
+                    "actor_id"?: string | null,"created_at"?: string,"id"?: string,"lot_id"?: string | null,"order_id"?: string,"product_id"?: string,"qty"?: number,"reason"?: string,"return_id"?: string | null,"source"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_disposals_actor_id_fkey"
+      columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_disposals_lot_id_fkey"
+      columns: ["lot_id"]
+isOneToOne: false
+      referencedRelation: "inventory_lots"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_disposals_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_disposals_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_disposals_return_id_fkey"
+      columns: ["return_id"]
+isOneToOne: false
+      referencedRelation: "order_returns"
       referencedColumns: ["id"]
     }
                   ]
@@ -319,6 +421,9 @@ isOneToOne: false
               "lot_id": string,"qty": number
             }[]
                            },
+"_apply_return_item":
+{ Args: { "p_condition": string,"p_disposition": string,"p_lot": string,"p_order": Omit<Database["public"]['Tables']["orders"]['Row'], Database["public"]['Tables']["orders"]['ComputedFields']>,"p_product": string,"p_qty": number,"p_reason": string,"p_return": string }; Returns: undefined
+                           },
 "_compute_order_quote":
 { Args: { "p_member_points": number,"p_subtotal": number,"p_use_points": boolean }; Returns: {
               "points_used": number,"total": number
@@ -349,6 +454,9 @@ isOneToOne: false
                            },
 "_refund_order_points":
 { Args: { "p_order": string,"p_points": number,"p_reason": string }; Returns: undefined
+                           },
+"_return_disposition_allowed":
+{ Args: { "p_condition": string,"p_disposition": string,"p_storage_type": string }; Returns: boolean
                            },
 "adjust_stock":
 { Args: { "p_delta": number,"p_lot": string,"p_reason": string }; Returns: Json
@@ -381,6 +489,9 @@ isOneToOne: false
                            },
 "redeem_pickup":
 { Args: { "p_commit"?: boolean,"p_location": string,"p_token": string }; Returns: Json
+                           },
+"register_return":
+{ Args: { "p_lines": Json,"p_order": string,"p_reason": string,"p_request_key": string }; Returns: Json
                            },
 "release_expired":
 { Args: Record<PropertyKey, never>; Returns: number

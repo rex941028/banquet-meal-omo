@@ -1,6 +1,6 @@
 // Cross-domain contracts between package A (transactions & inventory) and
 // package B (members & store pickup). Change only with the architect's review.
-import type { Order } from './domain';
+import type { Order, ReturnCondition, ReturnDisposition, ReturnRecord, StorageType } from './domain';
 
 export interface CartLine {
   slug: string;
@@ -44,3 +44,50 @@ export type RedeemResult =
 export type CancelOrderResult =
   | { ok: true; alreadyCancelled: boolean }
   | { ok: false; reason: 'NOT_FOUND' | 'NOT_PENDING' };
+
+/** Store staff register a return (spec 31.4). requestKey makes a resubmission a no-op. */
+export interface ReturnLineInput {
+  slug: string;
+  qty: number;
+  condition: ReturnCondition;
+  disposition: ReturnDisposition;
+}
+
+export interface RegisterReturnInput {
+  orderId: string;
+  lines: ReturnLineInput[];
+  reason: string;
+  requestKey: string;
+  staffId: string;
+}
+
+export type RegisterReturnErrorCode =
+  | 'NOT_FOUND'
+  | 'INVALID'
+  | 'REASON_REQUIRED'
+  | 'NOT_RETURNABLE'
+  | 'NOT_IN_ORDER'
+  | 'QTY_EXCEEDED'
+  | 'DISPOSITION_NOT_ALLOWED'
+  | 'EMPTY';
+
+export type RegisterReturnResult =
+  | { ok: true; alreadyProcessed: boolean; returnId: string }
+  | { ok: false; code: RegisterReturnErrorCode; message: string; slug?: string };
+
+/** What the store return screen needs to know about one order line. */
+export interface ReturnableLine {
+  productId: string;
+  slug: string;
+  name: string;
+  storageType: StorageType;
+  bought: number;
+  returned: number;
+}
+
+export interface ReturnableOrder {
+  order: Order;
+  customerName: string;
+  lines: ReturnableLine[];
+  returns: ReturnRecord[];
+}

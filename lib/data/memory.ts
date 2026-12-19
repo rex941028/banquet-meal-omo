@@ -10,6 +10,7 @@ import type {
   PointKind,
   Product,
   ProductWithStock,
+  ReturnRecord,
   StockAdjustment,
 } from '@/types/domain';
 import type {
@@ -19,9 +20,12 @@ import type {
   CreateOrderResult,
   PaymentConfirmation,
   RedeemResult,
+  RegisterReturnResult,
+  ReturnableOrder,
 } from '@/types/contracts';
 import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
 import { isLabelComplete } from '@/lib/products/label';
+import { dispositionAllowed, returnPointShare } from '@/lib/returns/rules';
 import { consumeFifo, creditExpiry, dueCredits, refundExpiry, type OpenCredit } from '@/lib/points/rules';
 import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedLots } from './seed';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
@@ -41,8 +45,23 @@ interface Allocation {
   qty: number;
 }
 
+/** Disposal / food-safety pool (stock_disposals). */
+interface Disposal {
+  source: 'return' | 'overdue';
+  orderId: string;
+  returnId: string | null;
+  productId: string;
+  lotId: string | null;
+  qty: number;
+  reason: string;
+  actorId: string | null;
+  createdAt: string;
+}
+
 interface Store {
   allocations: Allocation[];
+  returns: (ReturnRecord & { requestKey: string; handledById: string })[];
+  disposals: Disposal[];
   products: Product[];
   locations: Location[];
   lots: InventoryLot[];
@@ -59,6 +78,8 @@ interface Store {
 function createStore(): Store {
   return {
     allocations: [],
+    returns: [],
+    disposals: [],
     products: structuredClone(SEED_PRODUCTS),
     locations: structuredClone(SEED_LOCATIONS),
     lots: seedLots(),
@@ -243,6 +264,51 @@ function refundOrderPoints(s: Store, order: Order, points: number, reason: strin
     .sort()
     .pop();
   addPoints(s, order.memberId, points, reason, order.id, { kind: 'refund', expiresAt: refundExpiry(source ?? null, now), now });
+}
+
+function returnedQty(s: Store, orderId: string, productId: string): number {
+  return s.returns
+    .filter((r) => r.orderId === orderId)
+    .flatMap((r) => r.items)
+    .filter((i) => i.productId === productId)
+    .reduce((sum, i) => sum + i.qty, 0);
+}
+
+/** Per-lot quantities already returned, tracked through the disposal pool and restock adjustments. */
+const returnedLots = new WeakMap<Store, Map<string, number>>();
+function returnedFromLot(s: Store, orderId: string, lotId: string): number {
+  return returnedLots.get(s)?.get(`${orderId}:${lotId}`) ?? 0;
+}
+
+/** Mirrors _apply_return_item: restock with an adjustment record, or send to the disposal pool. */
+function applyReturnItem(
+  s: Store,
+  r: { returnId: string; order: Order; product: Product; lotId: string | null; qty: number; disposition: 'restock' | 'quarantine'; reason: string; actorId: string; now: Date },
+): void {
+  if (r.lotId) {
+    const byLot = returnedLots.get(s) ?? new Map<string, number>();
+    byLot.set(`${r.order.id}:${r.lotId}`, (byLot.get(`${r.order.id}:${r.lotId}`) ?? 0) + r.qty);
+    returnedLots.set(s, byLot);
+  }
+  if (r.disposition === 'restock') {
+    const lot = s.lots.find((l) => l.id === r.lotId);
+    if (!lot) throw new Error('NO_LOT_TO_RESTOCK');
+    lot.qty += r.qty;
+    const actor = s.members.find((m) => m.id === r.actorId)?.displayName ?? '門市人員';
+    s.adjustments.unshift({ id: randomUUID(), lotId: lot.id, delta: r.qty, reason: `退貨回補（訂單 ${r.order.number}）：${r.reason}`, actor, createdAt: r.now.toISOString() });
+  } else {
+    s.disposals.push({
+      source: 'return',
+      orderId: r.order.id,
+      returnId: r.returnId,
+      productId: r.product.id,
+      lotId: r.lotId,
+      qty: r.qty,
+      reason: r.reason,
+      actorId: r.actorId,
+      createdAt: r.now.toISOString(),
+    });
+  }
 }
 
 function release(s: Store, order: Order, now: Date): void {
@@ -479,6 +545,141 @@ export const memoryRepo: Repo = {
     resolved.order.status = 'picked_up';
     resolved.order.pickedUpAt = new Date().toISOString();
     return { status: 'ok', order: clone(resolved.order) };
+  },
+
+  async findOrderForReturn(orderNumber): Promise<ReturnableOrder | null> {
+    const s = db();
+    const order = s.orders.find((o) => o.number === orderNumber.trim());
+    if (!order) return null;
+    const returns = s.returns.filter((r) => r.orderId === order.id);
+    const lines = order.items.map((i) => {
+      const product = s.products.find((p) => p.id === i.productId);
+      return {
+        productId: i.productId,
+        slug: product?.slug ?? '',
+        name: i.name,
+        storageType: product?.storageType ?? 'frozen',
+        bought: i.qty,
+        returned: returnedQty(s, order.id, i.productId),
+      };
+    });
+    return {
+      order: clone(order),
+      customerName: s.members.find((m) => m.id === order.memberId)?.displayName || '會員',
+      lines,
+      returns: clone(
+        returns.map((r): ReturnRecord => ({
+          id: r.id,
+          orderId: r.orderId,
+          reason: r.reason,
+          handledBy: r.handledBy,
+          pointsRefunded: r.pointsRefunded,
+          pointsClawedBack: r.pointsClawedBack,
+          createdAt: r.createdAt,
+          items: r.items,
+        })),
+      ),
+    };
+  },
+
+  async registerReturn(input): Promise<RegisterReturnResult> {
+    const s = db();
+    const staff = s.members.find((m) => m.id === input.staffId);
+    // Mirrors register_return: only store staff and admins may register a return.
+    if (!staff || staff.role === 'customer') throw new Error('forbidden');
+    const order = s.orders.find((o) => o.id === input.orderId);
+    if (!order) return { ok: false, code: 'NOT_FOUND', message: '找不到這筆訂單' };
+    const existing = s.returns.find((r) => r.requestKey === input.requestKey);
+    if (existing) return { ok: true, alreadyProcessed: true, returnId: existing.id };
+    if (input.requestKey.length < 8 || input.requestKey.length > 64) return { ok: false, code: 'INVALID', message: '請重新整理頁面後再送出' };
+    const reason = input.reason.trim();
+    if (!reason) return { ok: false, code: 'REASON_REQUIRED', message: '請填寫退貨原因' };
+    if (order.status !== 'picked_up') return { ok: false, code: 'NOT_RETURNABLE', message: '只有已取貨、且還有商品未退的訂單可以退貨' };
+
+    const lines = input.lines.filter((l) => l.qty > 0);
+    const seen = new Set<string>();
+    const planned: { product: Product; qty: number; unitPrice: number; condition: ReturnRecord['items'][number]['condition']; disposition: ReturnRecord['items'][number]['disposition'] }[] = [];
+    for (const line of lines) {
+      const product = s.products.find((p) => p.slug === line.slug);
+      const item = product ? order.items.find((i) => i.productId === product.id) : undefined;
+      if (!product || !item || seen.has(line.slug)) return { ok: false, code: 'NOT_IN_ORDER', message: '退貨商品不在這筆訂單裡', slug: line.slug };
+      seen.add(line.slug);
+      const left = item.qty - returnedQty(s, order.id, product.id);
+      if (line.qty > left) return { ok: false, code: 'QTY_EXCEEDED', message: `${product.name}最多還能退 ${left} 份`, slug: product.slug };
+      const condition = product.storageType === 'frozen' ? 'frozen' : line.condition;
+      if (!dispositionAllowed(product.storageType, condition, line.disposition)) {
+        const message =
+          product.storageType === 'frozen'
+            ? `${product.name}是冷凍品，只能轉入食安檢驗／報廢池，不能回補庫存`
+            : product.storageType === 'ambient'
+              ? `${product.name}要確認未拆封才能回補庫存`
+              : `${product.name}要確認完好才能回補庫存`;
+        return { ok: false, code: 'DISPOSITION_NOT_ALLOWED', message, slug: product.slug };
+      }
+      planned.push({ product, qty: line.qty, unitPrice: item.unitPrice, condition, disposition: line.disposition });
+    }
+    if (planned.length === 0) return { ok: false, code: 'EMPTY', message: '請至少選擇一項退貨商品' };
+
+    const now = new Date();
+    const prior = s.returns.filter((r) => r.orderId === order.id);
+    const priceOf = (productId: string) => order.items.find((i) => i.productId === productId)?.unitPrice ?? 0;
+    const share = returnPointShare({
+      pointsUsed: order.pointsUsed,
+      pointsEarned: pointsEarnedFor(order.total),
+      subtotal: order.subtotal,
+      returnedValueBefore: prior.flatMap((r) => r.items).reduce((sum, i) => sum + i.qty * priceOf(i.productId), 0),
+      returnedValueNow: planned.reduce((sum, p) => sum + p.qty * p.unitPrice, 0),
+      refundedBefore: prior.reduce((sum, r) => sum + r.pointsRefunded, 0),
+      clawedBackBefore: prior.reduce((sum, r) => sum + r.pointsClawedBack, 0),
+    });
+    let refund = 0;
+    let clawBack = 0;
+    if (order.memberId) {
+      refund = share.refund;
+      refundOrderPoints(s, order, refund, `訂單 ${order.number} 退貨，退回折抵點數`, now);
+      expireMember(s, order.memberId, now);
+      const balance = s.members.find((m) => m.id === order.memberId)?.points ?? 0;
+      clawBack = Math.min(share.clawBack, balance);
+      addPoints(s, order.memberId, -clawBack, `訂單 ${order.number} 退貨，扣回累積點數`, order.id, { kind: 'clawback', now });
+    }
+
+    const id = randomUUID();
+    for (const p of planned) {
+      let left = p.qty;
+      const lots = s.allocations
+        .filter((a) => a.orderId === order.id && a.productId === p.product.id)
+        .map((a) => ({ a, lot: s.lots.find((l) => l.id === a.lotId)! }))
+        .sort((x, y) => y.lot.expiresOn.localeCompare(x.lot.expiresOn));
+      for (const { a, lot } of lots) {
+        if (left === 0) break;
+        const open = a.qty - returnedFromLot(s, order.id, lot.id);
+        if (open <= 0) continue;
+        const take = Math.min(left, open);
+        applyReturnItem(s, { returnId: id, order, product: p.product, lotId: lot.id, qty: take, disposition: p.disposition, reason, actorId: staff.id, now });
+        left -= take;
+      }
+      if (left > 0) {
+        const lotId =
+          p.disposition === 'restock'
+            ? lotsAt(s, p.product.id, order.pickupLocationId ?? '').sort((x, y) => y.expiresOn.localeCompare(x.expiresOn))[0]?.id ?? null
+            : null;
+        applyReturnItem(s, { returnId: id, order, product: p.product, lotId, qty: left, disposition: p.disposition, reason, actorId: staff.id, now });
+      }
+    }
+    s.returns.push({
+      id,
+      orderId: order.id,
+      requestKey: input.requestKey,
+      handledById: staff.id,
+      reason,
+      handledBy: staff.displayName || '門市人員',
+      pointsRefunded: refund,
+      pointsClawedBack: clawBack,
+      createdAt: now.toISOString(),
+      items: planned.map((p) => ({ productId: p.product.id, name: p.product.name, qty: p.qty, condition: p.condition, disposition: p.disposition })),
+    });
+    if (order.items.every((i) => returnedQty(s, order.id, i.productId) >= i.qty)) order.status = 'returned';
+    return { ok: true, alreadyProcessed: false, returnId: id };
   },
 
   async listLocations() {

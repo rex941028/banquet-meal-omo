@@ -23,3 +23,42 @@ export async function confirmPickup(formData: FormData): Promise<void> {
   revalidatePath('/store');
   redirect(`/store?code=${token.data}&result=${res.status === 'ok' ? 'redeemed' : res.status}`);
 }
+
+const returnSchema = z.object({
+  orderId: z.string().uuid(),
+  orderNumber: z.string().trim().min(1).max(32),
+  requestKey: z.string().min(8).max(64),
+  reason: z.string().max(200),
+});
+const conditionSchema = z.enum(['frozen', 'unopened', 'opened', 'intact', 'damaged']);
+const dispositionSchema = z.enum(['restock', 'quarantine']);
+
+/**
+ * Spec 31.4: register a return. The form posts qty_<slug>, condition_<slug> and
+ * disposition_<slug> per order line; the database decides whether the requested
+ * handling is allowed. requestKey is generated when the form renders, so a
+ * double submit or a browser retry is recorded only once.
+ */
+export async function registerReturn(formData: FormData): Promise<void> {
+  const staff = await requireRole(['staff', 'admin'], '/store/returns');
+  const parsed = returnSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect('/store/returns?result=INVALID');
+  const v = parsed.data;
+  const lines = [...formData.keys()]
+    .filter((k) => k.startsWith('qty_'))
+    .map((k) => {
+      const slug = k.slice(4);
+      return {
+        slug,
+        qty: Number(formData.get(k) ?? 0),
+        condition: conditionSchema.catch('frozen').parse(formData.get(`condition_${slug}`)),
+        disposition: dispositionSchema.catch('quarantine').parse(formData.get(`disposition_${slug}`)),
+      };
+    })
+    .filter((l) => Number.isInteger(l.qty) && l.qty > 0);
+  const res = await getRepo().registerReturn({ orderId: v.orderId, lines, reason: v.reason, requestKey: v.requestKey, staffId: staff.id });
+  revalidatePath('/', 'layout');
+  const query = new URLSearchParams({ number: v.orderNumber, result: res.ok ? (res.alreadyProcessed ? 'already' : 'ok') : res.code });
+  if (!res.ok && res.slug) query.set('slug', res.slug);
+  redirect(`/store/returns?${query.toString()}`);
+}

@@ -295,3 +295,6 @@ values
 update public.members set role = 'staff' where phone = '0922000111';
 update public.members set role = 'admin' where phone = '0933000222';
 select public._add_points('22222222-0000-4000-8000-000000000001', 120, '門市消費累點', null);
+
+-- Room-temperature gift boxes (31.4 return rules); keep in sync with lib/data/catalog-seed.ts.
+update public.products set storage_type = 'ambient' where storage like '常溫%';

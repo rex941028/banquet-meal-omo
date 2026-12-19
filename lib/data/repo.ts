@@ -16,6 +16,9 @@ import type {
   CreateOrderResult,
   PaymentConfirmation,
   RedeemResult,
+  RegisterReturnInput,
+  RegisterReturnResult,
+  ReturnableOrder,
 } from '@/types/contracts';
 
 export interface LabelUpdate {
@@ -30,6 +33,7 @@ export interface LabelUpdate {
   storage: string;
   shelfLifeDays: number | null;
   heating: string[];
+  storageType: Product['storageType'];
 }
 
 export interface PickupQueueItem {
@@ -75,6 +79,9 @@ export interface Repo {
   listPickupQueue(locationId: string): Promise<PickupQueueItem[]>;
   lookupPickup(token: string, locationId: string): Promise<RedeemResult>;
   redeemPickup(token: string, locationId: string, staffId: string): Promise<RedeemResult>;
+  /** Spec 31.4: an order looked up by number for the store return screen. */
+  findOrderForReturn(orderNumber: string): Promise<ReturnableOrder | null>;
+  registerReturn(input: RegisterReturnInput): Promise<RegisterReturnResult>;
 
   // Admin
   listLocations(): Promise<Location[]>;

@@ -1,6 +1,7 @@
 'use client';
 import { useActionState, useState } from 'react';
-import type { Product } from '@/types/domain';
+import type { Product, StorageType } from '@/types/domain';
+import { STORAGE_TYPE_LABEL } from '@/lib/returns/rules';
 import { saveProduct, type FormState } from '@/app/actions/admin';
 import { LABEL_FIELDS, missingLabelFields, splitList } from '@/lib/products/label';
 import { Badge } from '@/components/ui/badge';
@@ -70,6 +71,16 @@ export function ProductForm({ product }: { product: Product }) {
               <Select id="category" name="category" defaultValue={product.category}>
                 {['湯品', '主食', '主菜', '甜點'].map((c) => (
                   <option key={c}>{c}</option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="storageType">商品類型（決定退貨能不能回補庫存）</Label>
+              <Select id="storageType" name="storageType" defaultValue={product.storageType}>
+                {(Object.keys(STORAGE_TYPE_LABEL) as StorageType[]).map((t) => (
+                  <option key={t} value={t}>
+                    {STORAGE_TYPE_LABEL[t]}
+                  </option>
                 ))}
               </Select>
             </div>

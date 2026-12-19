@@ -9,10 +9,18 @@ import type {
   OrderStatus,
   PointEntry,
   Product,
+  ReturnRecord,
   ProductWithStock,
   StockAdjustment,
 } from '@/types/domain';
-import type { CancelOrderResult, CommitResult, CreateOrderResult, RedeemResult } from '@/types/contracts';
+import type {
+  CancelOrderResult,
+  CommitResult,
+  CreateOrderResult,
+  RedeemResult,
+  RegisterReturnResult,
+  ReturnableOrder,
+} from '@/types/contracts';
 import { createServerSupabase, createServiceSupabase } from '@/lib/data/supabase/server';
 import type { AdminOrderRow, Repo } from '../repo';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
@@ -37,6 +45,7 @@ function toProduct(r: Row): Product {
     shelfLifeDays: (r.shelf_life_days as number | null) ?? null,
     heating: (r.heating as string[]) ?? [],
     nutrition: (r.nutrition as string | null) ?? '',
+    storageType: (r.storage_type as Product['storageType']) ?? 'frozen',
     tone: r.tone as string,
     imageUrl: (r.image_url as string | null) ?? null,
     status: r.status as Product['status'],
@@ -241,6 +250,78 @@ export const supabaseRepo: Repo = {
     return redeem(token, locationId, true);
   },
 
+  async findOrderForReturn(orderNumber): Promise<ReturnableOrder | null> {
+    // Store staff read pickup orders through RLS; return records are staff-readable.
+    const sb = await createServerSupabase();
+    const { data } = await sb
+      .from('orders')
+      .select(`*, order_items(product_id, name, qty, unit_price, products(slug, storage_type)), members(display_name)`)
+      .eq('number', orderNumber.trim())
+      .maybeSingle();
+    if (!data) return null;
+    const row = data as Row;
+    const order = toOrder(row);
+    const rows = must(
+      await sb
+        .from('order_returns')
+        .select('*, members(display_name), order_return_items(product_id, qty, condition, disposition)')
+        .eq('order_id', order.id)
+        .order('created_at'),
+    ) as Row[];
+    const nameOf = (productId: string) => order.items.find((i) => i.productId === productId)?.name ?? '';
+    const returns: ReturnRecord[] = rows.map((r) => ({
+      id: r.id as string,
+      orderId: r.order_id as string,
+      reason: r.reason as string,
+      handledBy: ((r.members as Row | null)?.display_name as string) || '門市人員',
+      pointsRefunded: r.points_refunded as number,
+      pointsClawedBack: r.points_clawed_back as number,
+      createdAt: r.created_at as string,
+      items: ((r.order_return_items as Row[] | undefined) ?? []).map((i) => ({
+        productId: i.product_id as string,
+        name: nameOf(i.product_id as string),
+        qty: i.qty as number,
+        condition: i.condition as ReturnRecord['items'][number]['condition'],
+        disposition: i.disposition as ReturnRecord['items'][number]['disposition'],
+      })),
+    }));
+    const lines = ((row.order_items as Row[] | undefined) ?? []).map((i) => {
+      const productId = i.product_id as string;
+      const product = (i.products as Row | null) ?? {};
+      return {
+        productId,
+        slug: product.slug as string,
+        name: i.name as string,
+        storageType: (product.storage_type as Product['storageType']) ?? 'frozen',
+        bought: i.qty as number,
+        returned: returns.flatMap((r) => r.items).filter((x) => x.productId === productId).reduce((sum, x) => sum + x.qty, 0),
+      };
+    });
+    return { order, customerName: ((row.members as Row | null)?.display_name as string) || '會員', lines, returns };
+  },
+
+  async registerReturn(input): Promise<RegisterReturnResult> {
+    // Runs as the signed-in staff member; register_return checks the role itself.
+    const sb = await createServerSupabase();
+    const res = must(
+      await sb.rpc('register_return', {
+        p_order: input.orderId,
+        p_lines: input.lines,
+        p_reason: input.reason,
+        p_request_key: input.requestKey,
+      }),
+    ) as Row;
+    if (!res.ok) {
+      return {
+        ok: false,
+        code: res.code as Extract<RegisterReturnResult, { ok: false }>['code'],
+        message: res.message as string,
+        slug: (res.slug as string | undefined) ?? undefined,
+      };
+    }
+    return { ok: true, alreadyProcessed: Boolean(res.already), returnId: res.return_id as string };
+  },
+
   async listLocations(): Promise<Location[]> {
     const sb = await createServerSupabase();
     return must(await sb.from('locations').select('*').order('id')) as Location[];
@@ -296,6 +377,7 @@ export const supabaseRepo: Repo = {
       storage: u.storage,
       shelf_life_days: u.shelfLifeDays,
       heating: u.heating,
+      storage_type: u.storageType,
       status: complete ? 'ready' : 'draft',
     };
     if (!complete) patch.is_active = false;

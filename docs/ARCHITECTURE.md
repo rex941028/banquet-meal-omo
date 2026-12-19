@@ -153,9 +153,12 @@ export default async function ProductPage({ params }: { params: { slug: string }
 | `order_lot_allocations` | `order_id`、`product_id`、`lot_id`、`qty` | 取貨時實際交出的批號（退貨、召回追溯用） |
 | `payments` | `reference_no`（PK，= 訂單編號）、`order_id`、`method`（`transfer`）、`amount`、`confirmed_by`、`confirmed_at` | 確認入帳紀錄；一筆訂單只會確認一次 |
 | `notifications` | `member_id`、`kind`、`order_id`、`read_at` | 站內通知（可取貨） |
-| `stock_adjustments` | `lot_id`、`delta`、`reason`、`actor_id` | 管理者手動調整庫存的紀錄（原因必填） |
+| `stock_adjustments` | `lot_id`、`delta`、`reason`、`actor_id` | 管理者手動調整庫存、退貨回補的紀錄（原因必填） |
+| `order_returns` | `order_id`、`request_key`（唯一）、`reason`、`handled_by`、`points_refunded`、`points_clawed_back` | 退貨紀錄；同一個 `request_key` 只處理一次，寫入後不可修改或刪除 |
+| `order_return_items` | `return_id`、`product_id`、`lot_id`、`qty`、`condition`、`disposition`（`restock`／`quarantine`） | 每項退貨商品的檢查結果與處理方式（不可修改） |
+| `stock_disposals` | `source`（`return`／`overdue`）、`order_id`、`product_id`、`lot_id`、`qty`、`reason`、`actor_id` | 食安檢驗／報廢池；進來的商品不回補庫存（不可修改） |
 
-補充欄位：`members.role`（`customer` / `staff` / `admin`）、`orders.number`（同時作為轉帳備註）、`orders.payment_method`（`transfer`）、`orders.points_used`、`orders.pickup_location_id`、`orders.pickup_token`、`orders.picked_up_at`、`orders.expires_at`。
+補充欄位：`products.storage_type`（`frozen` 冷凍品／`ambient` 常溫禮盒／`goods` 實體小物，決定退貨能否回補）、`members.role`（`customer` / `staff` / `admin`）、`orders.number`（同時作為轉帳備註）、`orders.payment_method`（`transfer`）、`orders.points_used`、`orders.pickup_location_id`、`orders.pickup_token`、`orders.picked_up_at`、`orders.expires_at`。
 
 ### DB functions（最新版見 `supabase/migrations/20261219010000_pickup_transfer_only.sql`）
 | Function | 呼叫者 | 用途 |
@@ -166,6 +169,7 @@ export default async function ProductPage({ params }: { params: { slug: string }
 | `redeem_pickup` | 門市人員 | 查詢或核銷取貨碼；核銷時在同一個交易內把保留轉成實際扣庫存並記錄批號；已取貨回報時間，不重複扣庫存 |
 | `cancel_order` | 會員本人 | 取消自己待轉帳的訂單；釋放保留、退回折抵點數，冪等 |
 | `expire_points` | service role（每日 Cron `/api/cron/daily`） | 讓超過 12 個月的入點到期，冪等 |
+| `register_return` | 門市人員 | 依商品類型登錄退貨：冷凍品只能轉入報廢池，常溫禮盒未拆封、實體小物完好才可回補；依退貨比例退回折抵點數、扣回累積點數；同一個 request key 只處理一次 |
 | `adjust_stock` | 管理者 | 調整庫存（留紀錄） |
 | `product_availability` | 所有人 | 各商品各地點可售數量（不揭露批號） |
 
@@ -177,6 +181,7 @@ export default async function ProductPage({ params }: { params: { slug: string }
 ```
 pending_payment →（確認入帳）→ ready_for_pickup → picked_up
 pending_payment → cancelled（逾時未轉帳或會員自行取消，釋放保留庫存、退回點數）
+picked_up → returned（全部商品都已退貨；部分退貨時維持 picked_up）
 ready_for_pickup → refunded
 ```
 

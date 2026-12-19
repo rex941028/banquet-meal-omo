@@ -22,6 +22,7 @@ const productSchema = z.object({
   storage: z.string().trim().max(60),
   shelfLifeDays: optionalInt,
   heating: z.string(),
+  storageType: z.enum(['frozen', 'ambient', 'goods']).default('frozen'),
 });
 
 export async function saveProduct(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -42,6 +43,7 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     storage: v.storage,
     shelfLifeDays: v.shelfLifeDays,
     heating: v.heating.split('\n').map((s) => s.trim()).filter(Boolean),
+    storageType: v.storageType,
   });
   if (formData.get('intent') === 'publish') {
     const res = await getRepo().setProductActive(slug, true);

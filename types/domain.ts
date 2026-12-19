@@ -5,11 +5,16 @@ export type Role = 'customer' | 'staff' | 'admin';
 export type PaymentMethod = 'transfer';
 export type LocationType = 'warehouse' | 'store';
 export type ProductStatus = 'draft' | 'ready';
+/** Decides how a return is handled (spec 31.4): frozen items never go back on sale. */
+export type StorageType = 'frozen' | 'ambient' | 'goods';
+export type ReturnCondition = 'frozen' | 'unopened' | 'opened' | 'intact' | 'damaged';
+export type ReturnDisposition = 'restock' | 'quarantine';
 
 export type OrderStatus =
   | 'pending_payment'
   | 'ready_for_pickup'
   | 'picked_up'
+  | 'returned'
   | 'cancelled'
   | 'refunded';
 
@@ -29,6 +34,7 @@ export interface Product {
   heating: string[];
   /** 營養標示全文（每 100 公克），沒有提供時是空字串。 */
   nutrition: string;
+  storageType: StorageType;
   tone: string;
   imageUrl: string | null;
   status: ProductStatus;
@@ -122,4 +128,24 @@ export interface StockAdjustment {
   reason: string;
   actor: string;
   createdAt: string;
+}
+
+export interface ReturnItem {
+  productId: string;
+  name: string;
+  qty: number;
+  condition: ReturnCondition;
+  disposition: ReturnDisposition;
+}
+
+/** One registered return (spec 31.4). Never edited or deleted once written. */
+export interface ReturnRecord {
+  id: string;
+  orderId: string;
+  reason: string;
+  handledBy: string;
+  pointsRefunded: number;
+  pointsClawedBack: number;
+  createdAt: string;
+  items: ReturnItem[];
 }

@@ -11,7 +11,11 @@ import { SubmitButton } from '@/components/common/submit-button';
 
 export const metadata: Metadata = { title: '會員中心' };
 
-const NOTE: Record<string, string> = { ready_for_pickup: '已確認入帳，可到門市取貨' };
+const NOTE: Record<string, string> = {
+  ready_for_pickup: '已確認入帳，可到門市取貨',
+  pickup_reminder: '取貨期限快到了，請在明天前到門市取貨',
+  pickup_overdue: '已超過取貨期限，訂單改為逾期未取',
+};
 
 export default async function AccountPage() {
   const member = await requireRole(['customer', 'staff', 'admin'], '/account');

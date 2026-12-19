@@ -221,14 +221,14 @@ isOneToOne: false
                   ]
                 },"orders": {
                   Row: {
-                    "created_at": string,"expires_at": string | null,"id": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_location_id": string | null,"pickup_token": string | null,"points_used": number,"status": string,"subtotal": number,"total": number
+                    "created_at": string,"expires_at": string | null,"id": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_due_at": string | null,"pickup_location_id": string | null,"pickup_token": string | null,"points_used": number,"status": string,"subtotal": number,"total": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status": string,"subtotal": number,"total": number
+                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status": string,"subtotal": number,"total": number
                   }
                   Update: {
-                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status"?: string,"subtotal"?: number,"total"?: number
+                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status"?: string,"subtotal"?: number,"total"?: number
                   }
                   Relationships: [
                     {
@@ -446,6 +446,9 @@ isOneToOne: false
 "_next_order_number":
 { Args: { "p_prefix"?: string }; Returns: string
                            },
+"_pickup_due_from":
+{ Args: { "p_from": string }; Returns: string
+                           },
 "_pickup_location":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
@@ -481,6 +484,9 @@ isOneToOne: false
                            },
 "place_order":
 { Args: { "p_lines": Json,"p_use_points": boolean }; Returns: Json
+                           },
+"process_pickup_deadlines":
+{ Args: { "p_now"?: string }; Returns: Json
                            },
 "product_availability":
 { Args: Record<PropertyKey, never>; Returns: {

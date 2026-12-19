@@ -6,6 +6,7 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   ready_for_pickup: '可取貨',
   picked_up: '已取貨',
   returned: '已退貨',
+  overdue: '逾期未取',
   cancelled: '已取消',
   refunded: '已退款',
 };
@@ -15,6 +16,7 @@ export const STATUS_TONE: Record<OrderStatus, BadgeTone> = {
   ready_for_pickup: 'warning',
   picked_up: 'success',
   returned: 'neutral',
+  overdue: 'neutral',
   cancelled: 'neutral',
   refunded: 'neutral',
 };
@@ -27,7 +29,7 @@ export interface TimelineStep {
 
 /** Order progress for the member's order page (spec 11.3). */
 export function orderTimeline(order: Order): TimelineStep[] {
-  const rank = (s: OrderStatus) => ({ pending_payment: 0, ready_for_pickup: 1, picked_up: 2, returned: 2, cancelled: -1, refunded: -1 })[s];
+  const rank = (s: OrderStatus) => ({ pending_payment: 0, ready_for_pickup: 1, picked_up: 2, returned: 2, overdue: -1, cancelled: -1, refunded: -1 })[s];
   const r = rank(order.status);
   return [
     { label: '已確認入帳', note: '', done: r >= 1 },

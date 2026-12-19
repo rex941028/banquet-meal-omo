@@ -8,6 +8,7 @@ import { StickyActionBar } from '@/components/common/sticky-action-bar';
 import { AddToCart } from '@/components/features/catalog/add-to-cart';
 import { stockText } from '@/components/features/catalog/product-card';
 import { Card, CardTitle } from '@/components/ui/card';
+import { Breadcrumbs } from '@/components/common/breadcrumbs';
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -24,6 +25,8 @@ export default async function ProductPage({ params }: Props) {
   const atMax = inCart >= product.available;
 
   return (
+    <>
+    <Breadcrumbs trail={[{ label: '全部商品', href: '/products' }, { label: product.category, href: `/products?cat=${encodeURIComponent(product.category)}` }, { label: product.name }]} />
     <article className="flex flex-1 flex-col gap-4 md:grid md:grid-cols-2 md:items-start md:gap-8">
       <div className="-mx-5 h-52 md:mx-0 md:h-80 md:overflow-hidden md:rounded-2xl">
         <ProductVisual product={product} large />
@@ -80,5 +83,6 @@ export default async function ProductPage({ params }: Props) {
         </StickyActionBar>
       </div>
     </article>
+    </>
   );
 }

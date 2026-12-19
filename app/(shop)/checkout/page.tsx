@@ -8,6 +8,8 @@ import { Card, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/common/empty-state';
 import { IconCheck } from '@/components/common/icons';
 import { OtpForm } from '@/components/features/account/otp-form';
+import { CheckoutStepper } from '@/components/common/checkout-stepper';
+import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { CheckoutForm, type CheckoutLine } from '@/components/features/checkout/checkout-form';
 
 export const metadata: Metadata = { title: '結帳' };
@@ -22,6 +24,8 @@ export default async function CheckoutPage() {
 
   return (
     <>
+      <Breadcrumbs trail={[{ label: '購物車', href: '/cart' }, { label: '結帳' }]} />
+      <CheckoutStepper current={2} />
       <h1 className="text-xl font-bold">結帳</h1>
       <Card>
         <CardTitle>1. 手機驗證</CardTitle>

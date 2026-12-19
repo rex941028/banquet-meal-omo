@@ -6,6 +6,7 @@ import { getSession } from '@/lib/auth/session';
 import { formatDateTime, formatTWD } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { buttonClass } from '@/components/ui/button';
+import { CheckoutStepper } from '@/components/common/checkout-stepper';
 
 export const metadata: Metadata = { title: '轉帳資訊' };
 
@@ -19,6 +20,8 @@ export default async function PayPage({ searchParams }: { searchParams: Promise<
   if (order.status !== 'pending_payment') redirect(`/checkout/result?order=${order.id}`);
 
   return (
+    <>
+    <CheckoutStepper current={3} />
     <Card className="items-center gap-4 py-8 text-center">
       <h1 className="font-serif text-2xl font-bold">訂單已建立，請轉帳</h1>
       <p className="text-muted">
@@ -40,5 +43,6 @@ export default async function PayPage({ searchParams }: { searchParams: Promise<
         查看訂單
       </Link>
     </Card>
+    </>
   );
 }

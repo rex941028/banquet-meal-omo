@@ -16,6 +16,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[32.2][AC-3]` 取貨碼只能核銷一次 | #39 | `tests/unit/memory-repo.test.ts` |
 | `[32.3][AC-2]` 重複確認入帳不重複發券 | #40 | `tests/unit/memory-repo.test.ts` |
 | `[US-04.1][AC-1]` 手機號碼正規化與遮罩 | #21 | `tests/unit/rules.test.ts` |
+| `[3.3][AC-1]` 會員訂單進度（成立、入帳、可取貨、已取貨；取消不顯示） | #22 | `tests/unit/front-progress.test.ts` |
 | `[US-04.4][AC-1]` `[US-04.4][AC-2]` 點數折抵上限、不為負 | #24 | `tests/unit/money.test.ts` |
 
 ## 尚未對應到 AC（需補 AC 或歸類為領域規則）
@@ -27,6 +28,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `rejects a confirmation whose amount differs from the order`、`only staff can confirm a transfer` | 在 #40（32.3）補「金額不符」「非店員」的異常 AC |
 | `guests and customers cannot open the store or admin screens` | 目前沒有權限相關 User Story，建議新增一則 |
 | `mobile-ux.spec.ts`（375px、44px 觸控） | 非功能需求（ARCHITECTURE §6），維持現名 |
+| `checkout stepper position`（結帳步驟條位置） | 介面導覽提示，無對應 AC，維持現名 |
 | `supabase/tests/database/*.sql`（pgTAP） | 斷言描述尚未標 AC，之後改動時再補 |
 
 ## 尚無測試的 AC（P0 優先）

@@ -4,12 +4,13 @@ import { notFound } from 'next/navigation';
 import { getRepo } from '@/lib/data';
 import { requireRole } from '@/lib/auth/session';
 import { formatDateTime, formatTWD } from '@/lib/utils';
-import { STATUS_LABEL, STATUS_TONE, orderTimeline } from '@/lib/orders/status';
+import { STATUS_LABEL, STATUS_TONE } from '@/lib/orders/status';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
 import { buttonClass } from '@/components/ui/button';
 import { QrCode } from '@/components/common/qr-code';
-import { IconCheck } from '@/components/common/icons';
+import { OrderProgress } from '@/components/common/order-progress';
+import { Breadcrumbs } from '@/components/common/breadcrumbs';
 
 export const metadata: Metadata = { title: '訂單明細' };
 
@@ -19,10 +20,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const order = await getRepo().getOrder(id);
   // RLS already hides other members' orders; this check keeps demo mode equally strict.
   if (!order || order.memberId !== member.id) notFound();
-  const steps = orderTimeline(order);
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+      <Breadcrumbs home={{ label: '會員中心', href: '/account' }} trail={[{ label: `訂單 ${order.number}` }]} />
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-bold">訂單 {order.number}</h1>
         <Badge tone={STATUS_TONE[order.status]}>{STATUS_LABEL[order.status]}</Badge>
@@ -48,29 +49,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         </Card>
       ) : null}
 
-      {order.status !== 'cancelled' && order.status !== 'pending_payment' ? (
-        <Card className="gap-1">
-          <CardTitle className="mb-2">訂單進度</CardTitle>
-          <ol>
-            {steps.map((s, i) => (
-              <li key={s.label} className="flex min-h-12 gap-3">
-                <div className="flex flex-col items-center">
-                  {s.done ? (
-                    <span className="flex size-[22px] items-center justify-center rounded-full bg-success text-white">
-                      <IconCheck size={14} />
-                    </span>
-                  ) : (
-                    <span className="size-[22px] rounded-full border-2 border-input bg-card" />
-                  )}
-                  {i < steps.length - 1 ? <span className="w-0.5 flex-1 bg-border" /> : null}
-                </div>
-                <div>
-                  <p className="font-bold">{s.label}</p>
-                  <p className="text-[13px] text-muted">{s.label === '已取貨' && order.pickedUpAt ? formatDateTime(order.pickedUpAt) : s.note}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
+      {order.status !== 'cancelled' && order.status !== 'refunded' ? (
+        <Card>
+          <CardTitle>訂單進度</CardTitle>
+          <OrderProgress order={order} />
+          {order.status === 'picked_up' && order.pickedUpAt ? <p className="text-[13px] text-muted">取貨時間 {formatDateTime(order.pickedUpAt)}</p> : null}
         </Card>
       ) : null}
 

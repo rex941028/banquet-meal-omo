@@ -12,7 +12,8 @@ describe('[US-02.2] Verbum food products in the demo catalog', () => {
       expect(isLabelComplete(p), p.slug).toBe(true);
       expect(p.status).toBe('ready');
       expect(p.isActive).toBe(true);
-      expect(p.nutrition, p.slug).toMatch(/^每 100 公克：/);
+      expect(p.nutrition, p.slug).toMatch(/^每 100 公克：熱量 [\d.]+ 大卡/);
+      expect(p.nutrition, p.slug).toContain('非本商品檢驗數據');
       expect(p.heating.length, p.slug).toBeGreaterThan(0);
       expect(Number.isInteger(p.price) && p.price > 0, p.slug).toBe(true);
     }
@@ -31,7 +32,7 @@ describe('[US-02.2] Verbum food products in the demo catalog', () => {
   it('[US-02.2][AC-1] the product page data carries description, nutrition and stock', async () => {
     const p = await memoryRepo.getProduct('ec-sp-001');
     expect(p).toMatchObject({ name: '雪中送炭・溫補花膠雞湯', price: 880, servings: '約 4 人份', netWeightG: 1200, allergens: ['魚類'] });
-    expect(p?.nutrition).toContain('熱量 45 大卡');
+    expect(p?.nutrition).toContain('熱量 120.9 大卡');
     expect(p?.available).toBe(50);
   });
 });

@@ -13,6 +13,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <BackOfficeNav
           title="喜宴好味・後台"
           items={[
+            { href: '/admin/analytics', label: '數據分析' },
             { href: '/admin/products', label: '商品' },
             { href: '/admin/inventory', label: '庫存與批號' },
             { href: '/admin/orders', label: '訂單與入帳' },

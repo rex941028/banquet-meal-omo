@@ -52,6 +52,15 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-04.4][AC-3]` 取消（逾時或會員自行取消）只退回一次點數；會員在訂單頁取消 | #24 | `tests/unit/points.test.ts`、`tests/unit/memory-repo.test.ts`、`tests/unit/cancel-notice.test.ts`、`tests/e2e/member-cancel.spec.ts`、`supabase/tests/database/points.test.sql` |
 | `[1.2][AC-2]` 訪客與一般會員不能進入門市與後台畫面 | #56 | `tests/e2e/access.spec.ts` |
 | `[6.1][AC-1]` `[6.1][AC-2]` `[6.1][AC-3]` 品牌首頁導向菜單、內容頁 375px 不橫向捲動、FAQ 可展開收合 | #57 | `tests/e2e/site-pages.spec.ts` |
+| `[補充][US-13.1][AC-1]` 依日期區間只計已確認入帳；依商品與分類彙總營收、份數、訂單數且與明細一致；每區塊 CSV（BOM、整數、防公式） | US-13.1（待開 issue） | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
+| `[補充][US-13.1][AC-2]` 起訖日期顛倒或超過 366 天時提示且不查詢；區間無資料顯示空狀態 | US-13.1 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
+| `[補充][US-13.1][AC-3]` 扣除退貨份數與金額、逾期常溫品退款、已退款訂單；非管理者不能看報表或下載 CSV | US-13.1 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
+| `[補充][US-13.3][AC-1]`～`[AC-4]` 新客與回購、即期與滯銷、取貨／逾期／退貨率與點數、常一起買 | US-13.3（待開 issue） | `tests/unit/analytics.test.ts` |
+| `[補充][US-13.4][AC-1]` `[AC-2]` 今日總覽警示依急迫排序、只列有數量的、無事項時空狀態；後台首頁導向總覽 | US-13.4 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
+| `[補充][US-13.5][AC-1]` 經營指標都有目標、樣本數、來源表；樣本不足不判斷 | US-13.5 | `tests/unit/analytics.test.ts` |
+| `[補充][US-13.6][AC-1]` `[AC-2]` 營運模擬三情境與損益兩平；不合理輸入夾在範圍內 | US-13.6 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
+| `[補充][US-13.7][AC-1]`～`[AC-3]` 沒有 Gemini 金鑰用規則；只送彙總數字；AI 失敗時退回規則 | US-13.7 | `tests/unit/analytics.test.ts` |
+| `[補充][US-13.8][AC-1]`～`[AC-3]` 外部串接狀態只看變數是否設定；統計 API 需正確 Bearer token；展示模式讀得到每張表 | US-13.8 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 
 ## 尚未對應到 AC（需補 AC 或歸類為領域規則）
 

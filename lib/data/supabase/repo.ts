@@ -28,6 +28,8 @@ import type {
 import { createServerSupabase, createServiceSupabase } from '@/lib/data/supabase/server';
 import type { AdminOrderRow, Repo } from '../repo';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
+import type { AnalyticsReturn, AnalyticsSource, TableStat } from '@/types/analytics';
+import { STATUS_TABLES } from '@/lib/analytics/tables';
 
 type Row = Record<string, unknown>;
 
@@ -96,6 +98,21 @@ function toOrder(r: Row): Order {
       qty: i.qty as number,
       unitPrice: i.unit_price as number,
     })),
+  };
+}
+
+function toPointEntry(r: Row): PointEntry {
+  return {
+    id: r.id as string,
+    memberId: r.member_id as string,
+    orderId: (r.order_id as string | null) ?? null,
+    delta: r.delta as number,
+    reason: r.reason as string,
+    kind: r.kind as PointEntry['kind'],
+    createdAt: r.created_at as string,
+    expiresAt: (r.expires_at as string | null) ?? null,
+    remaining: (r.remaining as number | null) ?? null,
+    sourceExpiresAt: (r.source_expires_at as string | null) ?? null,
   };
 }
 
@@ -484,6 +501,72 @@ export const supabaseRepo: Repo = {
   async markChatFollowedUp(turnId) {
     const sb = await createServerSupabase();
     return must(await sb.rpc('mark_chat_followed_up', { p_turn: turnId })) as boolean;
+  },
+
+  async getAnalyticsSource(sinceIso, opts = {}): Promise<AnalyticsSource> {
+    const sb = opts.asService ? createServiceSupabase() : await createServerSupabase();
+    const LIMIT = 10_000;
+    const [orders, products, lots, points, returns, refunds] = await Promise.all([
+      sb.from('orders').select(ORDER_SELECT).gte('created_at', sinceIso).order('created_at').limit(LIMIT),
+      sb.from('products').select('*'),
+      sb.from('inventory_lots').select('*'),
+      sb.from('point_ledger').select('*').gte('created_at', sinceIso).limit(LIMIT),
+      sb.from('order_returns').select('id, order_id, created_at, order_return_items(product_id, qty)').gte('created_at', sinceIso).limit(LIMIT),
+      sb.from('order_refunds').select('*, orders(number)').is('refunded_at', null),
+    ]);
+    // chat_turns arrives with #76's migration; a missing table just means no follow-ups.
+    const chat = await sb.from('chat_turns').select('id', { count: 'exact', head: true }).eq('needs_followup', true).is('followed_up_at', null);
+    return {
+      sample: false,
+      orders: (must(orders) as Row[]).map(toOrder),
+      products: (must(products) as Row[]).map(toProduct),
+      lots: (must(lots) as Row[]).map((l) => ({
+        id: l.id as string,
+        productId: l.product_id as string,
+        locationId: l.location_id as string,
+        lotNo: l.lot_no as string,
+        expiresOn: l.expires_on as string,
+        qty: l.qty as number,
+      })),
+      pointEntries: (must(points) as Row[]).map(toPointEntry),
+      returns: (must(returns) as Row[]).map(
+        (r): AnalyticsReturn => ({
+          id: r.id as string,
+          orderId: r.order_id as string,
+          createdAt: r.created_at as string,
+          items: ((r.order_return_items as Row[] | undefined) ?? []).map((i) => ({ productId: i.product_id as string, qty: i.qty as number })),
+        }),
+      ),
+      refunds: (must(refunds) as Row[]).map((r) => ({
+        id: r.id as string,
+        orderId: r.order_id as string,
+        orderNumber: ((r.orders as Row | null)?.number as string) ?? '',
+        source: r.source as Refund['source'],
+        returnId: (r.return_id as string | null) ?? null,
+        amount: r.amount as number,
+        dueAt: r.due_at as string,
+        refundedAt: (r.refunded_at as string | null) ?? null,
+        refundedBy: null,
+        createdAt: r.created_at as string,
+      })),
+      openChatFollowups: chat.error ? 0 : (chat.count ?? 0),
+    };
+  },
+
+  async tableStats(): Promise<TableStat[]> {
+    const sb = await createServerSupabase();
+    return Promise.all(
+      STATUS_TABLES.map(async ({ table, label, layer, at }) => {
+        const head = await sb.from(table).select('*', { count: 'exact', head: true });
+        if (head.error) return { table, label, layer, rows: null, latestAt: null, ok: false, error: head.error.message };
+        let latestAt: string | null = null;
+        if (at) {
+          const last = await sb.from(table).select(at).order(at, { ascending: false }).limit(1).maybeSingle();
+          latestAt = ((last.data as Row | null)?.[at] as string | undefined) ?? null;
+        }
+        return { table, label, layer, rows: head.count ?? 0, latestAt, ok: true };
+      }),
+    );
   },
 };
 

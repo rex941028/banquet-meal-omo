@@ -36,6 +36,9 @@ import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/ru
 import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedLots } from './seed';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo } from './repo';
+import type { AnalyticsSource, TableStat } from '@/types/analytics';
+import { demoHistory } from '@/lib/analytics/demo-history';
+import { STATUS_TABLES } from '@/lib/analytics/tables';
 
 interface Reservation {
   orderId: string;
@@ -895,5 +898,50 @@ export const memoryRepo: Repo = {
     if (!turn || turn.followedUpAt) return false;
     turn.followedUpAt = new Date().toISOString();
     return true;
+  },
+
+  async getAnalyticsSource(sinceIso): Promise<AnalyticsSource> {
+    const s = db();
+    sweepExpired(s);
+    // Live demo rows plus generated sample history (labelled 示範資料 on the page).
+    const demo = demoHistory(s.products);
+    const since = (x: { createdAt: string }) => x.createdAt >= sinceIso;
+    return {
+      sample: true,
+      orders: clone([...demo.orders, ...s.orders].filter(since)),
+      products: clone(s.products),
+      lots: clone(s.lots),
+      pointEntries: clone([...demo.pointEntries, ...s.points].filter(since)),
+      returns: [
+        ...demo.returns,
+        ...s.returns.map((r) => ({ id: r.id, orderId: r.orderId, createdAt: r.createdAt, items: r.items.map((i) => ({ productId: i.productId, qty: i.qty })) })),
+      ].filter(since),
+      refunds: clone(s.refunds.filter((r) => r.refundedAt === null)),
+      openChatFollowups: s.chatTurns.filter((t) => t.needsFollowup && !t.followedUpAt).length,
+    };
+  },
+
+  async tableStats(): Promise<TableStat[]> {
+    const s = db();
+    const latest = (rows: { createdAt: string }[]) => rows.reduce<string | null>((m, r) => (!m || r.createdAt > m ? r.createdAt : m), null);
+    const data: Record<string, { createdAt: string }[] | number> = {
+      orders: s.orders,
+      payments: s.orders.filter((o) => o.status !== 'pending_payment' && o.status !== 'cancelled').length,
+      inventory_lots: s.lots.length,
+      order_returns: s.returns,
+      order_refunds: s.refunds,
+      point_ledger: s.points,
+      notifications: s.notifications,
+      stock_adjustments: s.adjustments,
+      products: s.products.length,
+      members: s.members.length,
+      chat_turns: s.chatTurns,
+    };
+    return STATUS_TABLES.map(({ table, label, layer }) => {
+      const d = data[table];
+      return typeof d === 'number'
+        ? { table, label, layer, rows: d, latestAt: null, ok: true }
+        : { table, label, layer, rows: d?.length ?? 0, latestAt: d ? latest(d) : null, ok: true };
+    });
   },
 };

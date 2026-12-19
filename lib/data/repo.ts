@@ -25,6 +25,7 @@ import type {
   RegisterReturnResult,
   ReturnableOrder,
 } from '@/types/contracts';
+import type { AnalyticsSource, TableStat } from '@/types/analytics';
 
 export interface LabelUpdate {
   name: string;
@@ -112,5 +113,16 @@ export interface Repo {
   listChatTurns(opts?: { followupOnly?: boolean; limit?: number }): Promise<ChatTurn[]>;
   /** Staff close a follow-up once; false when it was already closed or does not exist. */
   markChatFollowedUp(turnId: string, staffId: string): Promise<boolean>;
+
+  // Analytics (補充 US-13). Raw rows only; every figure is computed once in lib/analytics.
+  /**
+   * Orders, point entries and returns created since `sinceIso`, plus current products, lots and
+   * open refunds. The admin pages read through the admin's own session (RLS is_admin);
+   * `asService` uses the service role for the token API and storefront recommendations,
+   * which have no admin session. Never pass its rows to the browser.
+   */
+  getAnalyticsSource(sinceIso: string, opts?: { asService?: boolean }): Promise<AnalyticsSource>;
+  /** Row count and newest row per table, for the system status board. */
+  tableStats(): Promise<TableStat[]>;
 }
 

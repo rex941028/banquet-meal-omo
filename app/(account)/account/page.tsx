@@ -64,7 +64,14 @@ export default async function AccountPage() {
         <h2 id="orders" className="text-[17px] font-bold">
           我的訂單
         </h2>
-        {visible.length === 0 ? <p className="text-sm text-muted">還沒有訂單。</p> : null}
+        {visible.length === 0 ? (
+          <p className="text-sm text-muted">
+            還沒有訂單。
+            <Link href="/products" className="ml-1 font-bold">
+              看菜單
+            </Link>
+          </p>
+        ) : null}
         <ul className="flex flex-col gap-2">
           {visible.map((o) => (
             <li key={o.id}>

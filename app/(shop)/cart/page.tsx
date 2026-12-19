@@ -34,7 +34,7 @@ export default async function CartPage() {
     return p ? [{ product: p, qty: l.qty }] : [];
   });
   if (lines.length === 0) {
-    return <EmptyState title="購物車是空的" body="回到商品列表，把喜歡的菜帶回家。" actionHref="/" actionLabel="回到首頁" />;
+    return <EmptyState title="購物車是空的" body="回到商品列表，把喜歡的菜帶回家。" actionHref="/products" actionLabel="看菜單" />;
   }
   const subtotal = lines.reduce((s, l) => s + l.product.price * l.qty, 0);
 

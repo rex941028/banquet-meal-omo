@@ -14,6 +14,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[31.3][AC-2]` 未確認入帳的訂單不能取貨 | #20 | `tests/unit/memory-repo.test.ts` |
 | `[31.5][AC-3]` 最後一份不超賣 | #26 | `tests/unit/memory-repo.test.ts` |
 | `[31.7][AC-1]` 自取運費為零、取貨分店解析 | #18 | `tests/unit/money.test.ts`、`tests/unit/locations.test.ts` |
+| `[31.1][AC-2]` 商品頁低庫存以提示色標示 | #14 | `tests/e2e/product-page.spec.ts` |
 | `[31.8][AC-1]` `[31.8][AC-2]` 食品標示完整才可上架 | #38 | `tests/unit/rules.test.ts`、`tests/e2e/access.spec.ts` |
 | `[32.2][AC-3]` 取貨碼只能核銷一次 | #39 | `tests/unit/memory-repo.test.ts` |
 | `[32.3][AC-2]` 重複確認入帳不重複發券 | #40 | `tests/unit/memory-repo.test.ts` |
@@ -61,6 +62,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `rejects a confirmation whose amount differs from the order`、`only staff can confirm a transfer` | 在 #40（32.3）補「金額不符」「非店員」的異常 AC |
 | `mobile-ux.spec.ts`（375px、44px 觸控、後台選單不換行） | 非功能需求（ARCHITECTURE §6），維持現名 |
 | `checkout stepper position`（結帳步驟條位置） | 介面導覽提示，無對應 AC，維持現名 |
+| `related products (你可能也喜歡)`（`tests/unit/related-products.test.ts`）、`the product page suggests other dishes…`（`tests/e2e/product-page.spec.ts`） | 商品推薦目前沒有 User Story，建議新增一則「顧客在商品頁看到搭配推薦」後補上 AC 編號 |
 | `supabase/tests/database/*.sql`（pgTAP） | 斷言描述尚未標 AC，之後改動時再補 |
 
 ## 尚無測試的 AC（P0 優先）

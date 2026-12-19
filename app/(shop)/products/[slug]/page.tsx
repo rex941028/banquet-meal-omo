@@ -7,9 +7,12 @@ import { withdrawalNotice } from '@/lib/refunds/rules';
 import { ProductVisual } from '@/components/common/product-visual';
 import { StickyActionBar } from '@/components/common/sticky-action-bar';
 import { AddToCart } from '@/components/features/catalog/add-to-cart';
-import { stockText } from '@/components/features/catalog/product-card';
 import { Card, CardTitle } from '@/components/ui/card';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
+import { StockBadge } from '@/components/features/catalog/stock-badge';
+import { RelatedProducts } from '@/components/features/catalog/related-products';
+import { relatedProducts } from '@/lib/recommend/related';
+import { coPurchasesFor } from '@/lib/recommend/source';
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -20,8 +23,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ProductPage({ params }: Props) {
   const { slug } = await params;
-  const [product, cart] = await Promise.all([getRepo().getProduct(slug), readCart()]);
+  const [product, cart, menu] = await Promise.all([getRepo().getProduct(slug), readCart(), getRepo().listProducts()]);
   if (!product || !product.isActive) notFound();
+  const related = relatedProducts(product, menu, await coPurchasesFor(product.id));
   const inCart = cart.find((l) => l.slug === slug)?.qty ?? 0;
   const atMax = inCart >= product.available;
 
@@ -38,9 +42,8 @@ export default async function ProductPage({ params }: Props) {
           <p className="whitespace-pre-line text-[15px] text-muted">{product.description}</p>
           <p className="mt-1 flex items-baseline gap-2.5">
             <strong className="text-2xl text-primary-hover">{formatTWD(product.price)}</strong>
-            <span className="text-sm text-muted">
-              {product.servings}・{stockText(product.available)}
-            </span>
+            <span className="text-sm text-muted">{product.servings}</span>
+            <StockBadge available={product.available} />
           </p>
         </div>
 
@@ -88,10 +91,11 @@ export default async function ProductPage({ params }: Props) {
 
         <StickyActionBar>
           {inCart > 0 ? <p className="text-sm text-muted">購物車已有 {inCart} 份{atMax ? '，已達目前庫存' : ''}</p> : null}
-          <AddToCart slug={product.slug} name={product.name} label={`加入購物車・${formatTWD(product.price)}`} disabled={atMax} />
+          <AddToCart slug={product.slug} name={product.name} label={`加入購物車・${formatTWD(product.price)}`} disabled={atMax || product.available <= 0} />
         </StickyActionBar>
       </div>
     </article>
+    <RelatedProducts items={related} />
     </>
   );
 }

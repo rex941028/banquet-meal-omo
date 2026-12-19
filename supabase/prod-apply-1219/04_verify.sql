@@ -12,3 +12,9 @@ select
 -- 05b（PR #74）套用後再加跑這段，兩欄都應該是 true。
 select to_regclass('public.order_refunds') is not null as refunds_table,
        to_regprocedure('public.remind_expiring_points(timestamptz)') is not null as points_reminder;
+
+-- 06b（聊天機器人）套用後再加跑這段，前兩欄應該是 true，最後一欄應該是 false（訪客不能直接寫入對話紀錄）。還沒套用 06b 時三欄會是 false、false、空白，這是正常的。
+select to_regclass('public.chat_turns') is not null as chat_table,
+       to_regprocedure('public.log_chat_turn(uuid, uuid, text, text, text, integer, boolean, integer)') is not null as chat_log_function,
+       case when to_regprocedure('public.log_chat_turn(uuid, uuid, text, text, text, integer, boolean, integer)') is null then null
+            else has_function_privilege('anon', 'public.log_chat_turn(uuid, uuid, text, text, text, integer, boolean, integer)', 'execute') end as anon_can_log_chat;

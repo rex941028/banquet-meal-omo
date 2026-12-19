@@ -10,6 +10,8 @@ import { SubmitButton } from '@/components/common/submit-button';
 import { IconMinus, IconPlus, IconSnow, IconTrash } from '@/components/common/icons';
 import { ProductVisual } from '@/components/common/product-visual';
 import { buttonClass } from '@/components/ui/button';
+import { CheckoutStepper } from '@/components/common/checkout-stepper';
+import { Breadcrumbs } from '@/components/common/breadcrumbs';
 
 export const metadata: Metadata = { title: '購物車' };
 
@@ -38,6 +40,8 @@ export default async function CartPage() {
 
   return (
     <>
+      <Breadcrumbs trail={[{ label: '購物車' }]} />
+      <CheckoutStepper current={1} />
       <h1 className="text-xl font-bold">購物車</h1>
       <ul className="flex flex-col gap-3">
         {lines.map(({ product, qty }) => {

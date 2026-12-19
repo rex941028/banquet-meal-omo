@@ -8,6 +8,7 @@ import { pointsEarnedFor } from '@/lib/orders/pricing';
 import { Card } from '@/components/ui/card';
 import { buttonClass } from '@/components/ui/button';
 import { IconCheck, IconClock, IconX } from '@/components/common/icons';
+import { CheckoutStepper } from '@/components/common/checkout-stepper';
 
 export const metadata: Metadata = { title: '訂單狀態' };
 
@@ -26,6 +27,8 @@ export default async function ResultPage({ searchParams }: { searchParams: Promi
 
   if (order.status === 'pending_payment') {
     return (
+      <>
+      <CheckoutStepper current={3} />
       <div className="flex flex-1 flex-col items-center gap-4 pt-8 text-center">
         <Badge tone="wait">
           <IconClock size={36} />
@@ -40,6 +43,7 @@ export default async function ResultPage({ searchParams }: { searchParams: Promi
           查看轉帳資訊
         </Link>
       </div>
+      </>
     );
   }
   if (order.status === 'cancelled') {
@@ -58,6 +62,8 @@ export default async function ResultPage({ searchParams }: { searchParams: Promi
   }
 
   return (
+    <>
+    <CheckoutStepper current={4} />
     <div className="flex flex-1 flex-col items-center gap-4 pt-8 text-center">
       <Badge tone="ok">
         <IconCheck size={36} />
@@ -91,5 +97,6 @@ export default async function ResultPage({ searchParams }: { searchParams: Promi
         </Link>
       </div>
     </div>
+    </>
   );
 }

@@ -13,11 +13,22 @@ import { buttonClass } from '@/components/ui/button';
 import { QrCode } from '@/components/common/qr-code';
 import { OrderProgress } from '@/components/common/order-progress';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
+import { Notice } from '@/components/ui/notice';
+import { cancelOrder } from '@/app/actions/orders';
+import { cancelNotice } from '@/lib/orders/cancel-notice';
+import { SITE } from '@/lib/content/site';
 
 export const metadata: Metadata = { title: '訂單明細' };
 
-export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function OrderPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ cancel?: string }>;
+}) {
   const { id } = await params;
+  const { cancel } = await searchParams;
   const member = await requireRole(['customer', 'staff', 'admin'], `/account/orders/${id}`);
   const order = await getRepo().getOrder(id);
   // RLS already hides other members' orders; this check keeps demo mode equally strict.
@@ -32,12 +43,35 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         <Badge tone={STATUS_TONE[order.status]}>{STATUS_LABEL[order.status]}</Badge>
       </div>
 
+      {(() => {
+        const n = cancelNotice(cancel, order.pointsUsed ?? 0);
+        return n ? (
+          <Notice tone={n.tone} title={n.title}>
+            {n.body}
+          </Notice>
+        ) : null;
+      })()}
+
       {order.status === 'pending_payment' ? (
         <Card>
           <p>等待轉帳確認，商品保留到 {order.expiresAt ? formatDateTime(order.expiresAt) : ''}。</p>
           <Link href={`/checkout/pay?order=${order.id}`} className={buttonClass('primary', 'md', 'w-full')}>
             查看轉帳資訊
           </Link>
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center rounded-full text-[15px] font-bold text-muted underline underline-offset-4">
+              <span>不想買了？取消訂單</span>
+            </summary>
+            <form action={cancelOrder} className="mt-2 flex flex-col gap-2 rounded-2xl bg-subtle p-3.5">
+              <input type="hidden" name="orderId" value={order.id} />
+              <p className="text-sm">
+                取消後保留的商品會釋出{order.pointsUsed ? `，折抵的 ${order.pointsUsed} 點會退回` : ''}。已經轉帳的話，請先不要取消，改聯絡 LINE 客服 {SITE.lineId}。
+              </p>
+              <button type="submit" className={buttonClass('secondary', 'md', 'w-full')}>
+                確定取消這筆訂單
+              </button>
+            </form>
+          </details>
         </Card>
       ) : null}
 
@@ -48,7 +82,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           <p className="text-[15px]">
             掃不到時，請門市輸入取貨碼 <strong className="tracking-[0.2em]">{order.pickupToken}</strong>
           </p>
-          <p className="text-[13px] text-muted">[會館名稱] 一樓櫃檯・調理包已在門市冷凍櫃為你保留</p>
+          <p className="text-[13px] text-muted">{SITE.storeName}・調理包已在門市冷凍櫃為你保留</p>
           {order.pickupDueAt ? <p className="text-[15px] font-bold">請在 {formatDate(lastPickupDay(order.pickupDueAt))} 前取貨</p> : null}
         </Card>
       ) : null}
@@ -105,7 +139,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           <span>{formatTWD(order.total)}</span>
         </div>
         <p className="text-[13px] text-muted">
-          會館門市自取・轉帳付款・下單時間 {formatDateTime(order.createdAt)}
+          {SITE.storeName}自取・轉帳付款・下單時間 {formatDateTime(order.createdAt)}
         </p>
       </Card>
       <Link href="/account" className={buttonClass('secondary', 'md')}>

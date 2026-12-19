@@ -48,7 +48,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-04.3][AC-3]` 其他會員讀不到點數帳本 | #23 | `supabase/tests/database/points.test.sql` |
 | `[US-04.3][AC-4]` 點數到期前 30 天提醒一次 | #23 | `tests/unit/refunds.test.ts`、`supabase/tests/database/refunds.test.sql` |
 | `[US-04.4][AC-1]` `[US-04.4][AC-2]` 點數折抵上限、不為負、先到期先用、不可超用 | #24 | `tests/unit/money.test.ts`、`tests/unit/points.test.ts`、`supabase/tests/database/points.test.sql` |
-| `[US-04.4][AC-3]` 取消（逾時或會員自行取消）只退回一次點數 | #24 | `tests/unit/points.test.ts`、`tests/unit/memory-repo.test.ts`、`supabase/tests/database/points.test.sql` |
+| `[US-04.4][AC-3]` 取消（逾時或會員自行取消）只退回一次點數；會員在訂單頁取消 | #24 | `tests/unit/points.test.ts`、`tests/unit/memory-repo.test.ts`、`tests/unit/cancel-notice.test.ts`、`tests/e2e/member-cancel.spec.ts`、`supabase/tests/database/points.test.sql` |
 | `[1.2][AC-2]` 訪客與一般會員不能進入門市與後台畫面 | #56 | `tests/e2e/access.spec.ts` |
 | `[6.1][AC-1]` `[6.1][AC-2]` `[6.1][AC-3]` 品牌首頁導向菜單、內容頁 375px 不橫向捲動、FAQ 可展開收合 | #57 | `tests/e2e/site-pages.spec.ts` |
 
@@ -59,7 +59,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `earns 1 point per NT$100 paid` | 在 #23（US-04.3）補一條累點 AC |
 | `rejects non-integer prices…`、`formatTWD` | 專案憲法「金額為整數」的領域規則測試，維持現名 |
 | `rejects a confirmation whose amount differs from the order`、`only staff can confirm a transfer` | 在 #40（32.3）補「金額不符」「非店員」的異常 AC |
-| `mobile-ux.spec.ts`（375px、44px 觸控） | 非功能需求（ARCHITECTURE §6），維持現名 |
+| `mobile-ux.spec.ts`（375px、44px 觸控、後台選單不換行） | 非功能需求（ARCHITECTURE §6），維持現名 |
 | `checkout stepper position`（結帳步驟條位置） | 介面導覽提示，無對應 AC，維持現名 |
 | `supabase/tests/database/*.sql`（pgTAP） | 斷言描述尚未標 AC，之後改動時再補 |
 

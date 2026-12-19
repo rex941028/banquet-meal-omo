@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN_PHONE, addFromCard, placeTransferOrder, signIn, switchAccount } from './helpers';
 
-test('admins filter orders and export the matching ones as CSV', async ({ page, request }) => {
+test('[11.9][AC-3] admins filter orders and export only the matching ones as CSV', async ({ page }) => {
   await page.goto('/products');
   await addFromCard(page, '佛跳牆');
   await page.goto('/checkout');
@@ -19,9 +19,10 @@ test('admins filter orders and export the matching ones as CSV', async ({ page, 
   const res = await page.request.get(href!);
   expect(res.headers()['content-type']).toContain('text/csv');
   expect(await res.text()).toContain(number);
+});
 
-  // Guests cannot download the export.
-  const guest = await request.get(href!, { maxRedirects: 0 });
-  expect(guest.status()).toBeGreaterThanOrEqual(300);
-  expect(await guest.text()).not.toContain(number);
+test('[11.9][AC-4] guests cannot download the order export', async ({ request }) => {
+  const res = await request.get('/admin/orders/export', { maxRedirects: 0 });
+  expect(res.status()).toBeGreaterThanOrEqual(300);
+  expect(res.headers()['content-type'] ?? '').not.toContain('text/csv');
 });

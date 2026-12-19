@@ -16,6 +16,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[32.2][AC-3]` 取貨碼只能核銷一次 | #39 | `tests/unit/memory-repo.test.ts` |
 | `[32.3][AC-2]` 重複確認入帳不重複發券 | #40 | `tests/unit/memory-repo.test.ts` |
 | `[US-02.2][AC-1]` Verbum 15 個食品商品標示完整、有營養標示與門市庫存 | #15 | `tests/unit/catalog-seed.test.ts` |
+| `[11.9][AC-1]` `[11.9][AC-2]` 後台訂單依關鍵字、狀態、台北日期篩選；不合法條件忽略 | #55 | `tests/unit/admin-orders.test.ts` |
+| `[11.9][AC-3]` 匯出 CSV 只含篩選結果、BOM、整數金額、防公式 | #55 | `tests/unit/admin-orders.test.ts`、`tests/e2e/admin-orders.spec.ts` |
+| `[11.9][AC-4]` 訪客不能下載訂單匯出 | #55 | `tests/e2e/admin-orders.spec.ts` |
 | `[US-04.1][AC-1]` 手機號碼正規化與遮罩 | #21 | `tests/unit/rules.test.ts` |
 | `[3.3][AC-1]` 會員訂單進度（成立、入帳、可取貨、已取貨；取消不顯示） | #22 | `tests/unit/front-progress.test.ts` |
 | `[US-04.4][AC-1]` `[US-04.4][AC-2]` 點數折抵上限、不為負 | #24 | `tests/unit/money.test.ts` |
@@ -27,11 +30,10 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `earns 1 point per NT$100 paid` | 在 #23（US-04.3）補一條累點 AC |
 | `rejects non-integer prices…`、`formatTWD` | 專案憲法「金額為整數」的領域規則測試，維持現名 |
 | `rejects a confirmation whose amount differs from the order`、`only staff can confirm a transfer` | 在 #40（32.3）補「金額不符」「非店員」的異常 AC |
-| `guests and customers cannot open the store or admin screens` | 目前沒有權限相關 User Story，建議新增一則 |
+| `guests and customers cannot open the store or admin screens` | 已新增 #56（1.2），之後改名為 `[1.2][AC-2]` |
 | `mobile-ux.spec.ts`（375px、44px 觸控） | 非功能需求（ARCHITECTURE §6），維持現名 |
 | `checkout stepper position`（結帳步驟條位置） | 介面導覽提示，無對應 AC，維持現名 |
 | `supabase/tests/database/*.sql`（pgTAP） | 斷言描述尚未標 AC，之後改動時再補 |
-| `back-office order filters`、`order CSV export`（`tests/unit/admin-orders.test.ts`）、`admins filter orders and export the matching ones as CSV`（`tests/e2e/admin-orders.spec.ts`） | 後台訂單查詢目前沒有 User Story，建議新增一則「管理者篩選並匯出訂單」後補上 AC 編號 |
 
 ## 尚無測試的 AC（P0 優先）
 

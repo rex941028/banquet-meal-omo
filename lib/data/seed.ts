@@ -117,3 +117,10 @@ export function seedCoupons(now = new Date()): Coupon[] {
     { id: '33333333-0000-4000-8000-000000000003', code: 'AUTUMN50', title: '秋季回饋 NT$50（已過期）', kind: 'amount', value: 50, maxDiscount: null, minSubtotal: 0, category: null, startsAt: at(-60), endsAt: at(-1), isActive: true },
   ];
 }
+
+/** US-07: gift boxes that can be ordered in bulk (gift_box_settings); keep in sync with supabase/seed.sql. */
+export const SEED_GIFT_SETTINGS: { slug: string; minOrderQty: number; leadDays: number }[] = [
+  { slug: 'ec-bakery-001', minOrderQty: 20, leadDays: 7 },
+  { slug: 'ec-bakery-002', minOrderQty: 20, leadDays: 7 },
+  { slug: 'ec-bakery-003', minOrderQty: 20, leadDays: 7 },
+];

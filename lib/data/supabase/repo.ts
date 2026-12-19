@@ -8,6 +8,8 @@ import type {
   Member,
   Notification,
   MemberCoupon,
+  GiftBox,
+  GiftRequest,
   TraceRecord,
   NotificationDelivery,
   Order,
@@ -31,6 +33,7 @@ import type {
   RescheduleResult,
   IssueCouponResult,
   ClaimedDelivery,
+  GiftRequestResult,
   SaveTraceResult,
   TraceDocument,
   RetryDeliveryResult,
@@ -328,6 +331,81 @@ export const supabaseRepo: Repo = {
     const res = must(await sb.rpc('reschedule_pickup', { p_order: orderId, p_slot: slotId })) as Row;
     if (!res.ok) return { ok: false, reason: res.reason as Extract<RescheduleResult, { ok: false }>['reason'] };
     return { ok: true, alreadyThere: Boolean(res.already) };
+  },
+
+  async listGiftBoxes() {
+    const sb = await createServerSupabase();
+    const settings = must(await sb.from('gift_box_settings').select('*, products(*)')) as Row[];
+    const active = settings.filter((r) => (r.products as Row | null)?.is_active);
+    const products = await withStock(sb, active.map((r) => toProduct(r.products as Row)));
+    const supply = must(await sb.rpc('product_availability')) as Row[];
+    return active.map(
+      (r, i): GiftBox => ({
+        product: products[i]!,
+        minOrderQty: r.min_order_qty as number,
+        leadDays: r.lead_days as number,
+        supply: supply.filter((a) => a.product_id === r.product_id).reduce((sum, a) => sum + (a.available as number), 0),
+      }),
+    );
+  },
+
+  async getGiftBox(slug) {
+    return (await this.listGiftBoxes()).find((g) => g.product.slug === slug) ?? null;
+  },
+
+  async submitGiftRequest(input): Promise<GiftRequestResult> {
+    // Guests may send a request too; submit_gift_request checks everything again.
+    const sb = await createServerSupabase();
+    const res = must(
+      await sb.rpc('submit_gift_request', {
+        p: {
+          request_key: input.requestKey,
+          product_slug: input.productSlug,
+          qty: input.qty,
+          wanted_on: input.wantedOn,
+          contact_name: input.contactName,
+          contact_phone: input.contactPhone,
+          note: input.note,
+        },
+      }),
+    ) as Row;
+    if (!res.ok) {
+      return {
+        ok: false,
+        code: res.code as Extract<GiftRequestResult, { ok: false }>['code'],
+        message: res.message as string,
+        supply: (res.supply as number | undefined) ?? undefined,
+      };
+    }
+    return { ok: true, already: Boolean(res.already), number: res.number as string, wantedOn: res.wanted_on as string, qty: res.qty as number, subtotal: res.subtotal as number };
+  },
+
+  async listGiftRequests() {
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('gift_requests').select('*, products(name)').order('created_at', { ascending: false })) as Row[];
+    return rows.map(
+      (r): GiftRequest => ({
+        id: r.id as string,
+        number: r.number as string,
+        productName: ((r.products as Row | null)?.name as string | undefined) ?? '',
+        qty: r.qty as number,
+        unitPrice: r.unit_price as number,
+        subtotal: r.subtotal as number,
+        wantedOn: r.wanted_on as string,
+        contactName: r.contact_name as string,
+        contactPhone: r.contact_phone as string,
+        note: r.note as string,
+        status: r.status as GiftRequest['status'],
+        createdAt: r.created_at as string,
+      }),
+    );
+  },
+
+  async setGiftRequestStatus(number, status) {
+    // Runs as the signed-in staff member; set_gift_request_status checks the role itself.
+    const sb = await createServerSupabase();
+    const res = must(await sb.rpc('set_gift_request_status', { p_number: number, p_status: status })) as Row;
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason as 'NOT_FOUND' | 'NOT_PENDING' };
   },
 
   async saveTraceRecord(input): Promise<SaveTraceResult> {

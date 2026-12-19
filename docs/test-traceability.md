@@ -41,6 +41,14 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[12.10][AC-1]` 管理者上傳批號履歷（產地、供應商、驗收日期、過敏原、證明檔），發布後包裝 QR 頁可查 | #45 | `tests/unit/traceability.test.ts`、`supabase/tests/database/traceability.test.sql`、`tests/e2e/traceability.spec.ts` |
 | `[12.10][AC-2]` 檔案格式／大小不符、批號或商品不存在、缺檔、未來日期都拒絕並說明，不留半成品；換檔會刪舊檔 | #45 | `tests/unit/traceability.test.ts`、`supabase/tests/database/traceability.test.sql` |
 | `[12.10][AC-3]` 非管理者不能改；顧客只看得到該批號已發布的資料；證明檔放私有 bucket | #45 | `tests/unit/traceability.test.ts`、`supabase/tests/database/traceability.test.sql` |
+| `[US-07.1][AC-1]` 禮盒頁顯示內容、份量、標示、單價與最低訂購量 | #31 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql`、`tests/e2e/gift-boxes.spec.ts` |
+| `[US-07.1][AC-2]` 標示不完整的禮盒不提供訂購並提示洽詢 | #31 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql` |
+| `[US-07.1][AC-3]` 停售或不是禮盒的連結顯示不可訂購與其他商品入口 | #31 | `supabase/tests/database/gift-boxes.test.sql`、`tests/e2e/gift-boxes.spec.ts` |
+| `[US-07.2][AC-1]` `[US-07.2][AC-2]` 選數量即時顯示整數小計；低於最低量或非整數不能送出 | #32 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql`、`tests/e2e/gift-boxes.spec.ts` |
+| `[US-07.2][AC-3]` 超過可供應量提示上限、請聯絡會館 | #32 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql` |
+| `[US-07.3][AC-1]` 送出後顯示需求編號、交貨日期與待會館確認，不需線上付款；門市確認承接 | #33 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql`、`tests/e2e/gift-boxes.spec.ts` |
+| `[US-07.3][AC-2]` 早於備貨期或超過 120 天的日期被拒 | #33 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql` |
+| `[US-07.3][AC-3]` 聯絡資料缺漏要求補齊；重複送出不新增第二筆 | #33 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql` |
 | `[31.4][AC-1]` 依商品類型退貨：報廢池、合格品回補、記錄處理人與原因、點數依比例調整 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql`、`tests/e2e/store-returns.spec.ts` |
 | `[31.4][AC-2]` 冷凍品、已拆封、損壞品不可回補；不可超退、原因必填 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |
 | `[31.4][AC-3]` 重複提交只處理一次、紀錄不可修改或刪除 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |

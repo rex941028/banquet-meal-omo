@@ -8,6 +8,8 @@ import type {
   Member,
   Notification,
   MemberCoupon,
+  GiftBox,
+  GiftRequest,
   TraceRecord,
   NotificationDelivery,
   Order,
@@ -33,6 +35,7 @@ import type {
   RescheduleResult,
   IssueCouponResult,
   ClaimedDelivery,
+  GiftRequestResult,
   SaveTraceResult,
   TraceDocument,
   RetryDeliveryResult,
@@ -48,7 +51,8 @@ import { checkTraceDocument, normalizeLot, taipeiToday, type TraceDocType } from
 import { afterFailure, CLAIM_LEASE_MIN, NOT_LINKED } from '@/lib/notifications/delivery';
 import { SLOT_CAPACITY, slotBookable, slotDayEnd, slotTimes } from '@/lib/orders/pickup-slots';
 import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/rules';
-import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedCoupons, seedLots } from './seed';
+import { DEMO_MEMBERS, SEED_GIFT_SETTINGS, SEED_LOCATIONS, SEED_PRODUCTS, seedCoupons, seedLots } from './seed';
+import { checkGiftContact, checkGiftDate, checkGiftQty, giftOrderable, taipeiDate } from '@/lib/gifts/rules';
 import { couponBlock, couponDiscount, eligibleAmount, COUPON_BLOCK_LABEL } from '@/lib/coupons/rules';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo } from './repo';
@@ -110,6 +114,8 @@ interface Store {
   coupons: Coupon[];
   memberCoupons: CouponRow[];
   deliveries: DeliveryRow[];
+  giftSettings: { productId: string; minOrderQty: number; leadDays: number }[];
+  giftRequests: (GiftRequest & { requestKey: string; productId: string; memberId: string | null })[];
   traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
 }
 
@@ -133,6 +139,11 @@ function createStore(): Store {
     chatTurns: [],
     slots: [],
     deliveries: [],
+    giftSettings: SEED_GIFT_SETTINGS.flatMap((g) => {
+      const p = SEED_PRODUCTS.find((x) => x.slug === g.slug);
+      return p ? [{ productId: p.id, minOrderQty: g.minOrderQty, leadDays: g.leadDays }] : [];
+    }),
+    giftRequests: [],
     traces: [],
     coupons: seedCoupons(),
     memberCoupons: seedCoupons().map((c) => ({
@@ -230,6 +241,13 @@ function traceView(s: Store, t: Store['traces'][number]): TraceRecord {
   void _document;
   const product = s.products.find((p) => p.id === t.productId);
   return clone({ ...rest, productSlug: product?.slug ?? '', productName: product?.name ?? '' });
+}
+
+function giftBox(s: Store, p: Product): GiftBox | null {
+  const g = s.giftSettings.find((x) => x.productId === p.id);
+  if (!g) return null;
+  const supply = s.locations.reduce((sum, loc) => sum + availableAt(s, p.id, loc.id), 0);
+  return { product: withStock(s, p), minOrderQty: g.minOrderQty, leadDays: g.leadDays, supply };
 }
 
 /** Mirrors _release_coupon: give back the coupon a cancelled order used. */
@@ -742,6 +760,86 @@ export const memoryRepo: Repo = {
 
   async ensurePickupSlots(now = new Date()) {
     return ensureSlots(db(), now);
+  },
+
+  async listGiftBoxes() {
+    const s = db();
+    sweepExpired(s);
+    return s.products.filter((p) => p.isActive).flatMap((p) => giftBox(s, p) ?? []);
+  },
+
+  async getGiftBox(slug) {
+    const s = db();
+    sweepExpired(s);
+    const p = s.products.find((x) => x.slug === slug);
+    return p ? giftBox(s, p) : null;
+  },
+
+  async submitGiftRequest(input): Promise<GiftRequestResult> {
+    const s = db();
+    const view = (r: Store['giftRequests'][number], already: boolean): GiftRequestResult => ({
+      ok: true,
+      already,
+      number: r.number,
+      wantedOn: r.wantedOn,
+      qty: r.qty,
+      subtotal: r.subtotal,
+    });
+    const existing = s.giftRequests.find((r) => r.requestKey === input.requestKey);
+    if (existing) return view(existing, true);
+    if (input.requestKey.length < 8 || input.requestKey.length > 64) return { ok: false, code: 'INVALID', message: '請重新整理頁面後再送出' };
+    const product = s.products.find((p) => p.slug === input.productSlug);
+    const box = product ? giftBox(s, product) : null;
+    if (!product || !box) return { ok: false, code: 'NOT_AVAILABLE', message: '這款禮盒目前不能訂購' };
+    const now = new Date();
+    const problem =
+      giftOrderable(product) ??
+      checkGiftQty(input.qty, box.minOrderQty, box.supply) ??
+      checkGiftDate(input.wantedOn, box.leadDays, now) ??
+      checkGiftContact(input.contactName, input.contactPhone);
+    if (problem) return { ok: false, ...problem };
+    const qty = Number(input.qty.trim());
+    const seq = String(s.giftRequests.length + 1).padStart(4, '0');
+    const request = {
+      id: randomUUID(),
+      number: `GB${taipeiDate(now).replaceAll('-', '')}${seq}`,
+      requestKey: input.requestKey,
+      productId: product.id,
+      memberId: input.memberId,
+      productName: product.name,
+      qty,
+      unitPrice: product.price,
+      subtotal: qty * product.price,
+      wantedOn: input.wantedOn,
+      contactName: input.contactName.trim(),
+      contactPhone: input.contactPhone,
+      note: input.note.trim().slice(0, 300),
+      status: 'pending' as const,
+      createdAt: now.toISOString(),
+    };
+    s.giftRequests.unshift(request);
+    return view(request, false);
+  },
+
+  async listGiftRequests() {
+    return db().giftRequests.map(({ requestKey: _k, productId: _p, memberId: _m, ...r }) => {
+      void _k;
+      void _p;
+      void _m;
+      return clone(r);
+    });
+  },
+
+  async setGiftRequestStatus(number, status, staffId) {
+    const s = db();
+    const staff = s.members.find((m) => m.id === staffId);
+    // Mirrors set_gift_request_status: store staff and admins only.
+    if (!staff || staff.role === 'customer') throw new Error('forbidden');
+    const r = s.giftRequests.find((x) => x.number === number);
+    if (!r) return { ok: false, reason: 'NOT_FOUND' as const };
+    if (r.status !== 'pending') return { ok: false, reason: 'NOT_PENDING' as const };
+    r.status = status;
+    return { ok: true };
   },
 
   async saveTraceRecord(input): Promise<SaveTraceResult> {

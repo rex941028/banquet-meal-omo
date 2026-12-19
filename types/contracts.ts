@@ -168,3 +168,19 @@ export type SaveTraceResult =
 
 /** The certificate of a published record: bytes in demo mode, a short-lived link with Supabase. */
 export type TraceDocument = { kind: 'bytes'; name: string; type: string; bytes: Uint8Array } | { kind: 'url'; url: string };
+
+/** US-07.3: a gift box request; requestKey makes a resubmitted form return the same request. */
+export interface GiftRequestInput {
+  requestKey: string;
+  productSlug: string;
+  qty: string;
+  wantedOn: string;
+  contactName: string;
+  contactPhone: string;
+  note: string;
+  memberId: string | null;
+}
+
+export type GiftRequestResult =
+  | { ok: true; already: boolean; number: string; wantedOn: string; qty: number; subtotal: number }
+  | { ok: false; code: 'NOT_AVAILABLE' | 'LABEL_INCOMPLETE' | 'QTY_TOO_LOW' | 'QTY_TOO_HIGH' | 'DATE_INVALID' | 'CONTACT_REQUIRED' | 'INVALID'; message: string; supply?: number };

@@ -192,6 +192,8 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
 產銷履歷（12.10，供 31.3 查詢）：`trace_records` 每個「商品＋批號」一份，批號必須存在於 `inventory_lots`。證明檔（PDF／JPG／PNG、5 MB，暫定）放私有 bucket `trace-docs`：伺服器先上傳，`save_trace_record` 拒絕就把檔案刪掉，換檔時刪舊檔。只有已發布的紀錄對外可見（RLS），證明檔由 `/api/trace/[id]/document` 產生 10 分鐘簽名連結。包裝 QR 指向 `/trace/<商品>/<批號>`，後台 `/admin/trace` 上傳並顯示 QR。Server Action 上限調到 6 MB（next.config.ts）。
 
+新人禮盒（US-07）：禮盒就是既有的常溫商品（`storage_type = 'ambient'`），另在 `gift_box_settings` 設最低訂購量與備貨天數，不在 products 加旗標。`/gifts` 列禮盒、`/gifts/[slug]` 填數量、交貨日期（門市自取，PR #50 後沒有宅配）與聯絡資料，`submit_gift_request` 檢查標示完整、整數數量介於最低量與全館可供應量、日期在備貨期後 120 天內、聯絡資料，並以 `request_key` 防重複送出。需求不付款，後台 `/admin/gifts` 由門市確認承接後再請對方轉帳。規則在 `lib/gifts/rules.ts` 與 SQL 同步。
+
 點數到期提醒：每日排程 `remind_expiring_points` 對 30 天內到期、還有餘額的入點各發一次通知。
 
 轉帳期限：下單後保留 24 小時，逾時由 `release_expired` 取消。所有訂單都保留 `st-hall` 門市冷凍櫃的庫存。

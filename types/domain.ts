@@ -223,6 +223,31 @@ export interface TraceRecord {
   updatedAt: string;
 }
 
+/** US-07: a product that can be ordered in bulk as a wedding gift box. */
+export interface GiftBox {
+  product: ProductWithStock;
+  minOrderQty: number;
+  leadDays: number;
+  /** Boxes the venue can still promise, over every location. */
+  supply: number;
+}
+
+/** US-07.3: a request the venue confirms by hand; no online payment. */
+export interface GiftRequest {
+  id: string;
+  number: string;
+  productName: string;
+  qty: number;
+  unitPrice: number;
+  subtotal: number;
+  wantedOn: string;
+  contactName: string;
+  contactPhone: string;
+  note: string;
+  status: 'pending' | 'confirmed' | 'declined';
+  createdAt: string;
+}
+
 export type RefundSource = 'return' | 'overdue';
 
 /** Money owed back to a customer (order_refunds). Paid by hand, then marked by staff. */

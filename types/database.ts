@@ -63,6 +63,52 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"gift_box_settings": {
+                  Row: {
+                    "lead_days": number,"min_order_qty": number,"product_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "lead_days"?: number,"min_order_qty": number,"product_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "lead_days"?: number,"min_order_qty"?: number,"product_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "gift_box_settings_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: true
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"gift_requests": {
+                  Row: {
+                    "contact_name": string,"contact_phone": string,"created_at": string,"id": string,"member_id": string | null,"note": string,"number": string,"product_id": string,"qty": number,"request_key": string,"status": string,"subtotal": number,"unit_price": number,"wanted_on": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "contact_name": string,"contact_phone": string,"created_at"?: string,"id"?: string,"member_id"?: string | null,"note"?: string,"number": string,"product_id": string,"qty": number,"request_key": string,"status"?: string,"subtotal": number,"unit_price": number,"wanted_on": string
+                  }
+                  Update: {
+                    "contact_name"?: string,"contact_phone"?: string,"created_at"?: string,"id"?: string,"member_id"?: string | null,"note"?: string,"number"?: string,"product_id"?: string,"qty"?: number,"request_key"?: string,"status"?: string,"subtotal"?: number,"unit_price"?: number,"wanted_on"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "gift_requests_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "gift_requests_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"inventory_lots": {
                   Row: {
                     "expires_on": string,"id": string,"location_id": string,"lot_no": string,"product_id": string,"qty": number
@@ -623,6 +669,9 @@ isOneToOne: false
 "_fulfill_paid_order":
 { Args: { "p_order_id": string }; Returns: undefined
                            },
+"_gift_supply":
+{ Args: { "p_product": string }; Returns: number
+                           },
 "_inventory_lot_availability":
 { Args: { "p_location": string,"p_product": string }; Returns: {
               "expires_on": string,"free": number,"location_id": string,"lot_id": string,"product_id": string
@@ -746,6 +795,12 @@ isOneToOne: false
 { Args: { "p_id": string }; Returns: Json
                            },
 "save_trace_record":
+{ Args: { "p": Json }; Returns: Json
+                           },
+"set_gift_request_status":
+{ Args: { "p_number": string,"p_status": string }; Returns: Json
+                           },
+"submit_gift_request":
 { Args: { "p": Json }; Returns: Json
                            }
           }

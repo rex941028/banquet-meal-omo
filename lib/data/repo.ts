@@ -7,6 +7,8 @@ import type {
   Member,
   Notification,
   MemberCoupon,
+  GiftBox,
+  GiftRequest,
   TraceRecord,
   NotificationDelivery,
   Order,
@@ -29,6 +31,8 @@ import type {
   RescheduleResult,
   IssueCouponInput,
   ClaimedDelivery,
+  GiftRequestInput,
+  GiftRequestResult,
   SaveTraceInput,
   SaveTraceResult,
   TraceDocument,
@@ -100,6 +104,18 @@ export interface Repo {
   reschedulePickup(orderId: string, memberId: string, slotId: string): Promise<RescheduleResult>;
   /** Daily job: keep 14 days of slots available. Returns slots created. */
   ensurePickupSlots(now?: Date): Promise<number>;
+
+  // Gift boxes (US-07)
+  /** Gift boxes with their minimum quantity, lead days and supply. */
+  listGiftBoxes(): Promise<GiftBox[]>;
+  /** One gift box by product slug, or null when the product is not a gift box. */
+  getGiftBox(slug: string): Promise<GiftBox | null>;
+  /** Send a request; the same requestKey returns the same request. */
+  submitGiftRequest(input: GiftRequestInput): Promise<GiftRequestResult>;
+  /** Back office: every request, newest first. */
+  listGiftRequests(): Promise<GiftRequest[]>;
+  /** Staff confirm or decline a pending request. */
+  setGiftRequestStatus(number: string, status: 'confirmed' | 'declined', staffId: string): Promise<{ ok: boolean; reason?: 'NOT_FOUND' | 'NOT_PENDING' }>;
 
   // Traceability (12.10, read by 31.3)
   /** Admin: create or update the record of one product lot, uploading the certificate first. */

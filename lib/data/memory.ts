@@ -48,6 +48,7 @@ import { dispositionAllowed, returnPointShare } from '@/lib/returns/rules';
 import { consumeFifo, creditExpiry, creditsToRemind, dueCredits, refundExpiry, type OpenCredit } from '@/lib/points/rules';
 import { checkInvoice } from '@/lib/orders/invoice';
 import { checkTraceDocument, normalizeLot, taipeiToday, type TraceDocType } from '@/lib/trace/rules';
+import { DEFAULT_SAFETY_STOCK, daysUntil, lotExpired, lotLevel, stockLevel, type StockAlert } from '@/lib/inventory/alerts';
 import { afterFailure, CLAIM_LEASE_MIN, NOT_LINKED } from '@/lib/notifications/delivery';
 import { SLOT_CAPACITY, slotBookable, slotDayEnd, slotTimes } from '@/lib/orders/pickup-slots';
 import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/rules';
@@ -55,7 +56,7 @@ import { DEMO_MEMBERS, SEED_GIFT_SETTINGS, SEED_LOCATIONS, SEED_PRODUCTS, seedCo
 import { checkGiftContact, checkGiftDate, checkGiftQty, giftOrderable, taipeiDate } from '@/lib/gifts/rules';
 import { couponBlock, couponDiscount, eligibleAmount, COUPON_BLOCK_LABEL } from '@/lib/coupons/rules';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
-import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo } from './repo';
+import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo, StockAlertLogEntry } from './repo';
 import type { AnalyticsSource, TableStat } from '@/types/analytics';
 import { demoHistory } from '@/lib/analytics/demo-history';
 import { STATUS_TABLES } from '@/lib/analytics/tables';
@@ -114,6 +115,8 @@ interface Store {
   coupons: Coupon[];
   memberCoupons: CouponRow[];
   deliveries: DeliveryRow[];
+  safetyStock: Map<string, number>;
+  alertLog: (StockAlertLogEntry & { key: string })[];
   giftSettings: { productId: string; minOrderQty: number; leadDays: number }[];
   giftRequests: (GiftRequest & { requestKey: string; productId: string; memberId: string | null })[];
   traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
@@ -139,6 +142,8 @@ function createStore(): Store {
     chatTurns: [],
     slots: [],
     deliveries: [],
+    safetyStock: new Map(),
+    alertLog: [],
     giftSettings: SEED_GIFT_SETTINGS.flatMap((g) => {
       const p = SEED_PRODUCTS.find((x) => x.slug === g.slug);
       return p ? [{ productId: p.id, minOrderQty: g.minOrderQty, leadDays: g.leadDays }] : [];
@@ -250,6 +255,42 @@ function giftBox(s: Store, p: Product): GiftBox | null {
   return { product: withStock(s, p), minOrderQty: g.minOrderQty, leadDays: g.leadDays, supply };
 }
 
+/** Mirrors _stock_alerts. */
+function stockAlerts(s: Store, now: Date): StockAlert[] {
+  const store = resolveStoreLocationId(s.locations);
+  const out: StockAlert[] = [];
+  for (const p of s.products.filter((x) => x.isActive && x.status === 'ready')) {
+    const safety = s.safetyStock.get(p.id) ?? DEFAULT_SAFETY_STOCK;
+    const available = lotsAt(s, p.id, store)
+      .filter((l) => !lotExpired(l.expiresOn, now))
+      .reduce((sum, l) => sum + Math.max(l.qty - reservedQty(s, l.id), 0), 0);
+    const level = stockLevel(available, safety);
+    if (level) {
+      out.push({ kind: 'low_stock', level, productId: p.id, productName: p.name, lotId: null, lotNo: null, locationId: store, qty: available, safetyStock: safety, expiresOn: null, daysLeft: null });
+    }
+  }
+  for (const l of s.lots.filter((x) => x.qty > 0)) {
+    const days = daysUntil(l.expiresOn, now);
+    const level = lotLevel(days);
+    if (!level) continue;
+    const p = s.products.find((x) => x.id === l.productId);
+    out.push({
+      kind: level === 'expired' ? 'expired' : 'expiring',
+      level,
+      productId: l.productId,
+      productName: p?.name ?? '',
+      lotId: l.id,
+      lotNo: l.lotNo,
+      locationId: l.locationId,
+      qty: l.qty,
+      safetyStock: null,
+      expiresOn: l.expiresOn,
+      daysLeft: days,
+    });
+  }
+  return out;
+}
+
 /** Mirrors _release_coupon: give back the coupon a cancelled order used. */
 function releaseCoupon(s: Store, order: Order): void {
   for (const mc of s.memberCoupons) {
@@ -271,6 +312,8 @@ function lotsAt(s: Store, productId: string, locationId: string): InventoryLot[]
 }
 
 function unreservedQty(s: Store, lot: InventoryLot): number {
+  // Mirrors _inventory_lot_availability: expired lots are not sellable (30.3 AC-2).
+  if (lotExpired(lot.expiresOn, new Date())) return 0;
   return lot.qty - reservedQty(s, lot.id);
 }
 
@@ -760,6 +803,46 @@ export const memoryRepo: Repo = {
 
   async ensurePickupSlots(now = new Date()) {
     return ensureSlots(db(), now);
+  },
+
+  async listStockAlerts(now = new Date()) {
+    return stockAlerts(db(), now);
+  },
+
+  async raiseStockAlerts(now = new Date()) {
+    const s = db();
+    let added = 0;
+    for (const a of stockAlerts(s, now)) {
+      const key = `${a.kind}:${a.productId}:${a.lotId ?? ''}:${a.level}`;
+      if (s.alertLog.some((x) => x.key === key)) continue;
+      s.alertLog.unshift({ id: randomUUID(), key, kind: a.kind, level: a.level, productName: a.productName, lotNo: a.lotNo, qty: a.qty, expiresOn: a.expiresOn, createdAt: now.toISOString() });
+      added += 1;
+    }
+    return added;
+  },
+
+  async listStockAlertLog(limit = 50) {
+    return db().alertLog.slice(0, limit).map(({ key: _key, ...e }) => {
+      void _key;
+      return clone(e);
+    });
+  },
+
+  async listSafetyStock() {
+    const s = db();
+    return s.products.filter((p) => p.isActive).map((p) => ({ slug: p.slug, name: p.name, safetyStock: s.safetyStock.get(p.id) ?? DEFAULT_SAFETY_STOCK }));
+  },
+
+  async setSafetyStock(slug, qty, staffId) {
+    const s = db();
+    const staff = s.members.find((m) => m.id === staffId);
+    // Mirrors set_safety_stock: admins only.
+    if (!staff || staff.role !== 'admin') throw new Error('forbidden');
+    if (!Number.isInteger(qty) || qty < 0 || qty > 9999) return { ok: false as const, message: '安全庫存要是 0 到 9999 的整數' };
+    const p = s.products.find((x) => x.slug === slug);
+    if (!p) return { ok: false as const, message: '找不到這個商品' };
+    s.safetyStock.set(p.id, qty);
+    return { ok: true as const };
   },
 
   async listGiftBoxes() {

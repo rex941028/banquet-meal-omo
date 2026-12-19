@@ -23,6 +23,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             { href: '/admin/notifications', label: 'LINE 通知', desktopOnly: true },
             { href: '/admin/trace', label: '產銷履歷', desktopOnly: true },
             { href: '/admin/gifts', label: '禮盒需求', desktopOnly: true },
+            { href: '/admin/alerts', label: '庫存警示', desktopOnly: true },
           ]}
         />
       </aside>

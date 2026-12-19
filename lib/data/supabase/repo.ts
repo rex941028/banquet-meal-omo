@@ -40,7 +40,8 @@ import type {
   ReturnableOrder,
 } from '@/types/contracts';
 import { createServerSupabase, createServiceSupabase } from '@/lib/data/supabase/server';
-import type { AdminOrderRow, Repo } from '../repo';
+import type { AdminOrderRow, Repo, StockAlertLogEntry } from '../repo';
+import { DEFAULT_SAFETY_STOCK, type StockAlert } from '@/lib/inventory/alerts';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import type { AnalyticsReturn, AnalyticsSource, TableStat } from '@/types/analytics';
 import { STATUS_TABLES } from '@/lib/analytics/tables';
@@ -331,6 +332,68 @@ export const supabaseRepo: Repo = {
     const res = must(await sb.rpc('reschedule_pickup', { p_order: orderId, p_slot: slotId })) as Row;
     if (!res.ok) return { ok: false, reason: res.reason as Extract<RescheduleResult, { ok: false }>['reason'] };
     return { ok: true, alreadyThere: Boolean(res.already) };
+  },
+
+  async listStockAlerts(now = new Date()) {
+    // Runs as the signed-in staff member; stock_alert_snapshot checks the role.
+    const sb = await createServerSupabase();
+    const rows = must(await sb.rpc('stock_alert_snapshot', { p_now: now.toISOString() })) as Row[];
+    return rows.map(
+      (r): StockAlert => ({
+        kind: r.kind as StockAlert['kind'],
+        level: r.level as StockAlert['level'],
+        productId: r.product_id as string,
+        productName: r.product_name as string,
+        lotId: (r.lot_id as string | null) ?? null,
+        lotNo: (r.lot_no as string | null) ?? null,
+        locationId: (r.location_id as string | null) ?? null,
+        qty: r.qty as number,
+        safetyStock: (r.safety_stock as number | null) ?? null,
+        expiresOn: (r.expires_on as string | null) ?? null,
+        daysLeft: (r.days_left as number | null) ?? null,
+      }),
+    );
+  },
+
+  async raiseStockAlerts(now = new Date()) {
+    return must(await createServiceSupabase().rpc('raise_stock_alerts', { p_now: now.toISOString() })) as number;
+  },
+
+  async listStockAlertLog(limit = 50) {
+    const sb = await createServerSupabase();
+    const rows = must(
+      await sb.from('stock_alerts').select('*, products(name), inventory_lots(lot_no)').order('created_at', { ascending: false }).limit(limit),
+    ) as Row[];
+    return rows.map(
+      (r): StockAlertLogEntry => ({
+        id: r.id as string,
+        kind: r.kind as StockAlertLogEntry['kind'],
+        level: r.level as StockAlertLogEntry['level'],
+        productName: ((r.products as Row | null)?.name as string | undefined) ?? '',
+        lotNo: ((r.inventory_lots as Row | null)?.lot_no as string | undefined) ?? null,
+        qty: r.qty as number,
+        expiresOn: (r.expires_on as string | null) ?? null,
+        createdAt: r.created_at as string,
+      }),
+    );
+  },
+
+  async listSafetyStock() {
+    const sb = await createServerSupabase();
+    const products = must(await sb.from('products').select('id, slug, name').eq('is_active', true).order('name')) as Row[];
+    const settings = must(await sb.from('product_stock_settings').select('product_id, safety_stock')) as Row[];
+    return products.map((p) => ({
+      slug: p.slug as string,
+      name: p.name as string,
+      safetyStock: (settings.find((x) => x.product_id === p.id)?.safety_stock as number | undefined) ?? DEFAULT_SAFETY_STOCK,
+    }));
+  },
+
+  async setSafetyStock(slug, qty) {
+    // Runs as the signed-in admin; set_safety_stock checks the role.
+    const sb = await createServerSupabase();
+    const res = must(await sb.rpc('set_safety_stock', { p_slug: slug, p_qty: qty })) as Row;
+    return res.ok ? { ok: true as const } : { ok: false as const, message: res.message as string };
   },
 
   async listGiftBoxes() {

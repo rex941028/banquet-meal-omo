@@ -194,6 +194,8 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
 新人禮盒（US-07）：禮盒就是既有的常溫商品（`storage_type = 'ambient'`），另在 `gift_box_settings` 設最低訂購量與備貨天數，不在 products 加旗標。`/gifts` 列禮盒、`/gifts/[slug]` 填數量、交貨日期（門市自取，PR #50 後沒有宅配）與聯絡資料，`submit_gift_request` 檢查標示完整、整數數量介於最低量與全館可供應量、日期在備貨期後 120 天內、聯絡資料，並以 `request_key` 防重複送出。需求不付款，後台 `/admin/gifts` 由門市確認承接後再請對方轉帳。規則在 `lib/gifts/rules.ts` 與 SQL 同步。
 
+庫存與效期警示（30.3）：每項商品在 `product_stock_settings` 設門市安全庫存（預設 3，0 表示不提醒）。門市可售量低於安全庫存為「低庫存」、0 為「已售完」；有剩量的批號 30 天內到期列為 d30、7 天內為 d7，到期日（台北）隔天起為「已過期」。`_inventory_lot_availability` 一律排除過期批號，所以下單、可售量與禮盒供應量都不會算到過期品。後台 `/admin/alerts` 用 `stock_alert_snapshot` 依急迫度列出並設定安全庫存；每日排程 `raise_stock_alerts` 把新警示寫進 `stock_alerts`（kind＋商品＋批號＋級別唯一），重跑不重複。規則在 `lib/inventory/alerts.ts` 與 SQL 同步；數據分析的今日總覽讀 `repo.listStockAlerts()`，不另算一套。
+
 點數到期提醒：每日排程 `remind_expiring_points` 對 30 天內到期、還有餘額的入點各發一次通知。
 
 轉帳期限：下單後保留 24 小時，逾時由 `release_expired` 取消。所有訂單都保留 `st-hall` 門市冷凍櫃的庫存。

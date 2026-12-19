@@ -44,6 +44,19 @@ import type {
 } from '@/types/contracts';
 import type { AnalyticsSource, TableStat } from '@/types/analytics';
 import type { SendOutcome } from '@/lib/notifications/delivery';
+import type { AlertKind, AlertLevel, StockAlert } from '@/lib/inventory/alerts';
+
+/** 30.3: an alert the daily job logged. */
+export interface StockAlertLogEntry {
+  id: string;
+  kind: AlertKind;
+  level: AlertLevel;
+  productName: string;
+  lotNo: string | null;
+  qty: number;
+  expiresOn: string | null;
+  createdAt: string;
+}
 
 export interface LabelUpdate {
   name: string;
@@ -104,6 +117,18 @@ export interface Repo {
   reschedulePickup(orderId: string, memberId: string, slotId: string): Promise<RescheduleResult>;
   /** Daily job: keep 14 days of slots available. Returns slots created. */
   ensurePickupSlots(now?: Date): Promise<number>;
+
+  // Stock alerts (30.3)
+  /** Back office: low stock and expiring or expired lots as they stand now. */
+  listStockAlerts(now?: Date): Promise<StockAlert[]>;
+  /** Daily job: log alerts that are new for their item and level; returns how many. */
+  raiseStockAlerts(now?: Date): Promise<number>;
+  /** Back office: what the daily job logged, newest first. */
+  listStockAlertLog(limit?: number): Promise<StockAlertLogEntry[]>;
+  /** Safety stock per active product (default 3). */
+  listSafetyStock(): Promise<{ slug: string; name: string; safetyStock: number }[]>;
+  /** Admin: set one product's safety stock (0 turns stock alerts off). */
+  setSafetyStock(slug: string, qty: number, staffId: string): Promise<{ ok: true } | { ok: false; message: string }>;
 
   // Gift boxes (US-07)
   /** Gift boxes with their minimum quantity, lead days and supply. */

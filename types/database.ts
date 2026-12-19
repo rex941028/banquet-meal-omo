@@ -499,6 +499,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"product_stock_settings": {
+                  Row: {
+                    "product_id": string,"safety_stock": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "product_id": string,"safety_stock"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "product_id"?: string,"safety_stock"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "product_stock_settings_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: true
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"products": {
                   Row: {
                     "additives": (string)[],"allergens": (string)[],"category": string,"created_at": string,"description": string,"diet_type": string,"food_business_reg_no": string,"heating": (string)[],"id": string,"image_url": string | null,"ingredient_origin": string,"ingredients": (string)[],"is_active": boolean,"liability_insurance_no": string,"made_in": string,"maker_address": string,"maker_name": string,"maker_phone": string,"name": string,"net_weight_g": number | null,"nutrition": string,"price": number,"servings": string,"shelf_life_days": number | null,"slug": string,"status": string,"storage": string,"storage_type": string,"tone": string,"product_label_missing": (string)[] | null
@@ -536,6 +556,32 @@ isOneToOne: false
       columns: ["lot_id"]
 isOneToOne: false
       referencedRelation: "inventory_lots"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"stock_alerts": {
+                  Row: {
+                    "created_at": string,"expires_on": string | null,"id": string,"kind": string,"level": string,"lot_id": string | null,"lot_key": string,"product_id": string,"qty": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"expires_on"?: string | null,"id"?: string,"kind": string,"level": string,"lot_id"?: string | null,"lot_key"?: string,"product_id": string,"qty": number
+                  }
+                  Update: {
+                    "created_at"?: string,"expires_on"?: string | null,"id"?: string,"kind"?: string,"level"?: string,"lot_id"?: string | null,"lot_key"?: string,"product_id"?: string,"qty"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_alerts_lot_id_fkey"
+      columns: ["lot_id"]
+isOneToOne: false
+      referencedRelation: "inventory_lots"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_alerts_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
       referencedColumns: ["id"]
     }
                   ]
@@ -712,6 +758,11 @@ isOneToOne: false
 "_slot_bookable":
 { Args: { "p_now": string,"p_starts_at": string }; Returns: boolean
                            },
+"_stock_alerts":
+{ Args: { "p_now": string }; Returns: {
+              "days_left": number,"expires_on": string,"kind": string,"level": string,"location_id": string,"lot_id": string,"lot_no": string,"product_id": string,"product_name": string,"qty": number,"safety_stock": number
+            }[]
+                           },
 "_tax_id_valid":
 { Args: { "p_id": string }; Returns: boolean
                            },
@@ -770,6 +821,9 @@ isOneToOne: false
 "product_label_missing":
 { Args: { "p": Omit<Database["public"]['Tables']["products"]['Row'], Database["public"]['Tables']["products"]['ComputedFields']> }; Returns: (string)[]
                            },
+"raise_stock_alerts":
+{ Args: { "p_now"?: string }; Returns: number
+                           },
 "record_notification_delivery":
 { Args: { "p_error"?: string,"p_id": string,"p_now"?: string,"p_status": string }; Returns: string
                            },
@@ -799,6 +853,14 @@ isOneToOne: false
                            },
 "set_gift_request_status":
 { Args: { "p_number": string,"p_status": string }; Returns: Json
+                           },
+"set_safety_stock":
+{ Args: { "p_qty": number,"p_slug": string }; Returns: Json
+                           },
+"stock_alert_snapshot":
+{ Args: { "p_now"?: string }; Returns: {
+              "days_left": number,"expires_on": string,"kind": string,"level": string,"location_id": string,"lot_id": string,"lot_no": string,"product_id": string,"product_name": string,"qty": number,"safety_stock": number
+            }[]
                            },
 "submit_gift_request":
 { Args: { "p": Json }; Returns: Json

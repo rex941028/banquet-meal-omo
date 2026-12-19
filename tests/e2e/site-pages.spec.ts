@@ -35,7 +35,7 @@ test('[6.1][AC-3] FAQ answers open and close', async ({ page }) => {
   await expect(answer).toBeHidden();
 });
 
-test('the about and guide pages name the Xinzhuang founding store', async ({ page }) => {
+test('[6.1][AC-1] the about and guide pages name the Xinzhuang founding store', async ({ page }) => {
   await page.goto('/about');
   await expect(page.getByText('新莊創始店', { exact: true })).toBeVisible();
   await expect(page.getByText('台北忠孝館', { exact: true })).toBeVisible();

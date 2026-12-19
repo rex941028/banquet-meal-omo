@@ -6,7 +6,7 @@ export function StickyActionBar({ children, className }: { children: ReactNode; 
   return (
     <div
       className={cn(
-        'sticky bottom-[calc(56px+env(safe-area-inset-bottom))] z-20 -mx-5 mt-auto flex flex-col gap-2 border-t border-border bg-card px-5 pt-3 pb-4 md:bottom-0 md:mx-0 md:rounded-xl md:border',
+        'sticky bottom-[calc(56px+env(safe-area-inset-bottom))] z-20 -mx-5 mt-auto flex flex-col gap-2 border-t border-border bg-card px-5 pt-3 pb-4 md:bottom-0 md:mx-0 md:rounded-3xl md:border',
         className,
       )}
     >

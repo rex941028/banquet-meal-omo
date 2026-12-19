@@ -51,7 +51,7 @@ export function ProductForm({ product }: { product: Product }) {
       {state ? <Notice tone={state.ok ? 'success' : 'danger'}>{state.message}</Notice> : null}
 
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-        <section className="flex min-w-0 flex-1 flex-col gap-4 rounded-[14px] border border-border bg-card p-6">
+        <section className="flex min-w-0 flex-1 flex-col gap-4 rounded-3xl border border-border bg-card p-6">
           <h2 className="text-lg font-bold">基本資料</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -121,7 +121,7 @@ export function ProductForm({ product }: { product: Product }) {
             );
           })}
         </section>
-        <aside className="flex flex-col gap-3 rounded-[14px] border border-border bg-card p-5 lg:w-72">
+        <aside className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-5 lg:w-72">
           <h2 className="font-bold">上架檢查</h2>
           <p className="text-sm text-muted">全部打勾才能上架；商品頁會原文顯示這些資訊。</p>
           <ul className="flex flex-col gap-2">

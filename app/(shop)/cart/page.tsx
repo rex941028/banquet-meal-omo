@@ -48,7 +48,7 @@ export default async function CartPage() {
           const over = qty > product.available;
           const atMax = qty >= product.available;
           return (
-            <li key={product.slug} className="flex flex-col gap-2 rounded-[14px] border border-border bg-card p-3">
+            <li key={product.slug} className="flex flex-col gap-2 rounded-3xl border border-border bg-card p-3">
               <div className="flex items-center gap-3">
                 <div className="size-16 shrink-0 overflow-hidden rounded-[10px]" aria-hidden="true">
                   <ProductVisual product={product} className="[&>span:first-child]:text-sm [&>span:last-child]:hidden" />

@@ -5,7 +5,7 @@ export interface Crumb {
   href?: string;
 }
 
-/** 「首頁 › 全部商品 › 品名」. The last crumb is the current page. Adapted from verbum-wedding FrontBreadcrumbs. */
+/** 「首頁 › 菜單 › 品名」. The last crumb is the current page. Adapted from verbum-wedding FrontBreadcrumbs. */
 export function Breadcrumbs({ trail, home = { label: '首頁', href: '/' } }: { trail: Crumb[]; home?: Crumb | null }) {
   const crumbs = home ? [home, ...trail] : trail;
   return (

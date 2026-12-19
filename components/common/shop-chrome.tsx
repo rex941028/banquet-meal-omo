@@ -4,6 +4,7 @@ import { getSession } from '@/lib/auth/session';
 import { isDemo } from '@/lib/env';
 import { IconCart } from './icons';
 import { TabBar } from './tab-bar';
+import { SiteFooter } from './site-footer';
 
 /** Storefront frame: header, demo-mode strip and the phone tab bar. */
 export async function ShopChrome({ children }: { children: React.ReactNode }) {
@@ -16,13 +17,16 @@ export async function ShopChrome({ children }: { children: React.ReactNode }) {
           展示模式・重新啟動後資料還原・<Link href="/login" className="underline text-white">展示帳號</Link>
         </p>
       ) : null}
-      <header className="no-print sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur">
+      <header className="no-print sticky top-0 z-20 bg-background/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-4 px-5">
-          <Link href="/" className="font-serif text-xl font-bold text-primary">
+          <Link href="/" className="font-serif text-2xl text-primary">
             喜宴好味
           </Link>
           <nav aria-label="網站導覽" className="ml-6 hidden gap-5 text-[15px] md:flex">
-            <Link href="/products" className="text-foreground hover:text-primary">全部商品</Link>
+            <Link href="/products" className="text-foreground hover:text-primary">菜單</Link>
+            <Link href="/about" className="text-foreground hover:text-primary">品牌故事</Link>
+            <Link href="/guide" className="text-foreground hover:text-primary">訂購與取貨</Link>
+            <Link href="/column" className="text-foreground hover:text-primary">專欄</Link>
             <Link href="/account" className="text-foreground hover:text-primary">{member ? '會員中心' : '登入'}</Link>
             {member && member.role !== 'customer' ? <Link href="/store" className="text-foreground hover:text-primary">門市</Link> : null}
             {member?.role === 'admin' ? <Link href="/admin" className="text-foreground hover:text-primary">後台</Link> : null}
@@ -33,7 +37,8 @@ export async function ShopChrome({ children }: { children: React.ReactNode }) {
           </Link>
         </div>
       </header>
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-5 pt-4 pb-24 md:pb-10">{children}</main>
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-5 pt-4 pb-10">{children}</main>
+      <SiteFooter />
       <TabBar cartCount={count} />
     </div>
   );

@@ -12,9 +12,9 @@ export default async function AdminProductsPage() {
         <h1 className="text-2xl font-bold">商品</h1>
         <p className="text-sm text-muted">食品標示填完才能上架（《食品安全衛生管理法》）。新菜色請先用 dish-to-product skill 整理資料。</p>
       </div>
-      <div className="overflow-x-auto rounded-[14px] border border-border bg-card">
+      <div className="overflow-x-auto rounded-3xl border border-border bg-card">
         <table className="w-full min-w-[640px] text-[15px]">
-          <thead className="bg-[#fcfaf7] text-left text-[13px] text-muted">
+          <thead className="bg-subtle text-left text-[13px] text-muted">
             <tr>
               <th className="px-4 py-3 font-medium">商品</th>
               <th className="px-4 py-3 font-medium">售價</th>

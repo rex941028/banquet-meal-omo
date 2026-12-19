@@ -26,14 +26,14 @@ export default async function ProductPage({ params }: Props) {
 
   return (
     <>
-    <Breadcrumbs trail={[{ label: '全部商品', href: '/products' }, { label: product.category, href: `/products?cat=${encodeURIComponent(product.category)}` }, { label: product.name }]} />
+    <Breadcrumbs trail={[{ label: '菜單', href: '/products' }, { label: product.category, href: `/products?cat=${encodeURIComponent(product.category)}` }, { label: product.name }]} />
     <article className="flex flex-1 flex-col gap-4 md:grid md:grid-cols-2 md:items-start md:gap-8">
-      <div className="-mx-5 h-52 md:mx-0 md:h-80 md:overflow-hidden md:rounded-2xl">
+      <div className="-mx-5 aspect-[4/3] overflow-hidden md:sticky md:top-20 md:mx-0 md:rounded-[32px]">
         <ProductVisual product={product} large />
       </div>
       <div className="flex flex-1 flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="font-serif text-2xl font-bold">{product.name}</h1>
+          <h1 className="text-[30px] leading-tight">{product.name}</h1>
           <p className="whitespace-pre-line text-[15px] text-muted">{product.description}</p>
           <p className="mt-1 flex items-baseline gap-2.5">
             <strong className="text-2xl text-primary-hover">{formatTWD(product.price)}</strong>

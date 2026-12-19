@@ -1,0 +1,36 @@
+import { expect, test } from '@playwright/test';
+
+test('the home page is a brand front door that leads to the menu', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: /喜宴上的招牌菜/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '怎麼買？三步驟帶回家' })).toBeVisible();
+  await page.getByRole('link', { name: '看菜單' }).first().click();
+  await expect(page).toHaveURL(/\/products$/);
+  await expect(page.getByRole('heading', { level: 1, name: '菜單' })).toBeVisible();
+});
+
+for (const [path, heading] of [
+  ['/about', '從宴席廚房，到你家餐桌'],
+  ['/guide', '訂購與取貨說明'],
+  ['/faq', '常見問題'],
+  ['/column', '喜宴好味專欄'],
+  ['/column/first-order', '從下單到取貨：第一次購買就上手'],
+] as const) {
+  test(`content page ${path} renders without horizontal scroll at 375px`, async ({ page }) => {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+}
+
+test('FAQ answers open and close', async ({ page }) => {
+  await page.goto('/faq');
+  const q = page.locator('summary', { hasText: '可以宅配嗎？' });
+  const answer = page.getByText('目前只提供會館門市自取，不提供宅配。');
+  await expect(answer).toBeHidden();
+  await q.click();
+  await expect(answer).toBeVisible();
+  await q.click();
+  await expect(answer).toBeHidden();
+});

@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/common/empty-state';
 import { cn } from '@/lib/utils';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 
-export const metadata: Metadata = { title: '全部商品' };
+export const metadata: Metadata = { title: '菜單' };
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ cat?: string }> }) {
   const { cat } = await searchParams;
@@ -14,11 +14,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const categories = [...new Set(all.map((p) => p.category))];
   const products = cat ? all.filter((p) => p.category === cat) : all;
   const chip = (active: boolean) =>
-    cn('inline-flex min-h-10 items-center rounded-full border px-4 text-sm', active ? 'border-primary bg-primary-soft font-bold text-primary-hover' : 'border-border bg-card text-foreground');
+    cn('inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-sm', active ? 'border-primary bg-primary-soft font-bold text-primary-hover' : 'border-border bg-card text-foreground');
   return (
     <>
-      <Breadcrumbs trail={cat ? [{ label: '全部商品', href: '/products' }, { label: cat }] : [{ label: '全部商品' }]} />
-      <h1 className="text-xl font-bold">全部商品</h1>
+      <Breadcrumbs trail={cat ? [{ label: '菜單', href: '/products' }, { label: cat }] : [{ label: '菜單' }]} />
+      <h1 className="text-[32px] leading-tight">菜單</h1>
       <nav aria-label="商品分類" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
         <Link href="/products" className={chip(!cat)} aria-current={!cat ? 'page' : undefined}>
           全部
@@ -29,7 +29,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           </Link>
         ))}
       </nav>
-      {products.length ? <ProductGrid products={products} /> : <EmptyState title="這個分類還沒有商品" body="看看其他分類吧。" actionHref="/products" actionLabel="看全部商品" />}
+      {products.length ? <ProductGrid products={products} /> : <EmptyState title="這個分類還沒有商品" body="看看其他分類吧。" actionHref="/products" actionLabel="看完整菜單" />}
     </>
   );
 }

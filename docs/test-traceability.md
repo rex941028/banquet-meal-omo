@@ -46,6 +46,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `mobile-ux.spec.ts`（375px、44px 觸控） | 非功能需求（ARCHITECTURE §6），維持現名 |
 | `checkout stepper position`（結帳步驟條位置） | 介面導覽提示，無對應 AC，維持現名 |
 | `supabase/tests/database/*.sql`（pgTAP） | 斷言描述尚未標 AC，之後改動時再補 |
+| `tests/e2e/site-pages.spec.ts`（品牌首頁、品牌故事、訂購與取貨、常見問題、專欄頁） | 內容頁目前沒有 User Story，屬介面驗收（ARCHITECTURE §6），維持現名 |
 
 ## 尚無測試的 AC（P0 優先）
 

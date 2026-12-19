@@ -182,6 +182,8 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
 退款（消保法第 19 條之 2）：每筆退貨、每筆逾期的常溫品都會在 `order_refunds` 建立 15 天後到期的退款紀錄，金額＝實付金額 ×（退回商品金額 ÷ 小計），累計計算、無條件捨去，全退時剛好等於實付。退款由門市人工轉帳，在「待退款」頁按「已退款」（`mark_refund_paid`）。會員可在訂單頁看到自己的退款進度。
 
+電子發票（11.10）：結帳選會員載具（預設）、手機條碼、自然人憑證、公司統編或捐贈碼，只保存所選類型的欄位；格式與統編檢查碼在 `lib/orders/invoice.ts` 與 SQL `_order_invoice`、`invoice_shape` 同時檢查。`place_order` 改為 `(p_lines, p_use_points, p_options)`，發票、取貨時段、優惠券都放在 `p_options`。
+
 點數到期提醒：每日排程 `remind_expiring_points` 對 30 天內到期、還有餘額的入點各發一次通知。
 
 轉帳期限：下單後保留 24 小時，逾時由 `release_expired` 取消。所有訂單都保留 `st-hall` 門市冷凍櫃的庫存。

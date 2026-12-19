@@ -7,12 +7,15 @@ import { getRepo } from '@/lib/data';
 import { getSession, requireRole } from '@/lib/auth/session';
 import { readCart, writeCart } from '@/lib/cart/cookie';
 import { POLICY_VERSION } from '@/lib/content/policies';
+import { checkInvoice } from '@/lib/orders/invoice';
 
 export type CheckoutState = { error: string; code?: CreateOrderErrorCode | 'AUTH' | 'INVALID' | 'TERMS'; slug?: string } | null;
 
 const schema = z.object({
   usePoints: z.enum(['on']).optional(),
   acceptTerms: z.enum(['on'], { message: '請先勾選同意服務條款與退換貨政策' }),
+  invoiceType: z.enum(['member', 'mobile', 'citizen', 'company', 'donation']).default('member'),
+  invoiceValue: z.string().max(32).optional(),
 });
 
 /**
@@ -33,12 +36,18 @@ export async function createOrder(_prev: CheckoutState, formData: FormData): Pro
   }
   const v = parsed.data;
 
+  // Spec 11.10: only the value of the chosen type is sent; the database checks it again.
+  const invoice = { type: v.invoiceType, value: v.invoiceType === 'member' ? undefined : v.invoiceValue };
+  const invoiceCheck = checkInvoice(invoice);
+  if (!invoiceCheck.ok) return { error: invoiceCheck.message, code: 'INVALID_INVOICE' };
+
   const lines = await readCart();
   const result = await getRepo().placeOrder({
     memberId: member.id,
     lines,
     usePoints: v.usePoints === 'on',
     termsVersion: POLICY_VERSION,
+    invoice,
   });
 
   if (!result.ok) return { error: result.message, code: result.code, slug: result.slug };

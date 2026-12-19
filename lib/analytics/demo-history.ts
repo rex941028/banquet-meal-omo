@@ -1,4 +1,5 @@
 import type { Order, OrderStatus, PointEntry, Product } from '@/types/domain';
+import { MEMBER_INVOICE } from '@/lib/orders/invoice';
 import type { AnalyticsReturn } from '@/types/analytics';
 
 /**
@@ -98,6 +99,7 @@ export function demoHistory(products: Product[], now = new Date()): DemoHistory 
         pickedUpAt: status === 'picked_up' || status === 'returned' ? new Date(created + (1 + rand() * 3) * DAY_MS).toISOString() : null,
         pickupDueAt: status === 'pending_payment' || status === 'cancelled' ? null : new Date(created + 5 * DAY_MS).toISOString(),
         createdAt,
+        invoice: MEMBER_INVOICE,
         expiresAt: status === 'pending_payment' ? new Date(created + DAY_MS).toISOString() : null,
         items: [...items.values()],
       });

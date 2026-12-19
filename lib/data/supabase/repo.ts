@@ -31,6 +31,7 @@ import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import type { AnalyticsReturn, AnalyticsSource, TableStat } from '@/types/analytics';
 import { STATUS_TABLES } from '@/lib/analytics/tables';
 import { isLabelComplete } from '@/lib/products/label';
+import type { InvoiceType } from '@/lib/orders/invoice';
 
 type Row = Record<string, unknown>;
 
@@ -100,6 +101,12 @@ function toOrder(r: Row): Order {
     pickupToken: (r.pickup_token as string | null) ?? null,
     pickedUpAt: (r.picked_up_at as string | null) ?? null,
     pickupDueAt: (r.pickup_due_at as string | null) ?? null,
+    invoice: {
+      type: ((r.invoice_type as InvoiceType | null) ?? 'member'),
+      carrier: (r.invoice_carrier as string | null) ?? null,
+      taxId: (r.invoice_tax_id as string | null) ?? null,
+      donationCode: (r.invoice_donation_code as string | null) ?? null,
+    },
     createdAt: r.created_at as string,
     expiresAt: (r.expires_at as string | null) ?? null,
     termsVersion: (r.terms_version as string | null) ?? null,
@@ -184,6 +191,7 @@ export const supabaseRepo: Repo = {
       await sb.rpc('place_order', {
         p_lines: input.lines,
         p_use_points: input.usePoints,
+        p_options: { invoice: input.invoice ?? { type: 'member' } },
       }),
     ) as Row;
     if (!res.ok) {

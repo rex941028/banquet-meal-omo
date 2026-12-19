@@ -10,6 +10,7 @@ import { Label, Select } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
 import { SubmitButton } from '@/components/common/submit-button';
 import { StickyActionBar } from '@/components/common/sticky-action-bar';
+import { InvoiceFields } from './invoice-fields';
 
 export interface CheckoutLine {
   slug: string;
@@ -83,6 +84,11 @@ export function CheckoutForm({ lines, signedIn, points }: { lines: CheckoutLine[
         <p className="text-[13px] text-muted">
           下單後 {PAYMENT_HOLD_MINUTES / 60} 小時內轉帳，門市核對入帳後就能取貨；逾時未轉帳，訂單會取消並退回折抵的點數。
         </p>
+      </Card>
+
+      <Card>
+        <CardTitle>5. 電子發票</CardTitle>
+        <InvoiceFields />
       </Card>
 
       <Card className="gap-1.5">

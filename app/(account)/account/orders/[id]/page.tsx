@@ -6,6 +6,7 @@ import { requireRole } from '@/lib/auth/session';
 import { formatDate, formatDateTime, formatTWD } from '@/lib/utils';
 import { lastPickupDay } from '@/lib/orders/pickup-deadline';
 import { REFUND_DAYS } from '@/lib/refunds/rules';
+import { describeInvoice } from '@/lib/orders/invoice';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/orders/status';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
@@ -147,6 +148,7 @@ export default async function OrderPage({
             {order.termsAcceptedAt ? `，${formatDateTime(order.termsAcceptedAt)}` : ''}）
           </p>
         ) : null}
+        <p className="text-[13px] text-muted">電子發票：{describeInvoice(order.invoice)}</p>
       </Card>
       <Link href="/account" className={buttonClass('secondary', 'md')}>
         回會員中心

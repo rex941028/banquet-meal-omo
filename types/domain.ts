@@ -1,4 +1,5 @@
 // Domain types shared by every package. Money is always integer TWD.
+import type { InvoiceInfo } from '@/lib/orders/invoice';
 
 export type Role = 'customer' | 'staff' | 'admin';
 /** Orders are paid by bank transfer and confirmed by staff (spec 31.2, 32.3). */
@@ -105,6 +106,8 @@ export interface Order {
   pickedUpAt: string | null;
   /** Set when the transfer is confirmed: the customer must pick up before this moment (spec 31.6). */
   pickupDueAt: string | null;
+  /** Spec 11.10: e-invoice choice; only the field of the chosen type is set. */
+  invoice: InvoiceInfo;
   createdAt: string;
   expiresAt: string | null;
   /** US-11.1 AC-3: terms version agreed to at checkout and when; null on orders placed before it existed. */

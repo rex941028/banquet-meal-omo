@@ -1,5 +1,6 @@
 // Cross-domain contracts between package A (transactions & inventory) and
 // package B (members & store pickup). Change only with the architect's review.
+import type { InvoiceInput } from '@/lib/orders/invoice';
 import type { Order, ReturnCondition, ReturnDisposition, ReturnRecord, StorageType } from './domain';
 
 export interface CartLine {
@@ -13,9 +14,12 @@ export interface CreateOrderInput {
   usePoints: boolean;
   /** US-11.1 AC-3: the terms version the customer ticked at checkout (lib/content/policies.ts). */
   termsVersion?: string;
+  /** Spec 11.10: defaults to the member carrier when omitted. */
+  invoice?: InvoiceInput;
 }
 
 export type CreateOrderErrorCode =
+  | 'INVALID_INVOICE'
   | 'EMPTY_CART'
   | 'OUT_OF_STOCK'
   | 'PRODUCT_UNAVAILABLE'

@@ -32,6 +32,7 @@ import { isLabelComplete } from '@/lib/products/label';
 import { isOverdue, pickupDueFrom, reminderDue } from '@/lib/orders/pickup-deadline';
 import { dispositionAllowed, returnPointShare } from '@/lib/returns/rules';
 import { consumeFifo, creditExpiry, creditsToRemind, dueCredits, refundExpiry, type OpenCredit } from '@/lib/points/rules';
+import { checkInvoice } from '@/lib/orders/invoice';
 import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/rules';
 import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedLots } from './seed';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
@@ -465,6 +466,9 @@ export const memoryRepo: Repo = {
     const member = s.members.find((m) => m.id === input.memberId);
     if (!member) return { ok: false, code: 'PRODUCT_UNAVAILABLE', message: '請先登入' };
 
+    const invoice = checkInvoice(input.invoice ?? { type: 'member' });
+    if (!invoice.ok) return { ok: false, code: 'INVALID_INVOICE', message: invoice.message };
+
     expireMember(s, member.id, new Date());
     const locationId = resolveStoreLocationId(s.locations);
     const priced: { product: Product; qty: number }[] = [];
@@ -513,6 +517,7 @@ export const memoryRepo: Repo = {
       pickupToken: null,
       pickedUpAt: null,
       pickupDueAt: null,
+      invoice: invoice.invoice,
       createdAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + PAYMENT_HOLD_MINUTES * 60_000).toISOString(),
       termsVersion: input.termsVersion ?? null,

@@ -285,14 +285,14 @@ isOneToOne: false
                   ]
                 },"orders": {
                   Row: {
-                    "created_at": string,"expires_at": string | null,"id": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_due_at": string | null,"pickup_location_id": string | null,"pickup_token": string | null,"points_used": number,"status": string,"subtotal": number,"terms_accepted_at": string | null,"terms_version": string | null,"total": number
+                    "created_at": string,"expires_at": string | null,"id": string,"invoice_carrier": string | null,"invoice_donation_code": string | null,"invoice_tax_id": string | null,"invoice_type": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_due_at": string | null,"pickup_location_id": string | null,"pickup_token": string | null,"points_used": number,"status": string,"subtotal": number,"terms_accepted_at": string | null,"terms_version": string | null,"total": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status": string,"subtotal": number,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"total": number
+                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"invoice_carrier"?: string | null,"invoice_donation_code"?: string | null,"invoice_tax_id"?: string | null,"invoice_type"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status": string,"subtotal": number,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"total": number
                   }
                   Update: {
-                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status"?: string,"subtotal"?: number,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"total"?: number
+                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"invoice_carrier"?: string | null,"invoice_donation_code"?: string | null,"invoice_tax_id"?: string | null,"invoice_type"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status"?: string,"subtotal"?: number,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"total"?: number
                   }
                   Relationships: [
                     {
@@ -513,6 +513,11 @@ isOneToOne: false
 "_next_order_number":
 { Args: { "p_prefix"?: string }; Returns: string
                            },
+"_order_invoice":
+{ Args: { "p_invoice": Json }; Returns: {
+              "carrier": string,"donation_code": string,"error": string,"invoice_type": string,"tax_id": string
+            }[]
+                           },
 "_pickup_due_from":
 { Args: { "p_from": string }; Returns: string
                            },
@@ -527,6 +532,9 @@ isOneToOne: false
                            },
 "_return_disposition_allowed":
 { Args: { "p_condition": string,"p_disposition": string,"p_storage_type": string }; Returns: boolean
+                           },
+"_tax_id_valid":
+{ Args: { "p_id": string }; Returns: boolean
                            },
 "adjust_stock":
 { Args: { "p_delta": number,"p_lot": string,"p_reason": string }; Returns: Json
@@ -559,7 +567,7 @@ isOneToOne: false
 { Args: { "p_refund": string }; Returns: Json
                            },
 "place_order":
-{ Args: { "p_lines": Json,"p_use_points": boolean }; Returns: Json
+{ Args: { "p_lines": Json,"p_options"?: Json,"p_use_points": boolean }; Returns: Json
                            },
 "process_pickup_deadlines":
 { Args: { "p_now"?: string }; Returns: Json

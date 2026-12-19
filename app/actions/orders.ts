@@ -17,6 +17,7 @@ const schema = z.object({
   invoiceType: z.enum(['member', 'mobile', 'citizen', 'company', 'donation']).default('member'),
   invoiceValue: z.string().max(32).optional(),
   slotId: z.string().uuid({ message: '請選擇取貨時段' }),
+  memberCouponId: z.union([z.literal(''), z.string().uuid()]).optional(),
 });
 
 /**
@@ -49,6 +50,7 @@ export async function createOrder(_prev: CheckoutState, formData: FormData): Pro
     usePoints: v.usePoints === 'on',
     termsVersion: POLICY_VERSION,
     slotId: v.slotId,
+    memberCouponId: v.memberCouponId || undefined,
     invoice,
   });
 

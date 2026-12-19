@@ -37,9 +37,14 @@ export default async function AccountPage() {
           </p>
           <p className="text-[13px] text-muted">1 點折 NT$1・每消費 NT$100 得 1 點・12 個月內有效</p>
         </div>
-        <Link href="/account/points" className="text-sm font-bold">
-          點數紀錄
-        </Link>
+        <div className="flex flex-col items-end gap-1.5">
+          <Link href="/account/points" className="text-sm font-bold">
+            點數紀錄
+          </Link>
+          <Link href="/account/coupons" className="text-sm font-bold">
+            我的優惠券
+          </Link>
+        </div>
       </Card>
 
       {notes.length ? (

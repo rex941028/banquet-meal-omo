@@ -12,6 +12,8 @@ import { SubmitButton } from '@/components/common/submit-button';
 import { StickyActionBar } from '@/components/common/sticky-action-bar';
 import { InvoiceFields } from './invoice-fields';
 import { SlotPicker, type SlotOption } from './slot-picker';
+import type { MemberCoupon } from '@/types/domain';
+import { COUPON_BLOCK_LABEL, couponBlock, couponDiscountFor, describeCouponTerms, describeCouponValue } from '@/lib/coupons/rules';
 
 export interface CheckoutLine {
   slug: string;
@@ -20,6 +22,8 @@ export interface CheckoutLine {
   unitPrice: number;
   /** Sellable quantity at the pickup store. */
   available: number;
+  /** For coupons limited to a category (21.15). */
+  category: string;
 }
 
 /**
@@ -32,14 +36,26 @@ export function CheckoutForm({
   signedIn,
   points,
   slots,
+  coupons,
 }: {
   lines: CheckoutLine[];
   signedIn: boolean;
   points: number;
   slots: SlotOption[];
+  coupons: MemberCoupon[];
 }) {
   const [state, action] = useActionState<CheckoutState, FormData>(createOrder, null);
   const [usePoints, setUsePoints] = useState(true);
+  // The preview uses page-load time; the server checks the period again when the order is placed.
+  const [now] = useState(() => new Date());
+  const couponLines = useMemo(() => lines.map((l) => ({ unitPrice: l.unitPrice, qty: l.qty, category: l.category })), [lines]);
+  const couponChoices = useMemo(
+    () => coupons.map((mc) => ({ mc, block: couponBlock(mc, couponLines, now), discount: couponDiscountFor(mc, couponLines, now) })),
+    [coupons, couponLines, now],
+  );
+  // The member picks a coupon on purpose (21.15 AC-1); none is applied by default.
+  const [couponId, setCouponId] = useState('');
+  const chosen = couponChoices.find((c) => c.mc.id === couponId && !c.block);
 
   const quote = useMemo(
     () =>
@@ -47,8 +63,9 @@ export function CheckoutForm({
         lines: lines.map((l) => ({ unitPrice: l.unitPrice, qty: l.qty })),
         pointsBalance: signedIn ? points : 0,
         usePoints: signedIn && usePoints,
+        discount: chosen?.discount ?? 0,
       }),
-    [lines, signedIn, points, usePoints],
+    [lines, signedIn, points, usePoints, chosen],
   );
   const shortages = lines.filter((l) => l.qty > l.available);
 
@@ -72,7 +89,41 @@ export function CheckoutForm({
       </Card>
 
       <Card>
-        <CardTitle>3. 點數折抵</CardTitle>
+        <CardTitle>3. 優惠券與點數</CardTitle>
+        {signedIn ? (
+          couponChoices.length > 0 ? (
+            <div>
+              <Label htmlFor="memberCouponId">優惠券</Label>
+              <Select id="memberCouponId" name="memberCouponId" value={couponId} onChange={(e) => setCouponId(e.target.value)}>
+                <option value="">不使用優惠券</option>
+                {couponChoices.map(({ mc, block, discount }) => (
+                  <option key={mc.id} value={mc.id} disabled={Boolean(block)}>
+                    {block
+                      ? `${mc.coupon.title}（不可用：${COUPON_BLOCK_LABEL[block]}）`
+                      : `${mc.coupon.title}・折 ${formatTWD(discount)}`}
+                  </option>
+                ))}
+              </Select>
+              {chosen ? (
+                <p className="mt-1 text-[13px] text-muted">
+                  {describeCouponValue(chosen.mc.coupon)}・{describeCouponTerms(chosen.mc.coupon)}
+                </p>
+              ) : null}
+              {couponChoices.some((c) => c.block) ? (
+                <p className="mt-1 text-[13px] text-muted">
+                  {couponChoices
+                    .filter((c) => c.block === 'min_subtotal')
+                    .map((c) => `${c.mc.coupon.title}還差 ${formatTWD(c.mc.coupon.minSubtotal - quote.subtotal)}`)
+                    .join('；')}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-sm text-muted">
+              沒有可用的優惠券。<Link href="/account/coupons">查看我的優惠券</Link>
+            </p>
+          )
+        ) : null}
         {signedIn ? (
           quote.pointsMax > 0 ? (
             <label className="flex min-h-11 cursor-pointer items-center gap-3">
@@ -117,6 +168,12 @@ export function CheckoutForm({
           <span>小計</span>
           <span>{formatTWD(quote.subtotal)}</span>
         </div>
+        {quote.discount ? (
+          <div className="flex justify-between text-sm text-primary-hover">
+            <span>優惠券折抵</span>
+            <span>−{formatTWD(quote.discount)}</span>
+          </div>
+        ) : null}
         {quote.pointsUsed ? (
           <div className="flex justify-between text-sm text-primary-hover">
             <span>點數折抵</span>

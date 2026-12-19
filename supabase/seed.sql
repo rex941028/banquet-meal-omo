@@ -318,3 +318,11 @@ update public.products set
 where diet_type = '';
 -- 31.7 (#18): open 14 days of pickup slots for the seeded stores.
 select public.ensure_pickup_slots();
+
+-- 21.2 / 21.15 (#41, #42): demo coupons in 小美's wallet; keep in sync with lib/data/seed.ts.
+insert into public.coupons (id, code, title, kind, value, max_discount, min_subtotal, category, starts_at, ends_at) values
+  ('33333333-0000-4000-8000-000000000001', 'WELCOME100', '新會員見面禮 NT$100', 'amount', 100, null, 1000, null, now() - interval '1 day', now() + interval '90 days'),
+  ('33333333-0000-4000-8000-000000000002', 'MAIN90', '主菜 9 折（最多折 NT$300）', 'percent', 10, 300, 0, '主菜', now() - interval '1 day', now() + interval '30 days'),
+  ('33333333-0000-4000-8000-000000000003', 'AUTUMN50', '秋季回饋 NT$50（已過期）', 'amount', 50, null, 0, null, now() - interval '60 days', now() - interval '1 day');
+insert into public.member_coupons (member_id, coupon_id)
+  select '22222222-0000-4000-8000-000000000001', id from public.coupons where code in ('WELCOME100', 'MAIN90', 'AUTUMN50');

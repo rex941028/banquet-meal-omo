@@ -1,7 +1,7 @@
 // Demo data — illustrative only. Dishes, prices and labels must be replaced
 // with the venue's real records (see the dish-to-product skill). Keep this in
 // sync with supabase/seed.sql.
-import type { InventoryLot, Location, Member, Product } from '@/types/domain';
+import type { Coupon, InventoryLot, Location, Member, Product } from '@/types/domain';
 import { VERBUM_LOTS, VERBUM_PRODUCTS } from './catalog-seed';
 import { type SeedProduct, withLegalLabel } from './legal-label-seed';
 
@@ -105,4 +105,15 @@ function isoDate(daysFromToday: number): string {
 
 export function seedLots(): InventoryLot[] {
   return SEED_LOTS.map(({ expiresInDays, ...lot }) => ({ ...lot, expiresOn: isoDate(expiresInDays) }));
+}
+
+const DAY = 24 * 60 * 60_000;
+/** Demo coupons in 陳小美's wallet; keep in sync with supabase/seed.sql (21.2). */
+export function seedCoupons(now = new Date()): Coupon[] {
+  const at = (days: number) => new Date(now.getTime() + days * DAY).toISOString();
+  return [
+    { id: '33333333-0000-4000-8000-000000000001', code: 'WELCOME100', title: '新會員見面禮 NT$100', kind: 'amount', value: 100, maxDiscount: null, minSubtotal: 1000, category: null, startsAt: at(-1), endsAt: at(90), isActive: true },
+    { id: '33333333-0000-4000-8000-000000000002', code: 'MAIN90', title: '主菜 9 折（最多折 NT$300）', kind: 'percent', value: 10, maxDiscount: 300, minSubtotal: 0, category: '主菜', startsAt: at(-1), endsAt: at(30), isActive: true },
+    { id: '33333333-0000-4000-8000-000000000003', code: 'AUTUMN50', title: '秋季回饋 NT$50（已過期）', kind: 'amount', value: 50, maxDiscount: null, minSubtotal: 0, category: null, startsAt: at(-60), endsAt: at(-1), isActive: true },
+  ];
 }

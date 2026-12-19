@@ -2,10 +2,12 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   ChatTurn,
+  Coupon,
   InventoryLot,
   Location,
   Member,
   Notification,
+  MemberCoupon,
   Order,
   OrderStatus,
   PickupSlot,
@@ -25,6 +27,7 @@ import type {
   RedeemResult,
   RegisterReturnResult,
   RescheduleResult,
+  IssueCouponResult,
   ReturnableOrder,
 } from '@/types/contracts';
 import { createServerSupabase, createServiceSupabase } from '@/lib/data/supabase/server';
@@ -38,6 +41,22 @@ import type { InvoiceType } from '@/lib/orders/invoice';
 type Row = Record<string, unknown>;
 
 const ORDER_SELECT = '*, order_items(product_id, name, qty, unit_price), pickup_slots(id, starts_at, ends_at)';
+
+function toCoupon(r: Row): Coupon {
+  return {
+    id: r.id as string,
+    code: r.code as string,
+    title: r.title as string,
+    kind: r.kind as Coupon['kind'],
+    value: r.value as number,
+    maxDiscount: (r.max_discount as number | null) ?? null,
+    minSubtotal: r.min_subtotal as number,
+    category: (r.category as string | null) ?? null,
+    startsAt: r.starts_at as string,
+    endsAt: r.ends_at as string,
+    isActive: r.is_active as boolean,
+  };
+}
 
 function toSlot(r: Row): PickupSlot {
   return {
@@ -110,6 +129,7 @@ function toOrder(r: Row): Order {
     paymentMethod: (r.payment_method as Order['paymentMethod']) ?? null,
     subtotal: r.subtotal as number,
     pointsUsed: r.points_used as number,
+    discount: (r.discount as number | null) ?? 0,
     total: r.total as number,
     pickupLocationId: (r.pickup_location_id as string | null) ?? null,
     pickupToken: (r.pickup_token as string | null) ?? null,
@@ -206,7 +226,11 @@ export const supabaseRepo: Repo = {
       await sb.rpc('place_order', {
         p_lines: input.lines,
         p_use_points: input.usePoints,
-        p_options: { invoice: input.invoice ?? { type: 'member' }, ...(input.slotId ? { slot_id: input.slotId } : {}) },
+        p_options: {
+          invoice: input.invoice ?? { type: 'member' },
+          ...(input.slotId ? { slot_id: input.slotId } : {}),
+          ...(input.memberCouponId ? { member_coupon_id: input.memberCouponId } : {}),
+        },
       }),
     ) as Row;
     if (!res.ok) {
@@ -275,6 +299,56 @@ export const supabaseRepo: Repo = {
     const res = must(await sb.rpc('reschedule_pickup', { p_order: orderId, p_slot: slotId })) as Row;
     if (!res.ok) return { ok: false, reason: res.reason as Extract<RescheduleResult, { ok: false }>['reason'] };
     return { ok: true, alreadyThere: Boolean(res.already) };
+  },
+
+  async listMemberCoupons(memberId) {
+    // RLS limits the rows to the signed-in member (or staff).
+    const sb = await createServerSupabase();
+    const rows = must(
+      await sb.from('member_coupons').select('*, coupons(*)').eq('member_id', memberId).order('granted_at', { ascending: false }),
+    ) as Row[];
+    return rows.map(
+      (r): MemberCoupon => ({
+        id: r.id as string,
+        memberId: r.member_id as string,
+        status: r.status as MemberCoupon['status'],
+        orderId: (r.order_id as string | null) ?? null,
+        grantedAt: r.granted_at as string,
+        usedAt: (r.used_at as string | null) ?? null,
+        coupon: toCoupon(r.coupons as Row),
+      }),
+    );
+  },
+
+  async issueCoupon(input): Promise<IssueCouponResult> {
+    // Runs as the signed-in admin; issue_coupon checks the role itself.
+    const sb = await createServerSupabase();
+    const { data, error } = await sb.rpc('issue_coupon', {
+      p_coupon: {
+        code: input.code,
+        title: input.title,
+        kind: input.kind,
+        value: input.value,
+        max_discount: input.maxDiscount,
+        min_subtotal: input.minSubtotal,
+        category: input.category,
+        ends_at: input.endsAt,
+      },
+      p_phone: input.phone ?? undefined,
+    });
+    if (error) return { ok: false, message: error.code === '23514' ? '優惠券內容不符規則（例如折扣比例要在 1–90% 之間）' : error.message };
+    const res = data as Row;
+    return { ok: true, couponId: res.coupon_id as string, issued: res.issued as number };
+  },
+
+  async listCoupons() {
+    const sb = await createServerSupabase();
+    const coupons = must(await sb.from('coupons').select('*').order('created_at', { ascending: false })) as Row[];
+    const held = must(await sb.from('member_coupons').select('coupon_id, status')) as Row[];
+    return coupons.map((r) => {
+      const mine = held.filter((h) => h.coupon_id === r.id);
+      return { coupon: toCoupon(r), issued: mine.length, used: mine.filter((h) => h.status === 'used').length };
+    });
   },
 
   async ensurePickupSlots(now = new Date()) {

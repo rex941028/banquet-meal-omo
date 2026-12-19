@@ -29,10 +29,13 @@ export interface QuoteInput {
   lines: QuoteLine[];
   pointsBalance: number;
   usePoints: boolean;
+  /** Spec 21.15: coupon discount, applied before points. */
+  discount?: number;
 }
 
 export interface Quote {
   subtotal: number;
+  discount: number;
   pointsMax: number;
   pointsUsed: number;
   total: number;
@@ -57,10 +60,12 @@ export function computeQuote(input: QuoteInput): Quote {
   }
 
   const subtotal = input.lines.reduce((sum, l) => sum + l.unitPrice * l.qty, 0);
-  // Integer math only: floor(subtotal * 20 / 100).
-  const pointsMax = Math.min(input.pointsBalance, Math.floor((subtotal * PRICING_RULES.pointsCapPercent) / 100));
+  const discount = Math.min(input.discount ?? 0, subtotal);
+  assertInt('discount', discount);
+  // Integer math only: floor(subtotal * 20 / 100), and never more than what the coupon left.
+  const pointsMax = Math.min(input.pointsBalance, Math.floor((subtotal * PRICING_RULES.pointsCapPercent) / 100), subtotal - discount);
   const pointsUsed = input.usePoints ? pointsMax : 0;
-  const total = subtotal - pointsUsed;
+  const total = subtotal - discount - pointsUsed;
 
-  return { subtotal, pointsMax, pointsUsed, total, pointsEarned: pointsEarnedFor(total) };
+  return { subtotal, discount, pointsMax, pointsUsed, total, pointsEarned: pointsEarnedFor(total) };
 }

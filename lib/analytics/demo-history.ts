@@ -93,6 +93,7 @@ export function demoHistory(products: Product[], now = new Date()): DemoHistory 
         paymentMethod: 'transfer',
         subtotal,
         pointsUsed,
+        discount: 0,
         total: subtotal - pointsUsed,
         pickupLocationId: null,
         pickupToken: null,

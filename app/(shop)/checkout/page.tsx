@@ -21,11 +21,12 @@ export const metadata: Metadata = { title: '結帳' };
 export default async function CheckoutPage() {
   const repo = getRepo();
   const [member, cart, products, slots] = await Promise.all([getSession(), readCart(), repo.listProducts(), repo.listPickupSlots(resolveStoreLocationId())]);
+  const coupons = member ? await repo.listMemberCoupons(member.id) : [];
   const now = new Date();
   const slotOptions = slots.map((s) => ({ id: s.id, label: formatSlot(s), full: slotState(s, now) !== 'open', left: Math.max(s.capacity - s.booked, 0) }));
   const lines: CheckoutLine[] = cart.flatMap((l) => {
     const p = products.find((x) => x.slug === l.slug);
-    return p ? [{ slug: p.slug, name: p.name, qty: l.qty, unitPrice: p.price, available: p.available }] : [];
+    return p ? [{ slug: p.slug, name: p.name, qty: l.qty, unitPrice: p.price, available: p.available, category: p.category }] : [];
   });
   const inCart = products.filter((p) => cart.some((l) => l.slug === p.slug));
   const hasFrozen = inCart.some((p) => p.storageType === 'frozen');
@@ -60,7 +61,7 @@ export default async function CheckoutPage() {
           {hasOther ? <li>常溫禮盒與小物享 7 天鑑賞期；退貨或逾期未取時，會在 {REFUND_DAYS} 天內退款到你的轉帳帳戶。</li> : null}
         </ul>
       </Card>
-      <CheckoutForm lines={lines} signedIn={Boolean(member)} points={member?.points ?? 0} slots={slotOptions} />
+      <CheckoutForm lines={lines} signedIn={Boolean(member)} points={member?.points ?? 0} slots={slotOptions} coupons={coupons.filter((c) => c.status === 'available')} />
     </>
   );
 }

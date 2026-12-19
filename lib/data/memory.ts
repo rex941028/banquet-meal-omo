@@ -2,10 +2,12 @@ import 'server-only';
 import { randomInt, randomUUID } from 'node:crypto';
 import type {
   ChatTurn,
+  Coupon,
   InventoryLot,
   Location,
   Member,
   Notification,
+  MemberCoupon,
   Order,
   PickupSlot,
   PointEntry,
@@ -27,6 +29,7 @@ import type {
   RedeemResult,
   RegisterReturnResult,
   RescheduleResult,
+  IssueCouponResult,
   ReturnableOrder,
 } from '@/types/contracts';
 import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
@@ -37,7 +40,8 @@ import { consumeFifo, creditExpiry, creditsToRemind, dueCredits, refundExpiry, t
 import { checkInvoice } from '@/lib/orders/invoice';
 import { SLOT_CAPACITY, slotBookable, slotDayEnd, slotTimes } from '@/lib/orders/pickup-slots';
 import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/rules';
-import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedLots } from './seed';
+import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedCoupons, seedLots } from './seed';
+import { couponBlock, couponDiscount, eligibleAmount, COUPON_BLOCK_LABEL } from '@/lib/coupons/rules';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo } from './repo';
 import type { AnalyticsSource, TableStat } from '@/types/analytics';
@@ -71,6 +75,9 @@ interface Disposal {
   createdAt: string;
 }
 
+/** member_coupons row. */
+type CouponRow = Omit<MemberCoupon, 'coupon'> & { couponId: string };
+
 interface Store {
   allocations: Allocation[];
   refunds: Refund[];
@@ -89,6 +96,8 @@ interface Store {
   orderSeq: number;
   chatTurns: ChatTurn[];
   slots: PickupSlot[];
+  coupons: Coupon[];
+  memberCoupons: CouponRow[];
 }
 
 function createStore(): Store {
@@ -110,6 +119,16 @@ function createStore(): Store {
     orderSeq: 0,
     chatTurns: [],
     slots: [],
+    coupons: seedCoupons(),
+    memberCoupons: seedCoupons().map((c) => ({
+      id: randomUUID(),
+      memberId: DEMO_MEMBERS[0]!.id,
+      couponId: c.id,
+      status: 'available' as const,
+      orderId: null,
+      grantedAt: new Date().toISOString(),
+      usedAt: null,
+    })),
   };
 }
 
@@ -174,6 +193,18 @@ function releaseSlot(s: Store, order: Order): void {
 }
 
 const slotRef = (slot: PickupSlot) => ({ id: slot.id, startsAt: slot.startsAt, endsAt: slot.endsAt });
+
+/** Mirrors _release_coupon: give back the coupon a cancelled order used. */
+function releaseCoupon(s: Store, order: Order): void {
+  for (const mc of s.memberCoupons) {
+    if (mc.orderId === order.id && mc.status === 'used') Object.assign(mc, { status: 'available', orderId: null, usedAt: null });
+  }
+}
+
+function withCoupon(s: Store, mc: CouponRow): MemberCoupon {
+  const { couponId, ...rest } = mc;
+  return clone({ ...rest, coupon: s.coupons.find((c) => c.id === couponId)! });
+}
 
 function reservedQty(s: Store, lotId: string): number {
   return s.reservations.filter((r) => r.lotId === lotId).reduce((sum, r) => sum + r.qty, 0);
@@ -406,6 +437,7 @@ function release(s: Store, order: Order, now: Date): void {
   s.reservations = s.reservations.filter((r) => r.orderId !== order.id);
   order.status = 'cancelled';
   releaseSlot(s, order);
+  releaseCoupon(s, order);
   refundOrderPoints(s, order, order.pointsUsed, `訂單 ${order.number} 未付款，退回折抵點數`, now);
 }
 
@@ -510,6 +542,8 @@ export const memoryRepo: Repo = {
       }
       if (slot.booked >= slot.capacity) return { ok: false, code: 'SLOT_FULL', message: '這個取貨時段已額滿，請改選其他時段' };
     }
+    const memberCoupon = input.memberCouponId ? s.memberCoupons.find((x) => x.id === input.memberCouponId && x.memberId === member.id) : undefined;
+    if (input.memberCouponId && !memberCoupon) return { ok: false, code: 'COUPON_INVALID', message: '找不到這張優惠券' };
     const priced: { product: Product; qty: number }[] = [];
     for (const line of lines) {
       const product = s.products.find((p) => p.slug === line.slug);
@@ -529,14 +563,37 @@ export const memoryRepo: Repo = {
       priced.push({ product, qty: line.qty });
     }
 
+    let discount = 0;
+    if (memberCoupon) {
+      const wallet = withCoupon(s, memberCoupon);
+      const couponLines = priced.map((p) => ({ unitPrice: p.product.price, qty: p.qty, category: p.product.category }));
+      const block = couponBlock(wallet, couponLines, new Date());
+      if (block) {
+        const message =
+          block === 'used'
+            ? '這張優惠券已經使用過了'
+            : block === 'min_subtotal'
+              ? `這張優惠券要消費滿 NT$${wallet.coupon.minSubtotal} 才能使用`
+              : block === 'no_eligible_items'
+                ? '購物車裡沒有這張優惠券適用的商品'
+                : block === 'inactive' || block === 'expired' || block === 'not_started'
+                  ? '這張優惠券不在使用期間內'
+                  : COUPON_BLOCK_LABEL[block];
+        return { ok: false, code: 'COUPON_INVALID', message };
+      }
+      discount = couponDiscount(wallet.coupon, eligibleAmount(wallet.coupon, couponLines));
+    }
+
     const quote = computeQuote({
       lines: priced.map((p) => ({ unitPrice: p.product.price, qty: p.qty })),
       pointsBalance: member.points,
       usePoints: input.usePoints,
+      discount,
     });
 
     const id = randomUUID();
     if (slot) slot.booked += 1;
+    if (memberCoupon) Object.assign(memberCoupon, { status: 'used', orderId: id, usedAt: new Date().toISOString() });
     for (const { product, qty } of priced) {
       for (const allocation of allocateStock(s, product.id, locationId, qty)) {
         s.reservations.push({ orderId: id, lotId: allocation.lot.id, qty: allocation.qty });
@@ -552,6 +609,7 @@ export const memoryRepo: Repo = {
       paymentMethod: 'transfer',
       subtotal: quote.subtotal,
       pointsUsed: quote.pointsUsed,
+      discount: quote.discount,
       total: quote.total,
       pickupLocationId: locationId,
       pickupToken: null,
@@ -602,6 +660,7 @@ export const memoryRepo: Repo = {
     s.reservations = s.reservations.filter((r) => r.orderId !== order.id);
     order.status = 'cancelled';
     releaseSlot(s, order);
+    releaseCoupon(s, order);
     refundOrderPoints(s, order, order.pointsUsed, `訂單 ${order.number} 取消，退回折抵點數`, new Date());
     return { ok: true, alreadyCancelled: false };
   },
@@ -645,6 +704,55 @@ export const memoryRepo: Repo = {
 
   async ensurePickupSlots(now = new Date()) {
     return ensureSlots(db(), now);
+  },
+
+  async listMemberCoupons(memberId) {
+    const s = db();
+    sweepExpired(s);
+    return s.memberCoupons
+      .filter((x) => x.memberId === memberId)
+      .map((x) => withCoupon(s, x))
+      .sort((a, b) => b.grantedAt.localeCompare(a.grantedAt));
+  },
+
+  async issueCoupon(input): Promise<IssueCouponResult> {
+    const s = db();
+    const staff = s.members.find((m) => m.id === input.staffId);
+    // Mirrors issue_coupon: only admins may hand out coupons.
+    if (!staff || staff.role !== 'admin') throw new Error('forbidden');
+    const code = input.code.trim().toUpperCase();
+    let coupon = s.coupons.find((c) => c.code === code);
+    if (!coupon) {
+      coupon = {
+        id: randomUUID(),
+        code,
+        title: input.title.trim(),
+        kind: input.kind,
+        value: input.value,
+        maxDiscount: input.maxDiscount,
+        minSubtotal: input.minSubtotal,
+        category: input.category?.trim() || null,
+        startsAt: new Date().toISOString(),
+        endsAt: input.endsAt,
+        isActive: true,
+      };
+      s.coupons.push(coupon);
+    }
+    let issued = 0;
+    for (const m of s.members.filter((x) => x.role === 'customer' && (!input.phone || x.phone === input.phone))) {
+      if (s.memberCoupons.some((x) => x.memberId === m.id && x.couponId === coupon.id)) continue;
+      s.memberCoupons.push({ id: randomUUID(), memberId: m.id, couponId: coupon.id, status: 'available', orderId: null, grantedAt: new Date().toISOString(), usedAt: null });
+      issued += 1;
+    }
+    return { ok: true, couponId: coupon.id, issued };
+  },
+
+  async listCoupons() {
+    const s = db();
+    return s.coupons.map((coupon) => {
+      const held = s.memberCoupons.filter((x) => x.couponId === coupon.id);
+      return { coupon: clone(coupon), issued: held.length, used: held.filter((x) => x.status === 'used').length };
+    });
   },
 
   async findMemberByPhone(phone) {

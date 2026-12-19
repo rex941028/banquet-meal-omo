@@ -29,6 +29,12 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[31.7][AC-1]` 結帳選取貨時段，和訂單同一交易保存並增加已預約數；自取免運；時段晚於 5 天規則時期限延到該日結束 | #18 | `tests/unit/pickup-slots.test.ts`、`supabase/tests/database/pickup-slots.test.sql`、`tests/e2e/pickup-slots.spec.ts` |
 | `[31.7][AC-2]` 額滿或已開始的時段標「已額滿」不能選，後端拒絕超額預約 | #18 | `tests/unit/pickup-slots.test.ts`、`supabase/tests/database/pickup-slots.test.sql` |
 | `[31.7][AC-3]` 期限內改到有名額的時段（原子轉移）；逾期不可改；取消與 24 小時逾期只回補一次 | #18 | `tests/unit/pickup-slots.test.ts`、`supabase/tests/database/pickup-slots.test.sql` |
+| `[21.2][AC-1]` 票夾優惠券頁顯示折抵內容、門檻、期限、適用範圍與規則；後台發券每人一張 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
+| `[21.2][AC-2]` 過期、已用或不適用時顯示不可用原因 | #41 | `tests/unit/coupons.test.ts` |
+| `[21.2][AC-3]` 無券空狀態；看不到他人的券；門市人員不能發券 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |
+| `[21.15][AC-1]` 選券後伺服器重算折抵與總額（先折券再折點數），券與建單同一交易 | #42 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
+| `[21.15][AC-2]` 過期、非本人、已用、門檻不足或無適用商品，後端拒絕且不建單 | #42 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |
+| `[21.15][AC-3]` 同券不能用在兩單；取消或 24 小時未轉帳只退回一次 | #42 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |
 | `[31.4][AC-1]` 依商品類型退貨：報廢池、合格品回補、記錄處理人與原因、點數依比例調整 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql`、`tests/e2e/store-returns.spec.ts` |
 | `[31.4][AC-2]` 冷凍品、已拆封、損壞品不可回補；不可超退、原因必填 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |
 | `[31.4][AC-3]` 重複提交只處理一次、紀錄不可修改或刪除 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |

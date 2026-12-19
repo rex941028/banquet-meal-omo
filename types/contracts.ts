@@ -16,12 +16,15 @@ export interface CreateOrderInput {
   termsVersion?: string;
   /** Spec 31.7: the pickup slot to book; optional for orders placed without one. */
   slotId?: string;
+  /** Spec 21.15: a coupon from the member's own wallet (member_coupons.id). */
+  memberCouponId?: string;
   /** Spec 11.10: defaults to the member carrier when omitted. */
   invoice?: InvoiceInput;
 }
 
 export type CreateOrderErrorCode =
   | 'INVALID_INVOICE'
+  | 'COUPON_INVALID'
   | 'SLOT_FULL'
   | 'SLOT_INVALID'
   | 'EMPTY_CART'
@@ -117,3 +120,19 @@ export type MarkRefundResult = { ok: true; alreadyPaid: boolean } | { ok: false;
 export type RescheduleResult =
   | { ok: true; alreadyThere: boolean }
   | { ok: false; reason: 'NOT_FOUND' | 'NOT_CHANGEABLE' | 'SLOT_INVALID' | 'SLOT_FULL' };
+
+/** Spec 21.2: an admin hands a coupon to every customer, or to one phone number. */
+export interface IssueCouponInput {
+  code: string;
+  title: string;
+  kind: 'amount' | 'percent';
+  value: number;
+  maxDiscount: number | null;
+  minSubtotal: number;
+  category: string | null;
+  endsAt: string;
+  phone: string | null;
+  staffId: string;
+}
+
+export type IssueCouponResult = { ok: true; couponId: string; issued: number } | { ok: false; message: string };

@@ -173,6 +173,12 @@ export default async function OrderPage({
             <span>{formatTWD(i.unitPrice * i.qty)}</span>
           </div>
         ))}
+        {order.discount ? (
+          <div className="flex justify-between border-t border-border pt-1.5 text-sm">
+            <span>優惠券折抵</span>
+            <span>−{formatTWD(order.discount)}</span>
+          </div>
+        ) : null}
         {order.pointsUsed ? (
           <div className="flex justify-between border-t border-border pt-1.5 text-sm">
             <span>點數折抵</span>

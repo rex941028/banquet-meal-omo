@@ -186,6 +186,8 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
 取貨時段（31.7）：`pickup_slots` 每家門市每天 11–14、14–17、17–20 三個時段、各 20 名，往後開 14 天（每日排程呼叫 `ensure_pickup_slots`，可重跑）。下單時 `p_options.slot_id` 在同一交易鎖定時段並加一；額滿回 `SLOT_FULL`。會員可在取貨期限前用 `reschedule_pickup` 改到有名額的時段，兩個時段依 id 順序鎖定後轉移；取消與 24 小時逾期由 `_release_slot` 回補一次。確認入帳時取貨期限取「5 天規則」與「所選時段當天結束」較晚者。取貨碼跟訂單走，改時段不換碼，所以永遠只有一張有效憑證。規則在 `lib/orders/pickup-slots.ts` 與 SQL 兩邊同步。
 
+優惠券（21.2、21.15）：`coupons` 存券的內容（固定金額或折扣比例＋上限、門檻、期間、限定分類），`member_coupons` 是會員票夾，每人每券一張。下單時 `p_options.member_coupon_id` 鎖住該列，檢查本人、未使用、期間、門檻、有適用商品後，和訂單同一交易標成已使用；取消與 24 小時逾期由 `_release_coupon` 退回一次，逾期未取不退。`orders.discount` 重新加回，`total = subtotal - discount - points_used`。暫定政策（待會館確認）：券和點數可併用，先折券，點數最多折小計 20% 且不超過折券後金額。後台 `/admin/coupons` 用 `issue_coupon` 發給全部會員或單一手機。規則在 `lib/coupons/rules.ts` 與 SQL 同步。
+
 點數到期提醒：每日排程 `remind_expiring_points` 對 30 天內到期、還有餘額的入點各發一次通知。
 
 轉帳期限：下單後保留 24 小時，逾時由 `release_expired` 取消。所有訂單都保留 `st-hall` 門市冷凍櫃的庫存。

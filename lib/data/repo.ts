@@ -1,10 +1,12 @@
 import type {
   ChatTurn,
+  Coupon,
   NewChatTurn,
   InventoryLot,
   Location,
   Member,
   Notification,
+  MemberCoupon,
   Order,
   PickupSlot,
   PointEntry,
@@ -23,6 +25,8 @@ import type {
   MarkRefundResult,
   PickupDeadlineRun,
   RescheduleResult,
+  IssueCouponInput,
+  IssueCouponResult,
   RegisterReturnInput,
   RegisterReturnResult,
   ReturnableOrder,
@@ -88,6 +92,14 @@ export interface Repo {
   reschedulePickup(orderId: string, memberId: string, slotId: string): Promise<RescheduleResult>;
   /** Daily job: keep 14 days of slots available. Returns slots created. */
   ensurePickupSlots(now?: Date): Promise<number>;
+
+  // Coupons (21.2, 21.15)
+  /** The member's own wallet, newest first. */
+  listMemberCoupons(memberId: string): Promise<MemberCoupon[]>;
+  /** Admin: create a coupon (or reuse one by code) and hand it to every customer or one phone. */
+  issueCoupon(input: IssueCouponInput): Promise<IssueCouponResult>;
+  /** Admin overview: every coupon with how many were handed out and used. */
+  listCoupons(): Promise<{ coupon: Coupon; issued: number; used: number }[]>;
 
   // Members & points (package B1)
   findMemberByPhone(phone: string): Promise<Member | null>;

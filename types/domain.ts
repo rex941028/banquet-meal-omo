@@ -92,6 +92,34 @@ export interface OrderItem {
   unitPrice: number;
 }
 
+/** Spec 21.2: a coupon definition. */
+export interface Coupon {
+  id: string;
+  code: string;
+  title: string;
+  kind: 'amount' | 'percent';
+  /** TWD for amount; percent off for percent (10 = 9 折). */
+  value: number;
+  maxDiscount: number | null;
+  minSubtotal: number;
+  /** Product category the coupon is limited to; null for every product. */
+  category: string | null;
+  startsAt: string;
+  endsAt: string;
+  isActive: boolean;
+}
+
+/** Spec 21.2: one coupon in a member's wallet. */
+export interface MemberCoupon {
+  id: string;
+  memberId: string;
+  status: 'available' | 'used';
+  orderId: string | null;
+  grantedAt: string;
+  usedAt: string | null;
+  coupon: Coupon;
+}
+
 /** Spec 31.7: a pickup time slot with a quota at one store. */
 export interface PickupSlot {
   id: string;
@@ -110,6 +138,8 @@ export interface Order {
   paymentMethod: PaymentMethod | null;
   subtotal: number;
   pointsUsed: number;
+  /** Spec 21.15: coupon discount, applied before points. */
+  discount: number;
   total: number;
   pickupLocationId: string | null;
   pickupToken: string | null;

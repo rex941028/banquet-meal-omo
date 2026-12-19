@@ -8,6 +8,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | :--- | :--- | :--- |
 | `[31.2][AC-1]` 轉帳下單、保留 24 小時、等待確認 | #17 | `tests/unit/memory-repo.test.ts`、`tests/e2e/online-purchase.spec.ts` |
 | `[31.2][AC-2]` 逾期解除保留並退回點數 | #17 | `tests/unit/memory-repo.test.ts` |
+| `[31.2][AC-1]` `[31.2][AC-2]` 轉帳頁保留時間倒數、歸零只提示不取消、一鍵複製 | #17 | `tests/unit/transfer-countdown.test.ts`、`tests/e2e/transfer-page.spec.ts` |
 | `[31.3][AC-1]` 確認入帳後仍保留、取貨核銷時扣最早批次 | #20 | `tests/unit/memory-repo.test.ts`、`tests/e2e/store-pickup.spec.ts` |
 | `[31.3][AC-2]` 未確認入帳的訂單不能取貨 | #20 | `tests/unit/memory-repo.test.ts` |
 | `[31.5][AC-3]` 最後一份不超賣 | #26 | `tests/unit/memory-repo.test.ts` |

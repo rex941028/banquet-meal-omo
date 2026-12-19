@@ -9,6 +9,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[31.2][AC-1]` 轉帳下單、保留 24 小時、等待確認 | #17 | `tests/unit/memory-repo.test.ts`、`tests/e2e/online-purchase.spec.ts` |
 | `[31.2][AC-2]` 逾期解除保留並退回點數 | #17 | `tests/unit/memory-repo.test.ts` |
 | `[31.2][AC-1]` `[31.2][AC-2]` 轉帳頁保留時間倒數、歸零只提示不取消、一鍵複製 | #17 | `tests/unit/transfer-countdown.test.ts`、`tests/e2e/transfer-page.spec.ts` |
+| `[31.2][AC-4]` 結帳前告知取貨期限、冷凍品不適用 7 天鑑賞期、常溫品退款方式 | #17 | `tests/unit/refunds.test.ts` |
 | `[31.3][AC-1]` 確認入帳後仍保留、取貨核銷時扣最早批次 | #20 | `tests/unit/memory-repo.test.ts`、`tests/e2e/store-pickup.spec.ts` |
 | `[31.3][AC-2]` 未確認入帳的訂單不能取貨 | #20 | `tests/unit/memory-repo.test.ts` |
 | `[31.5][AC-3]` 最後一份不超賣 | #26 | `tests/unit/memory-repo.test.ts` |
@@ -23,14 +24,17 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[31.4][AC-1]` 依商品類型退貨：報廢池、合格品回補、記錄處理人與原因、點數依比例調整 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql`、`tests/e2e/store-returns.spec.ts` |
 | `[31.4][AC-2]` 冷凍品、已拆封、損壞品不可回補；不可超退、原因必填 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |
 | `[31.4][AC-3]` 重複提交只處理一次、紀錄不可修改或刪除 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |
+| `[31.4][AC-4]` 退貨產生 15 天內到期的退款紀錄、金額依實付比例、門市標記已退款只一次、會員只看得到自己的 | #36 | `tests/unit/refunds.test.ts`、`supabase/tests/database/refunds.test.sql` |
 | `[31.6][AC-1]` 取貨期限計算、期限前一天提醒並留紀錄 | #37 | `tests/unit/pickup-deadline.test.ts`、`supabase/tests/database/pickup-deadline.test.sql` |
 | `[31.6][AC-2]` 逾期改狀態、取貨碼失效、冷凍品報廢、小物回補、通知顧客 | #37 | `tests/unit/pickup-deadline.test.ts`、`supabase/tests/database/pickup-deadline.test.sql` |
 | `[31.6][AC-3]` 重跑排程、已取貨或期限未到不處理 | #37 | `tests/unit/pickup-deadline.test.ts`、`supabase/tests/database/pickup-deadline.test.sql` |
+| `[31.6][AC-4]` 逾期時冷凍品不退款，常溫禮盒與小物退款並調整點數 | #37 | `tests/unit/refunds.test.ts`、`supabase/tests/database/pickup-deadline.test.sql` |
 | `[US-04.1][AC-1]` 手機號碼正規化與遮罩 | #21 | `tests/unit/rules.test.ts` |
 | `[3.3][AC-1]` 會員訂單進度（成立、入帳、可取貨、已取貨；取消不顯示） | #22 | `tests/unit/front-progress.test.ts` |
 | `[US-04.3][AC-1]` 點數帳本、12 個月到期、每日到期只處理一次 | #23 | `tests/unit/points.test.ts`、`tests/unit/memory-repo.test.ts`、`supabase/tests/database/points.test.sql` |
 | `[US-04.3][AC-2]` 沒有點數紀錄時顯示空狀態 | #23 | `tests/unit/memory-repo.test.ts` |
 | `[US-04.3][AC-3]` 其他會員讀不到點數帳本 | #23 | `supabase/tests/database/points.test.sql` |
+| `[US-04.3][AC-4]` 點數到期前 30 天提醒一次 | #23 | `tests/unit/refunds.test.ts`、`supabase/tests/database/refunds.test.sql` |
 | `[US-04.4][AC-1]` `[US-04.4][AC-2]` 點數折抵上限、不為負、先到期先用、不可超用 | #24 | `tests/unit/money.test.ts`、`tests/unit/points.test.ts`、`supabase/tests/database/points.test.sql` |
 | `[US-04.4][AC-3]` 取消（逾時或會員自行取消）只退回一次點數 | #24 | `tests/unit/points.test.ts`、`tests/unit/memory-repo.test.ts`、`supabase/tests/database/points.test.sql` |
 | `[1.2][AC-2]` 訪客與一般會員不能進入門市與後台畫面 | #56 | `tests/e2e/access.spec.ts` |

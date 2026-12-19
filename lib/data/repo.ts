@@ -6,6 +6,7 @@ import type {
   Order,
   PointEntry,
   Product,
+  Refund,
   ProductWithStock,
   StockAdjustment,
 } from '@/types/domain';
@@ -16,6 +17,7 @@ import type {
   CreateOrderResult,
   PaymentConfirmation,
   RedeemResult,
+  MarkRefundResult,
   PickupDeadlineRun,
   RegisterReturnInput,
   RegisterReturnResult,
@@ -75,6 +77,8 @@ export interface Repo {
   /** Daily job: expire credits whose 12 months have passed. Returns the points expired. */
   expirePoints(now?: Date): Promise<number>;
   listNotifications(memberId: string): Promise<Notification[]>;
+  /** Daily job: remind once per credit that expires within 30 days. Returns reminders sent. */
+  remindExpiringPoints(now?: Date): Promise<number>;
 
   // Store (package B3)
   listPickupQueue(locationId: string): Promise<PickupQueueItem[]>;
@@ -85,6 +89,10 @@ export interface Repo {
   registerReturn(input: RegisterReturnInput): Promise<RegisterReturnResult>;
   /** Spec 31.6, daily job: remind the day before the deadline, then handle overdue orders. Idempotent. */
   processPickupDeadlines(now?: Date): Promise<PickupDeadlineRun>;
+  /** Refunds owed after returns and overdue orders (CPA art. 19-2: within 15 days). Staff see all, members their own. */
+  listRefunds(filter?: { orderId?: string; openOnly?: boolean }): Promise<Refund[]>;
+  /** Staff mark a refund as sent back. Idempotent. */
+  markRefundPaid(refundId: string, staffId: string): Promise<MarkRefundResult>;
 
   // Admin
   listLocations(): Promise<Location[]>;

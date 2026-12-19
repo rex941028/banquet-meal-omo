@@ -14,7 +14,8 @@ export const metadata: Metadata = { title: '會員中心' };
 const NOTE: Record<string, string> = {
   ready_for_pickup: '已確認入帳，可到門市取貨',
   pickup_reminder: '取貨期限快到了，請在明天前到門市取貨',
-  pickup_overdue: '已超過取貨期限，訂單改為逾期未取',
+  pickup_overdue: '已超過取貨期限，訂單改為逾期未取；常溫商品會在 15 天內退款',
+  points_expiring: '有點數將在 30 天內到期，記得在到期前使用',
 };
 
 export default async function AccountPage() {

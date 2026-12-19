@@ -79,14 +79,14 @@ isOneToOne: false
                   ]
                 },"notifications": {
                   Row: {
-                    "created_at": string,"id": string,"kind": string,"member_id": string,"order_id": string | null,"read_at": string | null
+                    "created_at": string,"id": string,"kind": string,"member_id": string,"order_id": string | null,"point_entry_id": string | null,"read_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"kind": string,"member_id": string,"order_id"?: string | null,"read_at"?: string | null
+                    "created_at"?: string,"id"?: string,"kind": string,"member_id": string,"order_id"?: string | null,"point_entry_id"?: string | null,"read_at"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"kind"?: string,"member_id"?: string,"order_id"?: string | null,"read_at"?: string | null
+                    "created_at"?: string,"id"?: string,"kind"?: string,"member_id"?: string,"order_id"?: string | null,"point_entry_id"?: string | null,"read_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -100,6 +100,12 @@ isOneToOne: false
       columns: ["order_id"]
 isOneToOne: false
       referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_point_entry_id_fkey"
+      columns: ["point_entry_id"]
+isOneToOne: false
+      referencedRelation: "point_ledger"
       referencedColumns: ["id"]
     }
                   ]
@@ -158,6 +164,38 @@ isOneToOne: false
       columns: ["product_id"]
 isOneToOne: false
       referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"order_refunds": {
+                  Row: {
+                    "amount": number,"created_at": string,"due_at": string,"id": string,"order_id": string,"refunded_at": string | null,"refunded_by": string | null,"return_id": string | null,"source": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"created_at"?: string,"due_at": string,"id"?: string,"order_id": string,"refunded_at"?: string | null,"refunded_by"?: string | null,"return_id"?: string | null,"source": string
+                  }
+                  Update: {
+                    "amount"?: number,"created_at"?: string,"due_at"?: string,"id"?: string,"order_id"?: string,"refunded_at"?: string | null,"refunded_by"?: string | null,"return_id"?: string | null,"source"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "order_refunds_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_refunds_refunded_by_fkey"
+      columns: ["refunded_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_refunds_return_id_fkey"
+      columns: ["return_id"]
+isOneToOne: true
+      referencedRelation: "order_returns"
       referencedColumns: ["id"]
     }
                   ]
@@ -443,6 +481,9 @@ isOneToOne: false
               "expires_on": string,"free": number,"location_id": string,"lot_id": string,"product_id": string
             }[]
                            },
+"_money_share":
+{ Args: { "p_subtotal": number,"p_total": number,"p_value": number }; Returns: number
+                           },
 "_next_order_number":
 { Args: { "p_prefix"?: string }; Returns: string
                            },
@@ -482,6 +523,9 @@ isOneToOne: false
 "is_staff":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"mark_refund_paid":
+{ Args: { "p_refund": string }; Returns: Json
+                           },
 "place_order":
 { Args: { "p_lines": Json,"p_use_points": boolean }; Returns: Json
                            },
@@ -501,6 +545,9 @@ isOneToOne: false
                            },
 "release_expired":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"remind_expiring_points":
+{ Args: { "p_now"?: string }; Returns: number
                            }
           }
           Enums: {

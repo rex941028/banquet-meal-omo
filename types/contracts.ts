@@ -97,4 +97,8 @@ export interface ReturnableOrder {
 export interface PickupDeadlineRun {
   reminded: number;
   overdue: number;
+  /** Overdue orders that got a refund record for their ambient items and small items. */
+  refunds: number;
 }
+
+export type MarkRefundResult = { ok: true; alreadyPaid: boolean } | { ok: false; reason: 'NOT_FOUND' };

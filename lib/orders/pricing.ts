@@ -13,6 +13,8 @@ export const PRICING_RULES = {
   pointsValidMonths: 12,
   /** Points returned after a cancellation or return stay valid at least this long. */
   refundedPointsMinDays: 30,
+  /** Members are reminded once per credit this many days before it expires. */
+  pointsReminderDays: 30,
 } as const;
 
 /** Stock stays reserved this long while the bank transfer is pending (spec 31.2). */

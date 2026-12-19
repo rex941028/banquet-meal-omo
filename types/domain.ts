@@ -27,6 +27,8 @@ export interface Product {
   storage: string;
   shelfLifeDays: number | null;
   heating: string[];
+  /** 營養標示全文（每 100 公克），沒有提供時是空字串。 */
+  nutrition: string;
   tone: string;
   imageUrl: string | null;
   status: ProductStatus;

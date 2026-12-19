@@ -31,7 +31,7 @@ export default async function ProductPage({ params }: Props) {
       <div className="flex flex-1 flex-col gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="font-serif text-2xl font-bold">{product.name}</h1>
-          <p className="text-[15px] text-muted">{product.description}</p>
+          <p className="whitespace-pre-line text-[15px] text-muted">{product.description}</p>
           <p className="mt-1 flex items-baseline gap-2.5">
             <strong className="text-2xl text-primary-hover">{formatTWD(product.price)}</strong>
             <span className="text-sm text-muted">
@@ -70,7 +70,13 @@ export default async function ProductPage({ params }: Props) {
             <dt className="text-muted">保存方式</dt>
             <dd>{product.storage}</dd>
             <dt className="text-muted">有效期限</dt>
-            <dd>冷凍 {product.shelfLifeDays} 天，日期見包裝</dd>
+            <dd>{product.shelfLifeDays} 天，日期見包裝</dd>
+            {product.nutrition ? (
+              <>
+                <dt className="text-muted">營養標示</dt>
+                <dd>{product.nutrition}</dd>
+              </>
+            ) : null}
           </dl>
         </Card>
 

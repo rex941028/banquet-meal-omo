@@ -2,6 +2,7 @@
 // with the venue's real records (see the dish-to-product skill). Keep this in
 // sync with supabase/seed.sql.
 import type { InventoryLot, Location, Member, Product } from '@/types/domain';
+import { VERBUM_LOTS, VERBUM_PRODUCTS } from './catalog-seed';
 
 export const WAREHOUSE_ID = 'wh-main';
 export const STORE_ID = 'st-hall';
@@ -26,6 +27,7 @@ export const SEED_PRODUCTS: Product[] = [
     storage: '冷凍 −18°C 以下保存',
     shelfLifeDays: 365,
     heating: ['冷藏解凍 12 小時，或連袋放入冷水 1 小時', '倒入鍋中，中火加熱至沸騰', '轉小火續煮 10 分鐘即可上桌'],
+    nutrition: '',
     tone: '#8E3B2A',
     imageUrl: null,
     status: 'ready',
@@ -45,6 +47,7 @@ export const SEED_PRODUCTS: Product[] = [
     storage: '冷凍 −18°C 以下保存',
     shelfLifeDays: 180,
     heating: ['不需解凍，連盤放入電鍋', '外鍋加 2 杯水蒸至開關跳起', '燜 5 分鐘後開蓋'],
+    nutrition: '',
     tone: '#A0522D',
     imageUrl: null,
     status: 'ready',
@@ -64,6 +67,7 @@ export const SEED_PRODUCTS: Product[] = [
     storage: '冷凍 −18°C 以下保存',
     shelfLifeDays: 180,
     heating: ['冷藏解凍 8 小時', '連汁倒入鍋中小火加熱 8 分鐘', '翻面再加熱 3 分鐘'],
+    nutrition: '',
     tone: '#6E3A26',
     imageUrl: null,
     status: 'ready',
@@ -83,6 +87,7 @@ export const SEED_PRODUCTS: Product[] = [
     storage: '冷凍 −18°C 以下保存',
     shelfLifeDays: 180,
     heating: ['冷藏解凍 8 小時', '倒入鍋中中火加熱並持續攪拌', '沸騰後轉小火 3 分鐘'],
+    nutrition: '',
     tone: '#7A5230',
     imageUrl: null,
     status: 'ready',
@@ -102,11 +107,13 @@ export const SEED_PRODUCTS: Product[] = [
     storage: '',
     shelfLifeDays: null,
     heating: [],
+    nutrition: '',
     tone: '#9A4A2C',
     imageUrl: null,
     status: 'draft',
     isActive: false,
   },
+  ...VERBUM_PRODUCTS,
 ];
 
 /** Lots per product per location; expiry offsets keep FEFO meaningful in demos. */
@@ -120,6 +127,7 @@ export const SEED_LOTS: (Omit<InventoryLot, 'expiresOn'> & { expiresInDays: numb
   { id: 'lot-7', productId: SEED_PRODUCTS[2]!.id, locationId: STORE_ID, lotNo: 'DPR-S01', qty: 1, expiresInDays: 140 },
   { id: 'lot-8', productId: SEED_PRODUCTS[3]!.id, locationId: WAREHOUSE_ID, lotNo: 'YCG-A01', qty: 12, expiresInDays: 160 },
   { id: 'lot-9', productId: SEED_PRODUCTS[3]!.id, locationId: STORE_ID, lotNo: 'YCG-S01', qty: 3, expiresInDays: 150 },
+  ...VERBUM_LOTS,
 ];
 
 export const DEMO_MEMBERS: Member[] = [

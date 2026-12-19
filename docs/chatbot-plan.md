@@ -2,7 +2,7 @@
 
 | 項目 | 內容 |
 | :--- | :--- |
-| 狀態 | 階段 0（讀專案、確認需求與技術選型），**尚未寫程式**，待使用者確認 |
+| 狀態 | 階段 0–6 第一版已實作（Tier 0，不呼叫模型），見第 9 節 |
 | 依據 | chatbot-implementation-prompt.md（使用者提供）、verbum spec Epic 22「提供 AI 智慧服務」 |
 | 基準版本 | main @ 89fc52b（PR #50：刪除金流、宅配、POS、桌卡 QR 之後） |
 | 更新日期 | 2026-12-19 |
@@ -82,7 +82,7 @@ lib/chat/
   observability/     # 每輪寫入 chat_messages：tier、意圖、延遲、是否轉真人
 app/api/chat/route.ts
 components/features/chat/  # 浮動鈕、對話框、小約頭像
-app/admin/faq/       # 22.4 維護 FAQ
+app/admin/chat/      # 22.10 客服紀錄、待跟進（FAQ 本身改在 lib/content/faq.ts）
 ```
 
 - 紀錄：Vercel 無伺服器環境不能寫 JSON lines 檔，改寫 Supabase 的 `chat_messages` 表。
@@ -91,7 +91,7 @@ app/admin/faq/       # 22.4 維護 FAQ
 
 ## 5. 資料庫變更（階段 1 需要 migration）
 
-- `faqs`：問題、關鍵字、答案、分類、是否上架、修改人、修改時間。
+- ~~`faqs`~~：第一版不建表。FAQ 和網站 /faq 頁共用 `lib/content/faq.ts`，只維護一份；比對用的關鍵字在 `lib/chat/faq-match.ts`。
 - `chat_sessions`、`chat_messages`：對話與每輪紀錄，含 `needs_followup`（待跟進）、`tier`、`intent`、`latency_ms`。
 - RLS：會員只看得到自己的對話；FAQ 公開可讀、只有管理者可改。
 - 依專案規則：先 dry-run，再正式執行，PR 寫明「migration 已執行」。
@@ -107,3 +107,25 @@ app/admin/faq/       # 22.4 維護 FAQ
 
 - 一次一個階段，做完用回報範本 B 回報，等使用者同意再往下。
 - Claude 無法推送到 rex941028/banquet-meal-omo，改動做成 patch，由使用者從自己電腦推送。
+
+---
+
+## 9. 第一版實作結果（2026-12-19）
+
+基底：#74（feat/rules-refunds），往下疊在 #73、#69、#68、#67 上。
+
+| 階段 | 做了什麼 | 主要檔案 |
+| :--- | :--- | :--- |
+| 1 規則路由 | 依序比對：指令注入 → 客訴／要求真人 → 問候 → 訂單編號或訂單字詞 → 我的點數 → 推薦配菜 → 菜名 → FAQ → 答不出來。全部 Tier 0 | `lib/chat/router.ts`、`normalize.ts`、`faq-match.ts` |
+| 2 查詢工具 | 菜名比對（最長共同子字串＋別名）後回答價格、份量、加熱、保存、過敏原、成分、營養、庫存；依人數與預算配湯品、主菜、主食；查本人訂單與點數。全部唯讀 | `products.ts`、`recommend.ts`、`router.ts` |
+| 3 安全 | 只查登入者本人資料，別人的訂單編號一律回「找不到」；輸入上限 300 字；每位訪客每分鐘 20 則；擋下改寫指令的訊息；紀錄前遮罩電話、Email、身分證、帳號；`log_chat_turn` 只開放 service role，公開的 anon key 不能直接寫紀錄、繞過限流 | `security.ts`、`app/api/chat/route.ts` |
+| 4 介面 | 每個前台頁右下角「問小約」，手機在底部導覽列上方、商品頁再往上避開加入購物車；購物車與結帳頁不顯示。對話保存在分頁的 sessionStorage | `components/features/chat/chat-widget.tsx`、`public/brand/cupid-avatar-*` |
+| 5 圖片輸入 | 只做轉帳截圖：tesseract.js 在使用者瀏覽器辨識（繁中＋英文），只送出文字；伺服器讀出金額與末五碼，對本人待轉帳訂單，不改任何狀態 | `receipt.ts`、`chat-widget.tsx` |
+| 6 紀錄與觀察 | `chat_turns` 表每輪一列（意圖、層級、待跟進、延遲）；後台「AI 客服紀錄」看統計、待跟進、最近對話，按「已處理」結案；答不出來＋轉真人超過 20%（且至少 50 則）時提示考慮加模型 | `supabase/migrations/20261219070000_chat_turns.sql`、`app/admin/chat/page.tsx`、`lib/chat/stats.ts` |
+
+和第 4、5 節不同的地方：
+- 不建 `faqs` 表，理由見第 5 節。22.4「維護知識庫」第一版是改 `lib/content/faq.ts` 開 PR。
+- 不分 `chat_sessions`／`chat_messages`，改成一張 `chat_turns`，每列是一問一答，`session_id` 由瀏覽器產生。
+- 後台選單的「AI 客服紀錄」只在桌機顯示：手機上第五個選項會讓選單換行，連帶讓既有的訂單頁 E2E 點不到「確認入帳」。手機要看紀錄請直接開 `/admin/chat`。
+
+升級到 Tier 1–2 的條件不變：用 `/admin/chat` 的統計證明答不出來的比例偏高，並附實際問題，再提出升級提議。

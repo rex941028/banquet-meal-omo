@@ -16,6 +16,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             { href: '/admin/products', label: '商品' },
             { href: '/admin/inventory', label: '庫存與批號' },
             { href: '/admin/orders', label: '訂單與入帳' },
+            // Desktop only: a fifth item wraps the phone nav onto a second row (see PR notes).
+            { href: '/admin/chat', label: 'AI 客服紀錄', desktopOnly: true },
           ]}
         />
       </aside>

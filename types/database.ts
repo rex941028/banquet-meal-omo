@@ -23,7 +23,33 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "inventory_lots": {
+            "chat_turns": {
+                  Row: {
+                    "answer": string,"created_at": string,"followed_up_at": string | null,"followed_up_by": string | null,"id": string,"intent": string,"latency_ms": number | null,"member_id": string | null,"needs_followup": boolean,"question": string,"session_id": string,"tier": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer": string,"created_at"?: string,"followed_up_at"?: string | null,"followed_up_by"?: string | null,"id"?: string,"intent": string,"latency_ms"?: number | null,"member_id"?: string | null,"needs_followup"?: boolean,"question": string,"session_id": string,"tier": number
+                  }
+                  Update: {
+                    "answer"?: string,"created_at"?: string,"followed_up_at"?: string | null,"followed_up_by"?: string | null,"id"?: string,"intent"?: string,"latency_ms"?: number | null,"member_id"?: string | null,"needs_followup"?: boolean,"question"?: string,"session_id"?: string,"tier"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chat_turns_followed_up_by_fkey"
+      columns: ["followed_up_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "chat_turns_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"inventory_lots": {
                   Row: {
                     "expires_on": string,"id": string,"location_id": string,"lot_no": string,"product_id": string,"qty": number
                   }
@@ -522,6 +548,12 @@ isOneToOne: false
                            },
 "is_staff":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"log_chat_turn":
+{ Args: { "p_answer": string,"p_intent": string,"p_latency_ms": number,"p_member": string,"p_needs_followup": boolean,"p_question": string,"p_session": string,"p_tier": number }; Returns: string
+                           },
+"mark_chat_followed_up":
+{ Args: { "p_turn": string }; Returns: boolean
                            },
 "mark_refund_paid":
 { Args: { "p_refund": string }; Returns: Json

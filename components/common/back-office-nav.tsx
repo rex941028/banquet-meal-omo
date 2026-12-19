@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 
-export function BackOfficeNav({ title, items }: { title: string; items: { href: string; label: string; exact?: boolean }[] }) {
+export function BackOfficeNav({ title, items }: { title: string; items: { href: string; label: string; exact?: boolean; desktopOnly?: boolean }[] }) {
   const path = usePathname();
   return (
     <nav aria-label={`${title}選單`} className="no-print flex flex-col gap-1">
@@ -12,7 +12,7 @@ export function BackOfficeNav({ title, items }: { title: string; items: { href: 
         {items.map((i) => {
           const active = i.exact ? path === i.href : path.startsWith(i.href);
           return (
-            <li key={i.href}>
+            <li key={i.href} className={i.desktopOnly ? 'hidden md:block' : undefined}>
               <Link
                 href={i.href}
                 aria-current={active ? 'page' : undefined}

@@ -1,4 +1,6 @@
 import type {
+  ChatTurn,
+  NewChatTurn,
   InventoryLot,
   Location,
   Member,
@@ -102,5 +104,13 @@ export interface Repo {
   updateProduct(slug: string, update: LabelUpdate): Promise<Product>;
   setProductActive(slug: string, active: boolean): Promise<{ ok: boolean; message?: string }>;
   listAllOrders(): Promise<AdminOrderRow[]>;
+
+  // AI customer service (spec 22.1, 22.3, 22.10)
+  /** Stores one turn. Server-side only: `turn.memberId` must come from the verified session, never from the request body. */
+  logChatTurn(turn: NewChatTurn): Promise<void>;
+  /** Newest first; staff only. */
+  listChatTurns(opts?: { followupOnly?: boolean; limit?: number }): Promise<ChatTurn[]>;
+  /** Staff close a follow-up once; false when it was already closed or does not exist. */
+  markChatFollowedUp(turnId: string, staffId: string): Promise<boolean>;
 }
 

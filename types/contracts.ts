@@ -136,3 +136,15 @@ export interface IssueCouponInput {
 }
 
 export type IssueCouponResult = { ok: true; couponId: string; issued: number } | { ok: false; message: string };
+
+/** 4.1: a delivery the sender took; attempts already counts this one. */
+export interface ClaimedDelivery {
+  id: string;
+  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue' | 'points_expiring';
+  lineUserId: string | null;
+  orderId: string | null;
+  orderNumber: string | null;
+  attempts: number;
+}
+
+export type RetryDeliveryResult = { ok: true; already: boolean } | { ok: false; reason: 'NOT_FOUND' | 'ALREADY_SENT' };

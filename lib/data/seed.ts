@@ -92,7 +92,7 @@ export const SEED_LOTS: (Omit<InventoryLot, 'expiresOn'> & { expiresInDays: numb
 ];
 
 export const DEMO_MEMBERS: Member[] = [
-  { id: '22222222-0000-4000-8000-000000000001', phone: '0912345678', displayName: '陳小美', role: 'customer', points: 120 },
+  { id: '22222222-0000-4000-8000-000000000001', phone: '0912345678', displayName: '陳小美', role: 'customer', points: 120, lineUserId: 'U-demo-xiaomei' },
   { id: '22222222-0000-4000-8000-000000000002', phone: '0922000111', displayName: '王姐', role: 'staff', points: 0 },
   { id: '22222222-0000-4000-8000-000000000003', phone: '0933000222', displayName: '林經理', role: 'admin', points: 0 },
 ];

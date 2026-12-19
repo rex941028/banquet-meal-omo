@@ -35,6 +35,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[21.15][AC-1]` 選券後伺服器重算折抵與總額（先折券再折點數），券與建單同一交易 | #42 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
 | `[21.15][AC-2]` 過期、非本人、已用、門檻不足或無適用商品，後端拒絕且不建單 | #42 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |
 | `[21.15][AC-3]` 同券不能用在兩單；取消或 24 小時未轉帳只退回一次 | #42 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |
+| `[4.1][AC-1]` 訂單異動或提醒時通知正確會員，含時間、原因與訂單連結，並排一則 LINE | #44 | `tests/unit/notification-deliveries.test.ts`、`supabase/tests/database/notification-deliveries.test.sql`、`tests/e2e/notifications.spec.ts` |
+| `[4.1][AC-2]` 未連結 LINE 記下原因；失敗保存原因並在 5／30／120 分鐘後重試，第 4 次停下等人工重試；同一事件不重複 | #44 | `tests/unit/notification-deliveries.test.ts`、`supabase/tests/database/notification-deliveries.test.sql` |
+| `[4.1][AC-3]` 看不到他人的通知；顧客不能讀或重試發送紀錄 | #44 | `tests/unit/notification-deliveries.test.ts`、`supabase/tests/database/notification-deliveries.test.sql` |
 | `[31.4][AC-1]` 依商品類型退貨：報廢池、合格品回補、記錄處理人與原因、點數依比例調整 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql`、`tests/e2e/store-returns.spec.ts` |
 | `[31.4][AC-2]` 冷凍品、已拆封、損壞品不可回補；不可超退、原因必填 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |
 | `[31.4][AC-3]` 重複提交只處理一次、紀錄不可修改或刪除 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |

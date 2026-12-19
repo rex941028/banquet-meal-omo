@@ -149,6 +149,26 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"notification_deliveries": {
+                  Row: {
+                    "attempts": number,"channel": string,"created_at": string,"id": string,"last_error": string | null,"next_attempt_at": string | null,"notification_id": string,"sent_at": string | null,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts"?: number,"channel"?: string,"created_at"?: string,"id"?: string,"last_error"?: string | null,"next_attempt_at"?: string | null,"notification_id": string,"sent_at"?: string | null,"status"?: string
+                  }
+                  Update: {
+                    "attempts"?: number,"channel"?: string,"created_at"?: string,"id"?: string,"last_error"?: string | null,"next_attempt_at"?: string | null,"notification_id"?: string,"sent_at"?: string | null,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notification_deliveries_notification_id_fkey"
+      columns: ["notification_id"]
+isOneToOne: false
+      referencedRelation: "notifications"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"notifications": {
                   Row: {
                     "created_at": string,"id": string,"kind": string,"member_id": string,"order_id": string | null,"point_entry_id": string | null,"read_at": string | null
@@ -626,6 +646,11 @@ isOneToOne: false
 "cancel_order":
 { Args: { "p_order": string }; Returns: Json
                            },
+"claim_notification_deliveries":
+{ Args: { "p_limit"?: number,"p_now"?: string }; Returns: {
+              "attempts": number,"id": string,"kind": string,"line_user_id": string,"order_id": string,"order_number": string
+            }[]
+                           },
 "confirm_payment":
 { Args: { "p_amount": number,"p_order": string }; Returns: Json
                            },
@@ -670,6 +695,9 @@ isOneToOne: false
 "product_label_missing":
 { Args: { "p": Omit<Database["public"]['Tables']["products"]['Row'], Database["public"]['Tables']["products"]['ComputedFields']> }; Returns: (string)[]
                            },
+"record_notification_delivery":
+{ Args: { "p_error"?: string,"p_id": string,"p_now"?: string,"p_status": string }; Returns: string
+                           },
 "record_terms_consent":
 { Args: { "p_order": string,"p_version": string }; Returns: boolean
                            },
@@ -687,6 +715,9 @@ isOneToOne: false
                            },
 "reschedule_pickup":
 { Args: { "p_order": string,"p_slot": string }; Returns: Json
+                           },
+"retry_notification_delivery":
+{ Args: { "p_id": string }; Returns: Json
                            }
           }
           Enums: {

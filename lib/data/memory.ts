@@ -8,6 +8,7 @@ import type {
   Member,
   Notification,
   MemberCoupon,
+  NotificationDelivery,
   Order,
   PickupSlot,
   PointEntry,
@@ -30,6 +31,8 @@ import type {
   RegisterReturnResult,
   RescheduleResult,
   IssueCouponResult,
+  ClaimedDelivery,
+  RetryDeliveryResult,
   ReturnableOrder,
 } from '@/types/contracts';
 import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
@@ -38,6 +41,7 @@ import { isOverdue, pickupDueFrom, reminderDue } from '@/lib/orders/pickup-deadl
 import { dispositionAllowed, returnPointShare } from '@/lib/returns/rules';
 import { consumeFifo, creditExpiry, creditsToRemind, dueCredits, refundExpiry, type OpenCredit } from '@/lib/points/rules';
 import { checkInvoice } from '@/lib/orders/invoice';
+import { afterFailure, CLAIM_LEASE_MIN, NOT_LINKED } from '@/lib/notifications/delivery';
 import { SLOT_CAPACITY, slotBookable, slotDayEnd, slotTimes } from '@/lib/orders/pickup-slots';
 import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/rules';
 import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedCoupons, seedLots } from './seed';
@@ -75,6 +79,9 @@ interface Disposal {
   createdAt: string;
 }
 
+/** notification_deliveries row. */
+type DeliveryRow = Pick<NotificationDelivery, 'id' | 'notificationId' | 'status' | 'attempts' | 'lastError' | 'nextAttemptAt' | 'sentAt' | 'createdAt'>;
+
 /** member_coupons row. */
 type CouponRow = Omit<MemberCoupon, 'coupon'> & { couponId: string };
 
@@ -98,6 +105,7 @@ interface Store {
   slots: PickupSlot[];
   coupons: Coupon[];
   memberCoupons: CouponRow[];
+  deliveries: DeliveryRow[];
 }
 
 function createStore(): Store {
@@ -119,6 +127,7 @@ function createStore(): Store {
     orderSeq: 0,
     chatTurns: [],
     slots: [],
+    deliveries: [],
     coupons: seedCoupons(),
     memberCoupons: seedCoupons().map((c) => ({
       id: randomUUID(),
@@ -193,6 +202,22 @@ function releaseSlot(s: Store, order: Order): void {
 }
 
 const slotRef = (slot: PickupSlot) => ({ id: slot.id, startsAt: slot.startsAt, endsAt: slot.endsAt });
+
+/** Insert a notification; mirrors the _queue_notification_delivery trigger. */
+function notify(s: Store, n: Notification): void {
+  s.notifications.unshift(n);
+  const lineUserId = s.members.find((m) => m.id === n.memberId)?.lineUserId ?? null;
+  s.deliveries.unshift({
+    id: randomUUID(),
+    notificationId: n.id,
+    status: lineUserId ? 'pending' : 'skipped',
+    attempts: 0,
+    lastError: lineUserId ? null : NOT_LINKED,
+    nextAttemptAt: lineUserId ? n.createdAt : null,
+    sentAt: null,
+    createdAt: n.createdAt,
+  });
+}
 
 /** Mirrors _release_coupon: give back the coupon a cancelled order used. */
 function releaseCoupon(s: Store, order: Order): void {
@@ -484,7 +509,7 @@ function fulfillPaidOrder(s: Store, order: Order): void {
   order.pickupToken = uniquePickupToken(s);
   if (order.memberId) {
     addPoints(s, order.memberId, pointsEarnedFor(order.total), `訂單 ${order.number} 累點`, order.id);
-    s.notifications.unshift({
+    notify(s, {
       id: randomUUID(),
       memberId: order.memberId,
       kind: 'ready_for_pickup',
@@ -706,6 +731,75 @@ export const memoryRepo: Repo = {
     return ensureSlots(db(), now);
   },
 
+  async listNotificationDeliveries(opts) {
+    const s = db();
+    return s.deliveries
+      .filter((d) => !opts?.status || d.status === opts.status)
+      .slice(0, opts?.limit ?? 100)
+      .map((d): NotificationDelivery => {
+        const n = s.notifications.find((x) => x.id === d.notificationId)!;
+        return {
+          ...clone(d),
+          memberId: n.memberId,
+          memberName: s.members.find((m) => m.id === n.memberId)?.displayName || '會員',
+          kind: n.kind,
+          orderId: n.orderId,
+          orderNumber: s.orders.find((o) => o.id === n.orderId)?.number ?? null,
+        };
+      });
+  },
+
+  async retryNotificationDelivery(id, staffId): Promise<RetryDeliveryResult> {
+    const s = db();
+    const staff = s.members.find((m) => m.id === staffId);
+    // Mirrors retry_notification_delivery: store staff and admins only.
+    if (!staff || staff.role === 'customer') throw new Error('forbidden');
+    const d = s.deliveries.find((x) => x.id === id);
+    if (!d) return { ok: false, reason: 'NOT_FOUND' };
+    if (d.status === 'pending') return { ok: true, already: true };
+    if (d.status === 'sent') return { ok: false, reason: 'ALREADY_SENT' };
+    Object.assign(d, { status: 'pending', attempts: 0, nextAttemptAt: new Date().toISOString() });
+    return { ok: true, already: false };
+  },
+
+  async claimNotificationDeliveries(limit, now = new Date()): Promise<ClaimedDelivery[]> {
+    const s = db();
+    const due = s.deliveries
+      .filter((d) => d.status === 'pending' && d.nextAttemptAt && new Date(d.nextAttemptAt) <= now)
+      .sort((a, b) => a.nextAttemptAt!.localeCompare(b.nextAttemptAt!))
+      .slice(0, Math.max(limit, 0));
+    return due.map((d) => {
+      d.attempts += 1;
+      d.nextAttemptAt = new Date(now.getTime() + CLAIM_LEASE_MIN * 60_000).toISOString();
+      const n = s.notifications.find((x) => x.id === d.notificationId)!;
+      return {
+        id: d.id,
+        kind: n.kind,
+        lineUserId: s.members.find((m) => m.id === n.memberId)?.lineUserId ?? null,
+        orderId: n.orderId,
+        orderNumber: s.orders.find((o) => o.id === n.orderId)?.number ?? null,
+        attempts: d.attempts,
+      };
+    });
+  },
+
+  async recordNotificationDelivery(id, outcome, now = new Date()) {
+    const d = db().deliveries.find((x) => x.id === id);
+    if (!d) return 'not_found';
+    if (d.status !== 'pending') return d.status;
+    if (outcome.status === 'sent') {
+      Object.assign(d, { status: 'sent', sentAt: now.toISOString(), lastError: null, nextAttemptAt: null });
+    } else if (outcome.status === 'skipped') {
+      Object.assign(d, { status: 'skipped', lastError: outcome.error, nextAttemptAt: null });
+    } else {
+      const next = afterFailure(d.attempts, now);
+      Object.assign(d, next.status === 'failed'
+        ? { status: 'failed', lastError: outcome.error, nextAttemptAt: null }
+        : { lastError: outcome.error, nextAttemptAt: next.nextAttemptAt.toISOString() });
+    }
+    return d.status;
+  },
+
   async listMemberCoupons(memberId) {
     const s = db();
     sweepExpired(s);
@@ -792,7 +886,7 @@ export const memoryRepo: Repo = {
     for (const m of s.members) {
       for (const c of creditsToRemind(openCredits(s, m.id), now)) {
         if (s.notifications.some((n) => n.kind === 'points_expiring' && n.pointEntryId === c.id)) continue;
-        s.notifications.unshift({ id: randomUUID(), memberId: m.id, kind: 'points_expiring', orderId: null, pointEntryId: c.id, createdAt: now.toISOString() });
+        notify(s, { id: randomUUID(), memberId: m.id, kind: 'points_expiring', orderId: null, pointEntryId: c.id, createdAt: now.toISOString() });
         sent += 1;
       }
     }
@@ -862,9 +956,9 @@ export const memoryRepo: Repo = {
 
   async processPickupDeadlines(now = new Date()): Promise<PickupDeadlineRun> {
     const s = db();
-    const notify = (o: Order, kind: Notification['kind']) => {
+    const notifyOrder = (o: Order, kind: Notification['kind']) => {
       if (!o.memberId || s.notifications.some((n) => n.orderId === o.id && n.kind === kind)) return false;
-      s.notifications.unshift({ id: randomUUID(), memberId: o.memberId, kind, orderId: o.id, createdAt: now.toISOString() });
+      notify(s, { id: randomUUID(), memberId: o.memberId, kind, orderId: o.id, createdAt: now.toISOString() });
       return true;
     };
     let reminded = 0;
@@ -872,7 +966,7 @@ export const memoryRepo: Repo = {
     let refunds = 0;
     for (const o of s.orders) {
       if (o.status !== 'ready_for_pickup' || !o.pickupDueAt) continue;
-      if (reminderDue(o.pickupDueAt, now) && notify(o, 'pickup_reminder')) reminded += 1;
+      if (reminderDue(o.pickupDueAt, now) && notifyOrder(o, 'pickup_reminder')) reminded += 1;
     }
     for (const o of s.orders) {
       if (o.status !== 'ready_for_pickup' || !o.pickupDueAt || !isOverdue(o.pickupDueAt, now)) continue;
@@ -897,7 +991,7 @@ export const memoryRepo: Repo = {
       s.reservations = s.reservations.filter((x) => x.orderId !== o.id);
       o.status = 'overdue';
       if (refundOverdue(s, o, now)) refunds += 1;
-      notify(o, 'pickup_overdue');
+      notifyOrder(o, 'pickup_overdue');
       overdue += 1;
     }
     return { reminded, overdue, refunds };

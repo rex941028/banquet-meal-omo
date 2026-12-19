@@ -4,6 +4,7 @@ import { getRepo } from '@/lib/data';
 import { requireRole } from '@/lib/auth/session';
 import { formatDateTime, formatTWD, maskPhone } from '@/lib/utils';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/orders/status';
+import { NOTIFICATION_TEXT as NOTE } from '@/lib/notifications/delivery';
 import { signOut } from '@/app/actions/auth';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -11,12 +12,6 @@ import { SubmitButton } from '@/components/common/submit-button';
 
 export const metadata: Metadata = { title: '會員中心' };
 
-const NOTE: Record<string, string> = {
-  ready_for_pickup: '已確認入帳，可到門市取貨',
-  pickup_reminder: '取貨期限快到了，請在明天前到門市取貨',
-  pickup_overdue: '已超過取貨期限，訂單改為逾期未取；常溫商品會在 15 天內退款',
-  points_expiring: '有點數將在 30 天內到期，記得在到期前使用',
-};
 
 export default async function AccountPage() {
   const member = await requireRole(['customer', 'staff', 'admin'], '/account');
@@ -49,9 +44,14 @@ export default async function AccountPage() {
 
       {notes.length ? (
         <section aria-labelledby="notes" className="flex flex-col gap-2">
-          <h2 id="notes" className="text-[17px] font-bold">
-            最新通知
-          </h2>
+          <div className="flex items-baseline justify-between">
+            <h2 id="notes" className="text-[17px] font-bold">
+              最新通知
+            </h2>
+            <Link href="/account/notifications" className="text-sm font-bold">
+              全部通知
+            </Link>
+          </div>
           <ul className="flex flex-col gap-1.5">
             {notes.slice(0, 3).map((n) => {
               const o = orders.find((x) => x.id === n.orderId);

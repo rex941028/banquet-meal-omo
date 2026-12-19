@@ -8,6 +8,7 @@ import type {
   Member,
   Notification,
   MemberCoupon,
+  NotificationDelivery,
   Order,
   OrderStatus,
   PickupSlot,
@@ -28,6 +29,8 @@ import type {
   RegisterReturnResult,
   RescheduleResult,
   IssueCouponResult,
+  ClaimedDelivery,
+  RetryDeliveryResult,
   ReturnableOrder,
 } from '@/types/contracts';
 import { createServerSupabase, createServiceSupabase } from '@/lib/data/supabase/server';
@@ -177,6 +180,7 @@ function toMember(r: Row): Member {
     displayName: r.display_name as string,
     role: r.role as Member['role'],
     points: r.points as number,
+    lineUserId: (r.line_user_id as string | null) ?? null,
   };
 }
 
@@ -299,6 +303,66 @@ export const supabaseRepo: Repo = {
     const res = must(await sb.rpc('reschedule_pickup', { p_order: orderId, p_slot: slotId })) as Row;
     if (!res.ok) return { ok: false, reason: res.reason as Extract<RescheduleResult, { ok: false }>['reason'] };
     return { ok: true, alreadyThere: Boolean(res.already) };
+  },
+
+  async listNotificationDeliveries(opts) {
+    // Staff only (RLS on notification_deliveries); member names come from members, which staff can read.
+    const sb = await createServerSupabase();
+    let q = sb
+      .from('notification_deliveries')
+      .select('*, notifications(member_id, kind, order_id, members(display_name), orders(number))')
+      .order('created_at', { ascending: false })
+      .limit(opts?.limit ?? 100);
+    if (opts?.status) q = q.eq('status', opts.status);
+    const rows = must(await q) as Row[];
+    return rows.map((r): NotificationDelivery => {
+      const n = (r.notifications as Row | null) ?? {};
+      return {
+        id: r.id as string,
+        notificationId: r.notification_id as string,
+        memberId: n.member_id as string,
+        memberName: ((n.members as Row | null)?.display_name as string | undefined) || '會員',
+        kind: n.kind as NotificationDelivery['kind'],
+        orderId: (n.order_id as string | null) ?? null,
+        orderNumber: ((n.orders as Row | null)?.number as string | undefined) ?? null,
+        status: r.status as NotificationDelivery['status'],
+        attempts: r.attempts as number,
+        lastError: (r.last_error as string | null) ?? null,
+        nextAttemptAt: (r.next_attempt_at as string | null) ?? null,
+        sentAt: (r.sent_at as string | null) ?? null,
+        createdAt: r.created_at as string,
+      };
+    });
+  },
+
+  async retryNotificationDelivery(id): Promise<RetryDeliveryResult> {
+    // Runs as the signed-in staff member; retry_notification_delivery checks the role itself.
+    const sb = await createServerSupabase();
+    const res = must(await sb.rpc('retry_notification_delivery', { p_id: id })) as Row;
+    if (!res.ok) return { ok: false, reason: res.reason as 'NOT_FOUND' | 'ALREADY_SENT' };
+    return { ok: true, already: Boolean(res.already) };
+  },
+
+  async claimNotificationDeliveries(limit, now = new Date()): Promise<ClaimedDelivery[]> {
+    const rows = must(await createServiceSupabase().rpc('claim_notification_deliveries', { p_limit: limit, p_now: now.toISOString() })) as Row[];
+    return rows.map((r) => ({
+      id: r.id as string,
+      kind: r.kind as ClaimedDelivery['kind'],
+      lineUserId: (r.line_user_id as string | null) ?? null,
+      orderId: (r.order_id as string | null) ?? null,
+      orderNumber: (r.order_number as string | null) ?? null,
+      attempts: r.attempts as number,
+    }));
+  },
+
+  async recordNotificationDelivery(id, outcome, now = new Date()) {
+    const res = await createServiceSupabase().rpc('record_notification_delivery', {
+      p_id: id,
+      p_status: outcome.status,
+      p_error: outcome.status === 'sent' ? undefined : outcome.error,
+      p_now: now.toISOString(),
+    });
+    return must(res) as NotificationDelivery['status'] | 'not_found';
   },
 
   async listMemberCoupons(memberId) {

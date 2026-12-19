@@ -188,6 +188,8 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
 優惠券（21.2、21.15）：`coupons` 存券的內容（固定金額或折扣比例＋上限、門檻、期間、限定分類），`member_coupons` 是會員票夾，每人每券一張。下單時 `p_options.member_coupon_id` 鎖住該列，檢查本人、未使用、期間、門檻、有適用商品後，和訂單同一交易標成已使用；取消與 24 小時逾期由 `_release_coupon` 退回一次，逾期未取不退。`orders.discount` 重新加回，`total = subtotal - discount - points_used`。暫定政策（待會館確認）：券和點數可併用，先折券，點數最多折小計 20% 且不超過折券後金額。後台 `/admin/coupons` 用 `issue_coupon` 發給全部會員或單一手機。規則在 `lib/coupons/rules.ts` 與 SQL 同步。
 
+通知與 LINE（4.1）：站內通知 `notifications` 仍是唯一來源（每個事件一則，靠既有唯一索引）。觸發器替每則通知排一筆 `notification_deliveries`：會員沒連結 LINE 就記「未發送」與原因。每 5 分鐘的排程用 `claim_notification_deliveries`（skip locked、每次算一次嘗試、租約 10 分鐘）取出、`lib/notifications/line.ts` 呼叫 LINE Messaging API、再用 `record_notification_delivery` 回報；失敗在 5／30／120 分鐘後重試，第 4 次失敗停下，後台 `/admin/notifications` 可按重試。沒設 `LINE_CHANNEL_ACCESS_TOKEN` 時一律記為未發送，不會堆積重試。會員在 `/account/notifications` 看全部通知。
+
 點數到期提醒：每日排程 `remind_expiring_points` 對 30 天內到期、還有餘額的入點各發一次通知。
 
 轉帳期限：下單後保留 24 小時，逾時由 `release_expired` 取消。所有訂單都保留 `st-hall` 門市冷凍櫃的庫存。

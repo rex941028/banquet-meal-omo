@@ -83,6 +83,8 @@ export interface Member {
   displayName: string;
   role: Role;
   points: number;
+  /** 4.1: set once the member links LINE; LINE messages go here. */
+  lineUserId?: string | null;
 }
 
 export interface OrderItem {
@@ -184,6 +186,23 @@ export interface Notification {
   orderId: string | null;
   /** points_expiring only: the credit the reminder is about. */
   pointEntryId?: string | null;
+  createdAt: string;
+}
+
+/** 4.1 (#44): the LINE copy of one notification. */
+export interface NotificationDelivery {
+  id: string;
+  notificationId: string;
+  memberId: string;
+  memberName: string;
+  kind: Notification['kind'];
+  orderId: string | null;
+  orderNumber: string | null;
+  status: 'pending' | 'sent' | 'failed' | 'skipped';
+  attempts: number;
+  lastError: string | null;
+  nextAttemptAt: string | null;
+  sentAt: string | null;
   createdAt: string;
 }
 

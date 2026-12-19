@@ -7,6 +7,7 @@ import type {
   Member,
   Notification,
   MemberCoupon,
+  NotificationDelivery,
   Order,
   PickupSlot,
   PointEntry,
@@ -26,12 +27,15 @@ import type {
   PickupDeadlineRun,
   RescheduleResult,
   IssueCouponInput,
+  ClaimedDelivery,
+  RetryDeliveryResult,
   IssueCouponResult,
   RegisterReturnInput,
   RegisterReturnResult,
   ReturnableOrder,
 } from '@/types/contracts';
 import type { AnalyticsSource, TableStat } from '@/types/analytics';
+import type { SendOutcome } from '@/lib/notifications/delivery';
 
 export interface LabelUpdate {
   name: string;
@@ -92,6 +96,16 @@ export interface Repo {
   reschedulePickup(orderId: string, memberId: string, slotId: string): Promise<RescheduleResult>;
   /** Daily job: keep 14 days of slots available. Returns slots created. */
   ensurePickupSlots(now?: Date): Promise<number>;
+
+  // Notification delivery (4.1)
+  /** Back office: LINE copies of notifications, newest first. */
+  listNotificationDeliveries(opts?: { status?: NotificationDelivery['status']; limit?: number }): Promise<NotificationDelivery[]>;
+  /** Staff press 重試 on a failed or skipped delivery. */
+  retryNotificationDelivery(id: string, staffId: string): Promise<RetryDeliveryResult>;
+  /** Sender job: take due deliveries (each claim is one attempt). */
+  claimNotificationDeliveries(limit: number, now?: Date): Promise<ClaimedDelivery[]>;
+  /** Sender job: report one attempt; returns the delivery's new status. */
+  recordNotificationDelivery(id: string, outcome: SendOutcome, now?: Date): Promise<NotificationDelivery['status'] | 'not_found'>;
 
   // Coupons (21.2, 21.15)
   /** The member's own wallet, newest first. */

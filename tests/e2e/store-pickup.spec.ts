@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { addFromCard, confirmTransferAsAdmin, placeTransferOrder, signIn, switchAccount } from './helpers';
 
 // Journey 3: order → transfer confirmed → staff redeems → picked_up; a second scan is refused.
-test('store pickup redemption', async ({ page }) => {
+test('[31.3][AC-1] store pickup redemption', async ({ page }) => {
   await page.goto('/');
   await addFromCard(page, '魚翅羹');
   await page.goto('/checkout');

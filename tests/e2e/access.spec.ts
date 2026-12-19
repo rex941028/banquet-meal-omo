@@ -13,7 +13,7 @@ test('guests and customers cannot open the store or admin screens', async ({ pag
   await expect(page).toHaveURL(/denied=1/);
 });
 
-test('admins cannot publish a product with an incomplete food label (US-2.3)', async ({ page }) => {
+test('[31.8][AC-2] admins cannot publish a product with an incomplete food label', async ({ page }) => {
   await page.goto('/login?next=/admin/products/wu-liu-ju');
   await signIn(page, '0933000222');
   await expect(page.getByRole('button', { name: /上架（還缺 3 項）/ })).toBeDisabled();

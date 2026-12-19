@@ -148,7 +148,7 @@ export default async function ProductPage({ params }: { params: { slug: string }
 | `members` | `id`（= auth user）、`phone`、`line_user_id`、`points` | 統一會員 |
 | `orders` | `id`、`member_id`、`status`、`subtotal`、`points_used`、`total`（= `subtotal − points_used`） | 金額皆為整數新台幣；全部門市自取、轉帳付款 |
 | `order_items` | `order_id`、`product_id`、`qty`、`unit_price` | 下單當下的價格快照 |
-| `point_ledger` | `member_id`、`order_id`、`delta`、`reason` | 點數異動紀錄（不可直接改 `members.points`） |
+| `point_ledger` | `member_id`、`order_id`、`delta`、`reason`、`kind`、`expires_at`、`remaining`、`source_expires_at` | 點數異動紀錄（不可直接改 `members.points`）。入點（`earn`／`refund`／`adjust`）各自有到期日與剩餘點數；扣點（`redeem`／`expire`／`clawback`）依到期日先到期先用。`members.points` 永遠等於未到期入點的 `remaining` 加總 |
 | `stock_reservations` | `order_id`、`lot_id`、`qty` | 訂單保留的批號數量；下單時建立、確認入帳後仍保留、取貨核銷時轉扣除、逾時刪除 |
 | `order_lot_allocations` | `order_id`、`product_id`、`lot_id`、`qty` | 取貨時實際交出的批號（退貨、召回追溯用） |
 | `payments` | `reference_no`（PK，= 訂單編號）、`order_id`、`method`（`transfer`）、`amount`、`confirmed_by`、`confirmed_at` | 確認入帳紀錄；一筆訂單只會確認一次 |
@@ -164,15 +164,19 @@ export default async function ProductPage({ params }: { params: { slug: string }
 | `confirm_payment` | 門市人員或管理者（後台「確認入帳」） | 冪等；核對金額、狀態改為 `ready_for_pickup`、產生取貨碼、累點、通知；庫存維持保留，不扣實體庫存 |
 | `release_expired` | service role（Vercel Cron） | 取消逾時訂單、釋放保留、退回折抵點數 |
 | `redeem_pickup` | 門市人員 | 查詢或核銷取貨碼；核銷時在同一個交易內把保留轉成實際扣庫存並記錄批號；已取貨回報時間，不重複扣庫存 |
+| `cancel_order` | 會員本人 | 取消自己待轉帳的訂單；釋放保留、退回折抵點數，冪等 |
+| `expire_points` | service role（每日 Cron `/api/cron/daily`） | 讓超過 12 個月的入點到期，冪等 |
 | `adjust_stock` | 管理者 | 調整庫存（留紀錄） |
 | `product_availability` | 所有人 | 各商品各地點可售數量（不揭露批號） |
+
+點數規則（暫定，待會館確認，#8）：實付每 NT$100 得 1 點（無條件捨去），1 點折 NT$1；折抵上限為小計 20%，不超過餘額；入點自取得起 12 個月到期，扣點先用先到期的；訂單取消或退貨退回的點數沿用原本最晚到期日，但至少保留 30 天。規則同時寫在 `lib/orders/pricing.ts`、`lib/points/rules.ts` 與 SQL，要一起改。
 
 轉帳期限：下單後保留 24 小時，逾時由 `release_expired` 取消。所有訂單都保留 `st-hall` 門市冷凍櫃的庫存。
 
 ### 訂單狀態流程
 ```
 pending_payment →（確認入帳）→ ready_for_pickup → picked_up
-pending_payment → cancelled（逾時未轉帳，釋放保留庫存、退回點數）
+pending_payment → cancelled（逾時未轉帳或會員自行取消，釋放保留庫存、退回點數）
 ready_for_pickup → refunded
 ```
 

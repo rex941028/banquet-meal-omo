@@ -9,6 +9,10 @@ export const PRICING_RULES = {
   pointsCapPercent: 20,
   /** One point is earned per this many TWD paid. */
   twdPerPoint: 100,
+  /** Each credit expires this many months after it was earned (spending is FIFO by expiry). */
+  pointsValidMonths: 12,
+  /** Points returned after a cancellation or return stay valid at least this long. */
+  refundedPointsMinDays: 30,
 } as const;
 
 /** Stock stays reserved this long while the bank transfer is pending (spec 31.2). */

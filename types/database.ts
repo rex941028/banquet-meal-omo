@@ -215,14 +215,14 @@ isOneToOne: false
                   ]
                 },"point_ledger": {
                   Row: {
-                    "created_at": string,"delta": number,"id": string,"member_id": string,"order_id": string | null,"reason": string
+                    "created_at": string,"delta": number,"expires_at": string | null,"id": string,"kind": string,"member_id": string,"order_id": string | null,"reason": string,"remaining": number | null,"source_expires_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"delta": number,"id"?: string,"member_id": string,"order_id"?: string | null,"reason": string
+                    "created_at"?: string,"delta": number,"expires_at"?: string | null,"id"?: string,"kind"?: string,"member_id": string,"order_id"?: string | null,"reason": string,"remaining"?: number | null,"source_expires_at"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"delta"?: number,"id"?: string,"member_id"?: string,"order_id"?: string | null,"reason"?: string
+                    "created_at"?: string,"delta"?: number,"expires_at"?: string | null,"id"?: string,"kind"?: string,"member_id"?: string,"order_id"?: string | null,"reason"?: string,"remaining"?: number | null,"source_expires_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -312,7 +312,7 @@ isOneToOne: false
           }
           Functions: {
             "_add_points":
-{ Args: { "p_delta": number,"p_member": string,"p_order": string,"p_reason": string }; Returns: undefined
+{ Args: { "p_delta": number,"p_expires_at"?: string,"p_kind"?: string,"p_member": string,"p_order": string,"p_reason": string }; Returns: undefined
                            },
 "_allocate_inventory":
 { Args: { "p_location": string,"p_product": string,"p_quantity": number }; Returns: {
@@ -326,6 +326,9 @@ isOneToOne: false
                            },
 "_deduct_order_reservations":
 { Args: { "p_order_id": string }; Returns: undefined
+                           },
+"_expire_member_points":
+{ Args: { "p_member": string,"p_now"?: string }; Returns: number
                            },
 "_fulfill_paid_order":
 { Args: { "p_order_id": string }; Returns: undefined
@@ -344,14 +347,23 @@ isOneToOne: false
 "_points_earned_for":
 { Args: { "p_amount": number }; Returns: number
                            },
+"_refund_order_points":
+{ Args: { "p_order": string,"p_points": number,"p_reason": string }; Returns: undefined
+                           },
 "adjust_stock":
 { Args: { "p_delta": number,"p_lot": string,"p_reason": string }; Returns: Json
+                           },
+"cancel_order":
+{ Args: { "p_order": string }; Returns: Json
                            },
 "confirm_payment":
 { Args: { "p_amount": number,"p_order": string }; Returns: Json
                            },
 "current_role_name":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"expire_points":
+{ Args: { "p_now"?: string }; Returns: number
                            },
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean

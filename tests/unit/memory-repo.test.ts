@@ -103,4 +103,38 @@ describe('demo data driver mirrors the database functions', () => {
     const queue = await memoryRepo.listPickupQueue(STORE_ID);
     expect(queue.some((q) => q.order.id === res.order.id)).toBe(false);
   });
+
+  it('[US-04.3][AC-1] the ledger records each credit with its expiry and expires it once', async () => {
+    const [seed] = await memoryRepo.listPointEntries(shopper.id);
+    expect(seed).toMatchObject({ kind: 'earn', delta: 120, remaining: 120 });
+    const inThirteenMonths = new Date(Date.now() + 400 * 24 * 60 * 60_000);
+    expect(await memoryRepo.expirePoints(inThirteenMonths)).toBe(120);
+    expect(await memoryRepo.expirePoints(inThirteenMonths)).toBe(0);
+    expect((await memoryRepo.getMember(shopper.id))?.points).toBe(0);
+    expect((await memoryRepo.listPointEntries(shopper.id))[0]).toMatchObject({ kind: 'expire', delta: -120 });
+  });
+
+  it('[US-04.3][AC-2] a member with no points sees an empty ledger, not an error', async () => {
+    expect(await memoryRepo.listPointEntries(staff.id)).toEqual([]);
+  });
+
+  it('[US-04.4][AC-3] the member cancels a pending order once: stock and points come back', async () => {
+    const res = await memoryRepo.placeOrder(order({ usePoints: true }));
+    if (!res.ok) throw new Error(res.message);
+    expect(res.order.pointsUsed).toBe(104);
+    expect(await memoryRepo.cancelOrder(res.order.id, staff.id)).toEqual({ ok: false, reason: 'NOT_FOUND' });
+    expect(await memoryRepo.cancelOrder(res.order.id, shopper.id)).toEqual({ ok: true, alreadyCancelled: false });
+    expect(await memoryRepo.cancelOrder(res.order.id, shopper.id)).toEqual({ ok: true, alreadyCancelled: true });
+    expect((await memoryRepo.getMember(shopper.id))?.points).toBe(120);
+    expect((await memoryRepo.getProduct('dong-po-rou'))?.available).toBe(1);
+    const refunds = (await memoryRepo.listPointEntries(shopper.id)).filter((e) => e.kind === 'refund');
+    expect(refunds).toHaveLength(1);
+  });
+
+  it('[US-04.4][AC-3] a confirmed order can no longer be cancelled by the member', async () => {
+    const res = await memoryRepo.placeOrder(order());
+    if (!res.ok) throw new Error(res.message);
+    await confirm(res.order.id, res.order.total);
+    expect(await memoryRepo.cancelOrder(res.order.id, shopper.id)).toEqual({ ok: false, reason: 'NOT_PENDING' });
+  });
 });

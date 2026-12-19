@@ -88,13 +88,23 @@ export interface Order {
   items: OrderItem[];
 }
 
+/** earn/refund/adjust credits open an expiring balance; redeem/expire/clawback spend it. */
+export type PointKind = 'earn' | 'redeem' | 'refund' | 'expire' | 'clawback' | 'adjust';
+
 export interface PointEntry {
   id: string;
   memberId: string;
   orderId: string | null;
   delta: number;
   reason: string;
+  kind: PointKind;
   createdAt: string;
+  /** Credits only: when the points of this credit expire. */
+  expiresAt: string | null;
+  /** Credits only: points of this credit not yet spent or expired. */
+  remaining: number | null;
+  /** Debits only: latest expiry among the credits this debit consumed. */
+  sourceExpiresAt: string | null;
 }
 
 export interface Notification {

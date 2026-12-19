@@ -30,7 +30,7 @@ export default async function AccountPage() {
           <p className="text-3xl font-bold">
             {member.points} <span className="text-base">點</span>
           </p>
-          <p className="text-[13px] text-muted">1 點折 NT$1・每消費 NT$100 得 1 點</p>
+          <p className="text-[13px] text-muted">1 點折 NT$1・每消費 NT$100 得 1 點・12 個月內有效</p>
         </div>
         <Link href="/account/points" className="text-sm font-bold">
           點數紀錄

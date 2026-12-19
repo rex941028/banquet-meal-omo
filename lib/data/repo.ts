@@ -9,7 +9,14 @@ import type {
   ProductWithStock,
   StockAdjustment,
 } from '@/types/domain';
-import type { CommitResult, CreateOrderInput, CreateOrderResult, PaymentConfirmation, RedeemResult } from '@/types/contracts';
+import type {
+  CancelOrderResult,
+  CommitResult,
+  CreateOrderInput,
+  CreateOrderResult,
+  PaymentConfirmation,
+  RedeemResult,
+} from '@/types/contracts';
 
 export interface LabelUpdate {
   name: string;
@@ -52,12 +59,16 @@ export interface Repo {
   /** Staff confirm a bank transfer; idempotent per order (spec 11.5, 32.3). */
   confirmPayment(c: PaymentConfirmation): Promise<CommitResult>;
   releaseExpired(now?: Date): Promise<number>;
+  /** The member cancels their own pending order: releases the hold and returns points once. */
+  cancelOrder(orderId: string, memberId: string): Promise<CancelOrderResult>;
 
   // Members & points (package B1)
   findMemberByPhone(phone: string): Promise<Member | null>;
   getMember(id: string): Promise<Member | null>;
   listMemberOrders(memberId: string): Promise<Order[]>;
   listPointEntries(memberId: string): Promise<PointEntry[]>;
+  /** Daily job: expire credits whose 12 months have passed. Returns the points expired. */
+  expirePoints(now?: Date): Promise<number>;
   listNotifications(memberId: string): Promise<Notification[]>;
 
   // Store (package B3)

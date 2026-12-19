@@ -7,13 +7,22 @@ import type {
   Notification,
   Order,
   PointEntry,
+  PointKind,
   Product,
   ProductWithStock,
   StockAdjustment,
 } from '@/types/domain';
-import type { CommitResult, CreateOrderInput, CreateOrderResult, PaymentConfirmation, RedeemResult } from '@/types/contracts';
+import type {
+  CancelOrderResult,
+  CommitResult,
+  CreateOrderInput,
+  CreateOrderResult,
+  PaymentConfirmation,
+  RedeemResult,
+} from '@/types/contracts';
 import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
 import { isLabelComplete } from '@/lib/products/label';
+import { consumeFifo, creditExpiry, dueCredits, refundExpiry, type OpenCredit } from '@/lib/points/rules';
 import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedLots } from './seed';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo } from './repo';
@@ -56,20 +65,26 @@ function createStore(): Store {
     reservations: [],
     members: structuredClone(DEMO_MEMBERS),
     orders: [],
-    points: [
-      {
-        id: randomUUID(),
-        memberId: DEMO_MEMBERS[0]!.id,
-        orderId: null,
-        delta: 120,
-        reason: '門市消費累點',
-        createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 40).toISOString(),
-      },
-    ],
+    points: [seedCredit(DEMO_MEMBERS[0]!.id, 120, new Date(Date.now() - 1000 * 60 * 60 * 24 * 40))],
     notifications: [],
     adjustments: [],
     payments: new Set(),
     orderSeq: 0,
+  };
+}
+
+function seedCredit(memberId: string, delta: number, earnedAt: Date): PointEntry {
+  return {
+    id: randomUUID(),
+    memberId,
+    orderId: null,
+    delta,
+    reason: '門市消費累點',
+    kind: 'earn',
+    createdAt: earnedAt.toISOString(),
+    expiresAt: creditExpiry(earnedAt).toISOString(),
+    remaining: delta,
+    sourceExpiresAt: null,
   };
 }
 
@@ -152,25 +167,95 @@ function uniquePickupToken(s: Store): string {
   }
 }
 
-function addPoints(s: Store, memberId: string, delta: number, reason: string, orderId: string | null): void {
+function openCredits(s: Store, memberId: string): (PointEntry & OpenCredit)[] {
+  return s.points.filter(
+    (p): p is PointEntry & OpenCredit => p.memberId === memberId && p.remaining !== null && p.remaining > 0 && p.expiresAt !== null,
+  );
+}
+
+/** Mirrors _expire_member_points: credits past their expiry lapse in full, once. */
+function expireMember(s: Store, memberId: string, now: Date): number {
+  const m = s.members.find((x) => x.id === memberId);
+  if (!m) return 0;
+  let total = 0;
+  for (const credit of dueCredits(openCredits(s, memberId), now)) {
+    total += credit.remaining;
+    s.points.unshift({
+      id: randomUUID(),
+      memberId,
+      orderId: null,
+      delta: -credit.remaining,
+      reason: `點數到期（${credit.expiresAt.slice(0, 10)}）`,
+      kind: 'expire',
+      createdAt: now.toISOString(),
+      expiresAt: null,
+      remaining: null,
+      sourceExpiresAt: null,
+    });
+    credit.remaining = 0;
+  }
+  m.points -= total;
+  return total;
+}
+
+/** Mirrors _add_points: credits open an expiring balance, debits spend FIFO by expiry and never overdraw. */
+function addPoints(
+  s: Store,
+  memberId: string,
+  delta: number,
+  reason: string,
+  orderId: string | null,
+  opts: { kind?: PointKind; expiresAt?: Date; now?: Date } = {},
+): void {
   if (delta === 0) return;
   const m = s.members.find((x) => x.id === memberId);
   if (!m) return;
+  const now = opts.now ?? new Date();
+  expireMember(s, memberId, now);
+  const base = { id: randomUUID(), memberId, orderId, delta, reason, createdAt: now.toISOString() };
+  if (delta > 0) {
+    s.points.unshift({
+      ...base,
+      kind: opts.kind ?? 'earn',
+      expiresAt: (opts.expiresAt ?? creditExpiry(now)).toISOString(),
+      remaining: delta,
+      sourceExpiresAt: null,
+    });
+  } else {
+    const credits = openCredits(s, memberId);
+    const used = consumeFifo(credits, -delta);
+    if (!used) throw new Error('POINTS_INSUFFICIENT');
+    for (const take of used.takes) {
+      const credit = credits.find((c) => c.id === take.id)!;
+      credit.remaining -= take.qty;
+    }
+    s.points.unshift({ ...base, kind: opts.kind ?? 'redeem', expiresAt: null, remaining: null, sourceExpiresAt: used.latestExpiry });
+  }
   m.points += delta;
-  s.points.unshift({ id: randomUUID(), memberId, orderId, delta, reason, createdAt: new Date().toISOString() });
 }
 
-function release(s: Store, order: Order): void {
+/** Mirrors _refund_order_points: give back points an order spent, keeping the expiry rule. */
+function refundOrderPoints(s: Store, order: Order, points: number, reason: string, now: Date): void {
+  if (!order.memberId || points <= 0) return;
+  const source = s.points
+    .filter((p) => p.orderId === order.id && p.kind === 'redeem' && p.sourceExpiresAt)
+    .map((p) => p.sourceExpiresAt!)
+    .sort()
+    .pop();
+  addPoints(s, order.memberId, points, reason, order.id, { kind: 'refund', expiresAt: refundExpiry(source ?? null, now), now });
+}
+
+function release(s: Store, order: Order, now: Date): void {
   s.reservations = s.reservations.filter((r) => r.orderId !== order.id);
-  if (order.memberId && order.pointsUsed > 0) addPoints(s, order.memberId, order.pointsUsed, `訂單 ${order.number} 未付款，退回折抵點數`, order.id);
   order.status = 'cancelled';
+  refundOrderPoints(s, order, order.pointsUsed, `訂單 ${order.number} 未付款，退回折抵點數`, now);
 }
 
 function sweepExpired(s: Store, now = new Date()): number {
   let n = 0;
   for (const o of s.orders) {
     if (o.status === 'pending_payment' && o.expiresAt && new Date(o.expiresAt) < now) {
-      release(s, o);
+      release(s, o, now);
       n += 1;
     }
   }
@@ -248,6 +333,7 @@ export const memoryRepo: Repo = {
     const member = s.members.find((m) => m.id === input.memberId);
     if (!member) return { ok: false, code: 'PRODUCT_UNAVAILABLE', message: '請先登入' };
 
+    expireMember(s, member.id, new Date());
     const locationId = resolveStoreLocationId(s.locations);
     const priced: { product: Product; qty: number }[] = [];
     for (const line of lines) {
@@ -299,7 +385,7 @@ export const memoryRepo: Repo = {
       items: priced.map(({ product, qty }) => ({ productId: product.id, name: product.name, qty, unitPrice: product.price })),
     };
     s.orders.unshift(order);
-    if (quote.pointsUsed > 0) addPoints(s, member.id, -quote.pointsUsed, `訂單 ${order.number} 折抵`, order.id);
+    if (quote.pointsUsed > 0) addPoints(s, member.id, -quote.pointsUsed, `訂單 ${order.number} 折抵`, order.id, { kind: 'redeem' });
     return { ok: true, order: clone(order) };
   },
 
@@ -326,6 +412,18 @@ export const memoryRepo: Repo = {
     return sweepExpired(db(), now);
   },
 
+  async cancelOrder(orderId, memberId): Promise<CancelOrderResult> {
+    const s = db();
+    const order = s.orders.find((o) => o.id === orderId && o.memberId === memberId);
+    if (!order) return { ok: false, reason: 'NOT_FOUND' };
+    if (order.status === 'cancelled') return { ok: true, alreadyCancelled: true };
+    if (order.status !== 'pending_payment') return { ok: false, reason: 'NOT_PENDING' };
+    s.reservations = s.reservations.filter((r) => r.orderId !== order.id);
+    order.status = 'cancelled';
+    refundOrderPoints(s, order, order.pointsUsed, `訂單 ${order.number} 取消，退回折抵點數`, new Date());
+    return { ok: true, alreadyCancelled: false };
+  },
+
   async findMemberByPhone(phone) {
     const m = db().members.find((x) => x.phone === phone);
     return m ? clone(m) : null;
@@ -343,7 +441,14 @@ export const memoryRepo: Repo = {
   },
 
   async listPointEntries(memberId) {
-    return clone(db().points.filter((p) => p.memberId === memberId));
+    const s = db();
+    expireMember(s, memberId, new Date());
+    return clone(s.points.filter((p) => p.memberId === memberId));
+  },
+
+  async expirePoints(now = new Date()) {
+    const s = db();
+    return s.members.reduce((sum, m) => sum + expireMember(s, m.id, now), 0);
   },
 
   async listNotifications(memberId) {

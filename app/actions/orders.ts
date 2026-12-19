@@ -1,9 +1,10 @@
 'use server';
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import type { CreateOrderErrorCode } from '@/types/contracts';
 import { getRepo } from '@/lib/data';
-import { getSession } from '@/lib/auth/session';
+import { getSession, requireRole } from '@/lib/auth/session';
 import { readCart, writeCart } from '@/lib/cart/cookie';
 
 export type CheckoutState = { error: string; code?: CreateOrderErrorCode | 'AUTH' | 'INVALID'; slug?: string } | null;
@@ -35,4 +36,21 @@ export async function createOrder(_prev: CheckoutState, formData: FormData): Pro
   if (!result.ok) return { error: result.message, code: result.code, slug: result.slug };
   await writeCart([]);
   redirect(`/checkout/pay?order=${result.order.id}`);
+}
+
+const cancelSchema = z.object({ orderId: z.string().uuid() });
+
+/**
+ * US-04.4 AC-3: the member cancels their own order while the transfer is still
+ * pending. The hold is released and spent points come back exactly once.
+ * Redirects to the order page with ?cancel=ok | already | NOT_PENDING | NOT_FOUND.
+ */
+export async function cancelOrder(formData: FormData): Promise<void> {
+  const parsed = cancelSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect('/account');
+  const { orderId } = parsed.data;
+  const member = await requireRole(['customer', 'staff', 'admin'], `/account/orders/${orderId}`);
+  const res = await getRepo().cancelOrder(orderId, member.id);
+  revalidatePath('/', 'layout');
+  redirect(`/account/orders/${orderId}?cancel=${res.ok ? (res.alreadyCancelled ? 'already' : 'ok') : res.reason}`);
 }

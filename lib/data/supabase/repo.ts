@@ -12,7 +12,7 @@ import type {
   ProductWithStock,
   StockAdjustment,
 } from '@/types/domain';
-import type { CommitResult, CreateOrderResult, RedeemResult } from '@/types/contracts';
+import type { CancelOrderResult, CommitResult, CreateOrderResult, RedeemResult } from '@/types/contracts';
 import { createServerSupabase, createServiceSupabase } from '@/lib/data/supabase/server';
 import type { AdminOrderRow, Repo } from '../repo';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
@@ -159,6 +159,14 @@ export const supabaseRepo: Repo = {
     return must(await createServiceSupabase().rpc('release_expired')) as number;
   },
 
+  async cancelOrder(orderId): Promise<CancelOrderResult> {
+    // Runs as the signed-in member; cancel_order only finds the caller's own orders.
+    const sb = await createServerSupabase();
+    const res = must(await sb.rpc('cancel_order', { p_order: orderId })) as Row;
+    if (!res.ok) return { ok: false, reason: res.reason as 'NOT_FOUND' | 'NOT_PENDING' };
+    return { ok: true, alreadyCancelled: Boolean(res.already) };
+  },
+
   async findMemberByPhone(phone) {
     const sb = await createServerSupabase();
     const { data } = await sb.from('members').select('*').eq('phone', phone).maybeSingle();
@@ -186,8 +194,16 @@ export const supabaseRepo: Repo = {
       orderId: (r.order_id as string | null) ?? null,
       delta: r.delta as number,
       reason: r.reason as string,
+      kind: r.kind as PointEntry['kind'],
       createdAt: r.created_at as string,
+      expiresAt: (r.expires_at as string | null) ?? null,
+      remaining: (r.remaining as number | null) ?? null,
+      sourceExpiresAt: (r.source_expires_at as string | null) ?? null,
     }));
+  },
+
+  async expirePoints() {
+    return must(await createServiceSupabase().rpc('expire_points')) as number;
   },
 
   async listNotifications(memberId): Promise<Notification[]> {

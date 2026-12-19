@@ -59,7 +59,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `earns 1 point per NT$100 paid` | 在 #23（US-04.3）補一條累點 AC |
 | `rejects non-integer prices…`、`formatTWD` | 專案憲法「金額為整數」的領域規則測試，維持現名 |
 | `rejects a confirmation whose amount differs from the order`、`only staff can confirm a transfer` | 在 #40（32.3）補「金額不符」「非店員」的異常 AC |
-| `mobile-ux.spec.ts`（375px、44px 觸控） | 非功能需求（ARCHITECTURE §6），維持現名 |
+| `mobile-ux.spec.ts`（375px、44px 觸控、後台選單不換行） | 非功能需求（ARCHITECTURE §6），維持現名 |
 | `checkout stepper position`（結帳步驟條位置） | 介面導覽提示，無對應 AC，維持現名 |
 | `supabase/tests/database/*.sql`（pgTAP） | 斷言描述尚未標 AC，之後改動時再補 |
 

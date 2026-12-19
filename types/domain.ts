@@ -170,3 +170,20 @@ export interface ReturnRecord {
   createdAt: string;
   items: ReturnItem[];
 }
+
+/** One question and answer from the AI customer service (spec 22.1, 22.10). Text is already PII-masked. */
+export interface ChatTurn {
+  id: string;
+  sessionId: string;
+  memberId: string | null;
+  question: string;
+  answer: string;
+  intent: string;
+  tier: 0 | 1 | 2 | 3;
+  needsFollowup: boolean;
+  latencyMs: number | null;
+  followedUpAt: string | null;
+  createdAt: string;
+}
+
+export type NewChatTurn = Omit<ChatTurn, 'id' | 'followedUpAt' | 'createdAt'>;

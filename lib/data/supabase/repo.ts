@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
+  ChatTurn,
   InventoryLot,
   Location,
   Member,
@@ -53,6 +54,22 @@ function toProduct(r: Row): Product {
     imageUrl: (r.image_url as string | null) ?? null,
     status: r.status as Product['status'],
     isActive: r.is_active as boolean,
+  };
+}
+
+function toChatTurn(r: Row): ChatTurn {
+  return {
+    id: r.id as string,
+    sessionId: r.session_id as string,
+    memberId: (r.member_id as string | null) ?? null,
+    question: r.question as string,
+    answer: r.answer as string,
+    intent: r.intent as string,
+    tier: r.tier as ChatTurn['tier'],
+    needsFollowup: r.needs_followup as boolean,
+    latencyMs: (r.latency_ms as number | null) ?? null,
+    followedUpAt: (r.followed_up_at as string | null) ?? null,
+    createdAt: r.created_at as string,
   };
 }
 
@@ -439,6 +456,34 @@ export const supabaseRepo: Repo = {
     const sb = await createServerSupabase();
     const rows = must(await sb.from('orders').select(`${ORDER_SELECT}, members(display_name)`).order('created_at', { ascending: false }).limit(100)) as Row[];
     return rows.map((r) => ({ order: toOrder(r), customerName: ((r.members as Row | null)?.display_name as string) || '會員' }));
+  },
+
+  async logChatTurn(turn) {
+    // Service role only (see the migration): the caller already rate-limited and resolved the member.
+    must(
+      await createServiceSupabase().rpc('log_chat_turn', {
+        p_session: turn.sessionId,
+        p_member: turn.memberId,
+        p_question: turn.question,
+        p_answer: turn.answer,
+        p_intent: turn.intent,
+        p_tier: turn.tier,
+        p_needs_followup: turn.needsFollowup,
+        p_latency_ms: turn.latencyMs ?? 0,
+      }),
+    );
+  },
+
+  async listChatTurns(opts = {}) {
+    const sb = await createServerSupabase();
+    let q = sb.from('chat_turns').select('*').order('created_at', { ascending: false }).limit(opts.limit ?? 200);
+    if (opts.followupOnly) q = q.eq('needs_followup', true).is('followed_up_at', null);
+    return (must(await q) as Row[]).map(toChatTurn);
+  },
+
+  async markChatFollowedUp(turnId) {
+    const sb = await createServerSupabase();
+    return must(await sb.rpc('mark_chat_followed_up', { p_turn: turnId })) as boolean;
   },
 };
 

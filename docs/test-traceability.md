@@ -31,6 +31,18 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[31.6][AC-4]` 逾期時冷凍品不退款，常溫禮盒與小物退款並調整點數 | #37 | `tests/unit/refunds.test.ts`、`supabase/tests/database/pickup-deadline.test.sql` |
 | `[US-04.1][AC-1]` 手機號碼正規化與遮罩 | #21 | `tests/unit/rules.test.ts` |
 | `[3.3][AC-1]` 會員訂單進度（成立、入帳、可取貨、已取貨；取消不顯示） | #22 | `tests/unit/front-progress.test.ts` |
+| `[22.1][AC-1]` `[22.1][AC-2]` 小約用共用 FAQ 回答固定問題、問候附快捷按鈕 | Epic 22 | `tests/unit/chat.test.ts` |
+| `[22.1][AC-3]` `[22.1][AC-4]` 輸入長度上限、每位訪客限流、擋下改寫指令的訊息 | Epic 22 | `tests/unit/chat.test.ts` |
+| `[22.1][AC-1]` `[22.1][AC-3]` 伺服器記錄訪客對話；anon 與會員不能直接呼叫 log_chat_turn | Epic 22 | `supabase/tests/database/chat.test.sql` |
+| `[22.2][AC-1]` `[22.2][AC-2]` 價格、份量、加熱、過敏原、庫存直接取自商品資料 | Epic 22 | `tests/unit/chat.test.ts` |
+| `[22.2][AC-3]` 只查本人訂單，不承認他人訂單存在 | Epic 22 | `tests/unit/chat.test.ts` |
+| `[22.2][AC-4]` 轉帳截圖文字對到本人待轉帳訂單，不改訂單狀態 | Epic 22 | `tests/unit/chat.test.ts` |
+| `[22.3][AC-1]` `[22.3][AC-2]` 客訴、要求真人、連續答不出來時轉真人並標記待跟進；只有門市能結案 | Epic 22 | `tests/unit/chat.test.ts`、`supabase/tests/database/chat.test.sql` |
+| `[22.5][AC-1]` `[22.5][AC-2]` 小約浮動按鈕與對話框、結帳流程不顯示 | Epic 22 | `tests/e2e/chat.spec.ts` |
+| `[22.6][AC-1]` 未登入查訂單、點數、轉帳截圖時引導登入 | Epic 22 | `tests/unit/chat.test.ts` |
+| `[22.8][AC-1]` `[22.8][AC-2]` `[22.8][AC-3]` 讀出人數與預算、配湯品主菜主食、超出預算時說明 | Epic 22 | `tests/unit/chat.test.ts` |
+| `[22.10][AC-1]` `[22.10][AC-2]` `[22.10][AC-3]` 客服統計、紀錄遮罩個資、門市結案待跟進一次 | Epic 22 | `tests/unit/chat.test.ts`、`supabase/tests/database/chat.test.sql`、`tests/e2e/chat.spec.ts` |
+| `[22.12][AC-1]` 轉真人一定附 LINE 官方帳號連結 | Epic 22 | `tests/unit/chat.test.ts` |
 | `[US-04.3][AC-1]` 點數帳本、12 個月到期、每日到期只處理一次 | #23 | `tests/unit/points.test.ts`、`tests/unit/memory-repo.test.ts`、`supabase/tests/database/points.test.sql` |
 | `[US-04.3][AC-2]` 沒有點數紀錄時顯示空狀態 | #23 | `tests/unit/memory-repo.test.ts` |
 | `[US-04.3][AC-3]` 其他會員讀不到點數帳本 | #23 | `supabase/tests/database/points.test.sql` |

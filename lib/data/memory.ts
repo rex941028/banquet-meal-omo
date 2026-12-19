@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomInt, randomUUID } from 'node:crypto';
 import type {
+  ChatTurn,
   InventoryLot,
   Location,
   Member,
@@ -79,6 +80,7 @@ interface Store {
   adjustments: StockAdjustment[];
   payments: Set<string>;
   orderSeq: number;
+  chatTurns: ChatTurn[];
 }
 
 function createStore(): Store {
@@ -98,6 +100,7 @@ function createStore(): Store {
     adjustments: [],
     payments: new Set(),
     orderSeq: 0,
+    chatTurns: [],
   };
 }
 
@@ -874,5 +877,23 @@ export const memoryRepo: Repo = {
     const s = db();
     sweepExpired(s);
     return s.orders.map((o) => ({ order: clone(o), customerName: s.members.find((m) => m.id === o.memberId)?.displayName ?? '會員' }));
+  },
+
+  async logChatTurn(turn) {
+    db().chatTurns.push({ ...turn, id: randomUUID(), followedUpAt: null, createdAt: new Date().toISOString() });
+  },
+
+  async listChatTurns(opts = {}) {
+    const rows = db()
+      .chatTurns.filter((t) => !opts.followupOnly || (t.needsFollowup && !t.followedUpAt))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return structuredClone(rows.slice(0, opts.limit ?? 200));
+  },
+
+  async markChatFollowedUp(turnId) {
+    const turn = db().chatTurns.find((t) => t.id === turnId);
+    if (!turn || turn.followedUpAt) return false;
+    turn.followedUpAt = new Date().toISOString();
+    return true;
   },
 };

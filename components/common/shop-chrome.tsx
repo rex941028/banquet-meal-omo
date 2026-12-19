@@ -5,6 +5,7 @@ import { isDemo } from '@/lib/env';
 import { IconCart } from './icons';
 import { TabBar } from './tab-bar';
 import { SiteFooter } from './site-footer';
+import { ChatWidget } from '@/components/features/chat/chat-widget';
 
 /** Storefront frame: header, demo-mode strip and the phone tab bar. */
 export async function ShopChrome({ children }: { children: React.ReactNode }) {
@@ -40,6 +41,7 @@ export async function ShopChrome({ children }: { children: React.ReactNode }) {
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-5 pt-4 pb-10">{children}</main>
       <SiteFooter />
       <TabBar cartCount={count} />
+      <ChatWidget />
     </div>
   );
 }

@@ -6,19 +6,19 @@ select plan(10);
 set local role authenticated;
 set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
 select lives_ok(
-  $$ select public.place_order('[{"slug":"fo-tiao-qiang","qty":1}]', false) $$,
+  $$ select public.place_order('[{"slug":"ec-sp-004","qty":1}]', false) $$,
   'a member can place an order');
 
 -- Anonymous visitors
 reset role;
 set local role anon;
 set local request.jwt.claim.sub = '';
-select is((select count(*)::int from public.products), 19, '[31.1][AC-1] anon sees only the 19 active products (4 demo + 15 Verbum)');
+select is((select count(*)::int from public.products), 17, '[31.1][AC-1] anon sees only the 17 active products (2 demo + 15 Verbum)');
 select is((select count(*)::int from public.orders), 0, 'anon cannot read orders');
 select is((select count(*)::int from public.members), 0, 'anon cannot read members');
 select is((select count(*)::int from public.inventory_lots), 0, 'anon cannot read lot details');
 select throws_ok(
-  $$ select public.place_order('[{"slug":"fo-tiao-qiang","qty":1}]', false) $$,
+  $$ select public.place_order('[{"slug":"ec-sp-004","qty":1}]', false) $$,
   '42501', null, 'anon cannot call place_order');
 
 -- Another member (the store clerk acting as a shopper) cannot see 小美's order or profile
@@ -36,7 +36,7 @@ set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
 select throws_ok($$ update public.members set points = 99999 $$, '42501', null, 'members cannot edit points');
 update public.inventory_lots set qty = 999;
 reset role;
-select is((select qty from public.inventory_lots where id = 'lot-1'), 10, 'members cannot edit stock');
+select is((select qty from public.inventory_lots where id = 'lot-4'), 9, 'members cannot edit stock');
 
 select * from finish();
 rollback;

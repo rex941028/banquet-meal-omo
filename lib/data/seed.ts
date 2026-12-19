@@ -14,26 +14,6 @@ export const SEED_LOCATIONS: Location[] = [
 
 export const SEED_PRODUCTS: Product[] = [
   {
-    id: '11111111-0000-4000-8000-000000000001',
-    slug: 'fo-tiao-qiang',
-    name: '佛跳牆',
-    category: '湯品',
-    description: '干貝、鮑魚、豬腳與芋頭慢燉，宴席上最先被舀空的那一甕。',
-    price: 1280,
-    servings: '4–6 人份',
-    netWeightG: 1800,
-    ingredients: ['豬腳', '芋頭', '干貝', '鮑魚', '香菇', '栗子', '排骨', '高湯'],
-    allergens: ['甲殼類', '軟體動物'],
-    storage: '冷凍 −18°C 以下保存',
-    shelfLifeDays: 365,
-    heating: ['冷藏解凍 12 小時，或連袋放入冷水 1 小時', '倒入鍋中，中火加熱至沸騰', '轉小火續煮 10 分鐘即可上桌'],
-    nutrition: '',
-    tone: '#8E3B2A',
-    imageUrl: null,
-    status: 'ready',
-    isActive: true,
-  },
-  {
     id: '11111111-0000-4000-8000-000000000002',
     slug: 'hong-xun-mi-gao',
     name: '紅蟳米糕',
@@ -74,26 +54,6 @@ export const SEED_PRODUCTS: Product[] = [
     isActive: true,
   },
   {
-    id: '11111111-0000-4000-8000-000000000004',
-    slug: 'yu-chi-geng',
-    name: '魚翅羹',
-    category: '湯品',
-    description: '高湯勾芡、蟹肉與蛋花，宴席開場的那一碗。',
-    price: 680,
-    servings: '4 人份',
-    netWeightG: 1500,
-    ingredients: ['高湯', '蟹肉', '筍絲', '香菇', '蛋', '太白粉'],
-    allergens: ['甲殼類', '蛋'],
-    storage: '冷凍 −18°C 以下保存',
-    shelfLifeDays: 180,
-    heating: ['冷藏解凍 8 小時', '倒入鍋中中火加熱並持續攪拌', '沸騰後轉小火 3 分鐘'],
-    nutrition: '',
-    tone: '#7A5230',
-    imageUrl: null,
-    status: 'ready',
-    isActive: true,
-  },
-  {
     id: '11111111-0000-4000-8000-000000000005',
     slug: 'wu-liu-ju',
     name: '五柳枝',
@@ -118,15 +78,10 @@ export const SEED_PRODUCTS: Product[] = [
 
 /** Lots per product per location; expiry offsets keep FEFO meaningful in demos. */
 export const SEED_LOTS: (Omit<InventoryLot, 'expiresOn'> & { expiresInDays: number })[] = [
-  { id: 'lot-1', productId: SEED_PRODUCTS[0]!.id, locationId: WAREHOUSE_ID, lotNo: 'FTQ-A01', qty: 10, expiresInDays: 300 },
-  { id: 'lot-2', productId: SEED_PRODUCTS[0]!.id, locationId: WAREHOUSE_ID, lotNo: 'FTQ-A02', qty: 4, expiresInDays: 200 },
-  { id: 'lot-3', productId: SEED_PRODUCTS[0]!.id, locationId: STORE_ID, lotNo: 'FTQ-S01', qty: 4, expiresInDays: 180 },
-  { id: 'lot-4', productId: SEED_PRODUCTS[1]!.id, locationId: WAREHOUSE_ID, lotNo: 'HXM-A01', qty: 9, expiresInDays: 150 },
-  { id: 'lot-5', productId: SEED_PRODUCTS[1]!.id, locationId: STORE_ID, lotNo: 'HXM-S01', qty: 3, expiresInDays: 120 },
-  { id: 'lot-6', productId: SEED_PRODUCTS[2]!.id, locationId: WAREHOUSE_ID, lotNo: 'DPR-A01', qty: 1, expiresInDays: 150 },
-  { id: 'lot-7', productId: SEED_PRODUCTS[2]!.id, locationId: STORE_ID, lotNo: 'DPR-S01', qty: 1, expiresInDays: 140 },
-  { id: 'lot-8', productId: SEED_PRODUCTS[3]!.id, locationId: WAREHOUSE_ID, lotNo: 'YCG-A01', qty: 12, expiresInDays: 160 },
-  { id: 'lot-9', productId: SEED_PRODUCTS[3]!.id, locationId: STORE_ID, lotNo: 'YCG-S01', qty: 3, expiresInDays: 150 },
+  { id: 'lot-4', productId: '11111111-0000-4000-8000-000000000002', locationId: WAREHOUSE_ID, lotNo: 'HXM-A01', qty: 9, expiresInDays: 150 },
+  { id: 'lot-5', productId: '11111111-0000-4000-8000-000000000002', locationId: STORE_ID, lotNo: 'HXM-S01', qty: 3, expiresInDays: 120 },
+  { id: 'lot-6', productId: '11111111-0000-4000-8000-000000000003', locationId: WAREHOUSE_ID, lotNo: 'DPR-A01', qty: 1, expiresInDays: 150 },
+  { id: 'lot-7', productId: '11111111-0000-4000-8000-000000000003', locationId: STORE_ID, lotNo: 'DPR-S01', qty: 1, expiresInDays: 140 },
   ...VERBUM_LOTS,
 ];
 

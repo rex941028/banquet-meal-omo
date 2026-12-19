@@ -1,5 +1,6 @@
 'use client';
 import { useActionState, useState } from 'react';
+import { PRODUCT_CATEGORIES } from '@/lib/products/categories';
 import type { Product, StorageType } from '@/types/domain';
 import { STORAGE_TYPE_LABEL } from '@/lib/returns/rules';
 import { saveProduct, type FormState } from '@/app/actions/admin';
@@ -69,7 +70,7 @@ export function ProductForm({ product }: { product: Product }) {
             <div>
               <Label htmlFor="category">分類</Label>
               <Select id="category" name="category" defaultValue={product.category}>
-                {['湯品', '主食', '主菜', '甜點'].map((c) => (
+                {PRODUCT_CATEGORIES.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
               </Select>

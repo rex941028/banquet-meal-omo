@@ -24,10 +24,10 @@ describe('demo data driver mirrors the database functions', () => {
   });
 
   it('[31.2][AC-1] sells only store stock, paid by transfer, with no shipping fee', async () => {
-    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.available).toBe(4);
-    const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 1 }] }));
-    expect(res.ok && res.order).toMatchObject({ paymentMethod: 'transfer', pickupLocationId: STORE_ID, subtotal: 1280, total: 1280 });
-    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.available).toBe(3);
+    expect((await memoryRepo.getProduct('ec-sp-004'))?.available).toBe(20);
+    const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'ec-sp-004', qty: 1 }] }));
+    expect(res.ok && res.order).toMatchObject({ paymentMethod: 'transfer', pickupLocationId: STORE_ID, subtotal: 2680, total: 2680 });
+    expect((await memoryRepo.getProduct('ec-sp-004'))?.available).toBe(19);
   });
 
   it('[31.2][AC-1] holds stock for 24 hours while the transfer is pending', async () => {
@@ -38,15 +38,15 @@ describe('demo data driver mirrors the database functions', () => {
   });
 
   it('[31.3][AC-1] consumes the earliest reserved batch first when the transfer is confirmed', async () => {
-    const held = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 3 }] }));
+    const held = await memoryRepo.placeOrder(order({ lines: [{ slug: 'ec-sp-004', qty: 3 }] }));
     if (!held.ok) throw new Error(held.message);
     const paid = await confirm(held.order.id, held.order.total);
     expect(paid).toMatchObject({ ok: true, order: { status: 'ready_for_pickup', expiresAt: null } });
-    expect((await memoryRepo.listLots()).find((lot) => lot.id === 'lot-3')?.qty).toBe(1);
+    expect((await memoryRepo.listLots()).find((lot) => lot.id === 'lot-ec-sp-004-s')?.qty).toBe(17);
   });
 
   it('[32.3][AC-2] confirms a transfer once, then reports duplicates', async () => {
-    const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 2 }] }));
+    const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'ec-sp-004', qty: 2 }] }));
     if (!res.ok) throw new Error(res.message);
     const a = await confirm(res.order.id, res.order.total);
     const b = await confirm(res.order.id, res.order.total);
@@ -56,7 +56,7 @@ describe('demo data driver mirrors the database functions', () => {
     expect(b.ok && b.order.pickupToken).toBe(a.ok && a.order.pickupToken);
     expect((await memoryRepo.listPointEntries(shopper.id)).filter((entry) => entry.orderId === res.order.id)).toHaveLength(1);
     expect((await memoryRepo.listNotifications(shopper.id)).filter((notice) => notice.orderId === res.order.id)).toHaveLength(1);
-    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.availableByLocation[STORE_ID]).toBe(2);
+    expect((await memoryRepo.getProduct('ec-sp-004'))?.availableByLocation[STORE_ID]).toBe(18);
   });
 
   it('rejects a confirmation whose amount differs from the order', async () => {
@@ -72,7 +72,7 @@ describe('demo data driver mirrors the database functions', () => {
   });
 
   it('[31.2][AC-2] releases expired holds and refunds points', async () => {
-    const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 1 }], usePoints: true }));
+    const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'ec-sp-004', qty: 1 }], usePoints: true }));
     if (!res.ok) throw new Error(res.message);
     expect((await memoryRepo.getMember(shopper.id))?.points).toBe(120 - res.order.pointsUsed);
     const later = new Date(Date.now() + 25 * 60 * 60_000);
@@ -82,7 +82,7 @@ describe('demo data driver mirrors the database functions', () => {
   });
 
   it('[32.2][AC-3] redeems a pickup once and reports a second scan', async () => {
-    const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'yu-chi-geng', qty: 1 }] }));
+    const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'ec-sp-003', qty: 1 }] }));
     if (!res.ok) throw new Error(res.message);
     expect((await memoryRepo.redeemPickup('000000', STORE_ID, staff.id)).status).toBe('not_found');
     const paid = await confirm(res.order.id, res.order.total);

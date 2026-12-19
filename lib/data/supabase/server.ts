@@ -21,7 +21,7 @@ export async function createServerSupabase(): Promise<SupabaseClient> {
 }
 
 /**
- * Service-role client: bypasses RLS. Only for the ECPay notify Route Handler
+ * Service-role client: bypasses RLS. Only for the expire-orders cron Route Handler
  * and the expiry cron (docs/ARCHITECTURE.md §3, principle 3).
  */
 export function createServiceSupabase(): SupabaseClient {

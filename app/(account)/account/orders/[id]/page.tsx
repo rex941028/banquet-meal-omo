@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { getRepo } from '@/lib/data';
 import { requireRole } from '@/lib/auth/session';
 import { formatDateTime, formatTWD } from '@/lib/utils';
-import { CHANNEL_LABEL, STATUS_LABEL, STATUS_TONE, orderTimeline } from '@/lib/orders/status';
+import { STATUS_LABEL, STATUS_TONE, orderTimeline } from '@/lib/orders/status';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
 import { buttonClass } from '@/components/ui/button';
@@ -30,9 +30,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
       {order.status === 'pending_payment' ? (
         <Card>
-          <p>尚未付款，商品保留到 {order.expiresAt ? formatDateTime(order.expiresAt) : ''}。</p>
+          <p>等待轉帳確認，商品保留到 {order.expiresAt ? formatDateTime(order.expiresAt) : ''}。</p>
           <Link href={`/checkout/pay?order=${order.id}`} className={buttonClass('primary', 'md', 'w-full')}>
-            前往付款
+            查看轉帳資訊
           </Link>
         </Card>
       ) : null}
@@ -84,36 +84,19 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <span>{formatTWD(i.unitPrice * i.qty)}</span>
           </div>
         ))}
-        <div className="flex justify-between border-t border-border pt-1.5 text-sm">
-          <span>運費</span>
-          <span>{order.shippingFee ? formatTWD(order.shippingFee) : '免運'}</span>
-        </div>
-        {order.discount ? (
-          <div className="flex justify-between text-sm">
-            <span>宴席限定優惠</span>
-            <span>−{formatTWD(order.discount)}</span>
-          </div>
-        ) : null}
         {order.pointsUsed ? (
-          <div className="flex justify-between text-sm">
+          <div className="flex justify-between border-t border-border pt-1.5 text-sm">
             <span>點數折抵</span>
             <span>−{formatTWD(order.pointsUsed)}</span>
           </div>
         ) : null}
-        <div className="flex justify-between font-bold">
+        <div className="flex justify-between border-t border-border pt-1.5 font-bold">
           <span>實付</span>
           <span>{formatTWD(order.total)}</span>
         </div>
         <p className="text-[13px] text-muted">
-          來源：{CHANNEL_LABEL[order.channel]}・下單時間 {formatDateTime(order.createdAt)}
+          會館門市自取・轉帳付款・下單時間 {formatDateTime(order.createdAt)}
         </p>
-        {order.shippingAddress ? (
-          <p className="text-[13px] text-muted">
-            收件：{order.shippingAddress.recipient}・{order.shippingAddress.city}
-            {order.shippingAddress.district}
-            {order.shippingAddress.line}
-          </p>
-        ) : null}
       </Card>
       <Link href="/account" className={buttonClass('secondary', 'md')}>
         回會員中心

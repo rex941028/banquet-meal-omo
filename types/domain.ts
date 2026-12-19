@@ -1,18 +1,13 @@
 // Domain types shared by every package. Money is always integer TWD.
 
 export type Role = 'customer' | 'staff' | 'admin';
-export type Channel = 'online' | 'qr' | 'store';
-export type Fulfillment = 'delivery' | 'pickup';
-export type PaymentMethod = 'card' | 'atm' | 'cvs';
+/** Orders are paid by bank transfer and confirmed by staff (spec 31.2, 32.3). */
+export type PaymentMethod = 'transfer';
 export type LocationType = 'warehouse' | 'store';
 export type ProductStatus = 'draft' | 'ready';
 
 export type OrderStatus =
   | 'pending_payment'
-  | 'paid'
-  | 'preparing'
-  | 'shipped'
-  | 'delivered'
   | 'ready_for_pickup'
   | 'picked_up'
   | 'cancelled'
@@ -59,16 +54,6 @@ export interface InventoryLot {
   qty: number;
 }
 
-export interface BanquetEvent {
-  id: string;
-  venue: string;
-  coupleName: string;
-  eventDate: string;
-  discountAmount: number;
-  validUntil: string;
-  featuredSlugs: string[];
-}
-
 export interface Member {
   id: string;
   phone: string;
@@ -84,31 +69,18 @@ export interface OrderItem {
   unitPrice: number;
 }
 
-export interface ShippingAddress {
-  recipient: string;
-  city: string;
-  district: string;
-  line: string;
-}
-
 export interface Order {
   id: string;
   number: string;
   memberId: string | null;
-  channel: Channel;
-  eventId: string | null;
-  fulfillment: Fulfillment;
   status: OrderStatus;
   paymentMethod: PaymentMethod | null;
   subtotal: number;
-  shippingFee: number;
-  discount: number;
   pointsUsed: number;
   total: number;
   pickupLocationId: string | null;
   pickupToken: string | null;
   pickedUpAt: string | null;
-  shippingAddress: ShippingAddress | null;
   createdAt: string;
   expiresAt: string | null;
   items: OrderItem[];
@@ -126,7 +98,7 @@ export interface PointEntry {
 export interface Notification {
   id: string;
   memberId: string;
-  kind: 'order_paid' | 'ready_for_pickup' | 'shipped';
+  kind: 'ready_for_pickup';
   orderId: string | null;
   createdAt: string;
 }

@@ -15,8 +15,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           items={[
             { href: '/admin/products', label: '商品' },
             { href: '/admin/inventory', label: '庫存與批號' },
-            { href: '/admin/orders', label: '訂單' },
-            { href: '/admin/events', label: '宴席場次與 QR' },
+            { href: '/admin/orders', label: '訂單與入帳' },
           ]}
         />
       </aside>

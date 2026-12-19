@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { payInDemo, signIn } from './helpers';
+import { confirmTransferAsAdmin, placeTransferOrder, signIn, switchAccount } from './helpers';
 
-// Journey 1 (ARCHITECTURE §7): browse → cart → checkout → payment → order placed.
-test('online purchase with frozen delivery', async ({ page }) => {
+// Journey 1 (spec 31.1, 31.2, 11.5): browse → cart → checkout → transfer → staff confirm → pickup QR.
+test('online purchase paid by bank transfer', async ({ page }) => {
   await page.goto('/products/hong-xun-mi-gao');
   await expect(page.getByRole('heading', { name: '紅蟳米糕' })).toBeVisible();
   await expect(page.getByText('食品標示')).toBeVisible();
@@ -13,29 +13,28 @@ test('online purchase with frozen delivery', async ({ page }) => {
   await page.getByRole('link', { name: '前往結帳' }).click();
   await signIn(page, '0911222333');
   await expect(page.getByText(/已驗證 0911-\*\*\*-333/)).toBeVisible();
+  await expect(page.getByText('銀行轉帳', { exact: true })).toBeVisible();
+  await expect(page.getByText('NT$880').last()).toBeVisible();
 
-  // US-3.3: only frozen delivery and store pickup are offered.
-  await expect(page.getByRole('radio')).toHaveCount(2 + 3);
-  await page.getByLabel('收件人').fill('陳媽媽');
-  await page.getByLabel('地址').fill('中正路 100 號');
-  await expect(page.getByText('NT$1,060').last()).toBeVisible();
-  await payInDemo(page);
+  const order = await placeTransferOrder(page);
+  await expect(page.getByText('NT$880')).toBeVisible();
 
-  await expect(page.getByRole('heading', { name: '付款成功' })).toBeVisible();
-  await page.getByRole('link', { name: '查看訂單' }).click();
-  await expect(page.getByText('已付款').first()).toBeVisible();
-  await expect(page.getByText('來源：線上')).toBeVisible();
+  await confirmTransferAsAdmin(page, order.number);
+
+  await switchAccount(page, '0911222333', `/checkout/result?order=${order.id}`);
+  await expect(page.getByRole('heading', { name: '已確認入帳' })).toBeVisible();
+  await page.getByRole('link', { name: '查看取貨 QR' }).click();
+  await expect(page.locator('strong.tracking-\\[0\\.2em\\]')).toHaveText(/^\d{6}$/);
 });
 
-test('a failed payment keeps the hold and offers a retry (US-2 scenario 4)', async ({ page }) => {
+test('an unconfirmed order waits for the transfer (spec 31.2)', async ({ page }) => {
   await page.goto('/products/yu-chi-geng');
   await page.getByRole('button', { name: /加入購物車/ }).click();
   await expect(page.getByText('已加入購物車（1 份）', { exact: true })).toBeVisible();
   await page.goto('/checkout');
   await signIn(page, '0911222444');
-  await page.getByLabel('收件人').fill('測試');
-  await page.getByLabel('地址').fill('測試路 1 號');
-  await payInDemo(page, '失敗');
-  await expect(page.getByRole('heading', { name: '付款沒有成功' })).toBeVisible();
-  await expect(page.getByRole('link', { name: '重新付款' })).toBeVisible();
+  const order = await placeTransferOrder(page);
+  await page.goto(`/checkout/result?order=${order.id}`);
+  await expect(page.getByRole('heading', { name: '等待轉帳確認' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '查看轉帳資訊' })).toBeVisible();
 });

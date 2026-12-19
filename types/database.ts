@@ -23,21 +23,7 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "events": {
-                  Row: {
-                    "couple_name": string,"created_at": string,"discount_amount": number,"event_date": string,"featured_slugs": (string)[],"id": string,"valid_until": string,"venue": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "couple_name": string,"created_at"?: string,"discount_amount"?: number,"event_date": string,"featured_slugs"?: (string)[],"id": string,"valid_until": string,"venue": string
-                  }
-                  Update: {
-                    "couple_name"?: string,"created_at"?: string,"discount_amount"?: number,"event_date"?: string,"featured_slugs"?: (string)[],"id"?: string,"valid_until"?: string,"venue"?: string
-                  }
-                  Relationships: [
-                    
-                  ]
-                },"inventory_lots": {
+            "inventory_lots": {
                   Row: {
                     "expires_on": string,"id": string,"location_id": string,"lot_no": string,"product_id": string,"qty": number
                   }
@@ -145,23 +131,17 @@ isOneToOne: false
                   ]
                 },"orders": {
                   Row: {
-                    "channel": string,"created_at": string,"discount": number,"event_id": string | null,"expires_at": string | null,"fulfillment": string,"id": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_location_id": string | null,"pickup_token": string | null,"points_used": number,"shipping_address": Json | null,"shipping_fee": number,"status": string,"subtotal": number,"total": number
+                    "created_at": string,"expires_at": string | null,"id": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_location_id": string | null,"pickup_token": string | null,"points_used": number,"status": string,"subtotal": number,"total": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "channel": string,"created_at"?: string,"discount"?: number,"event_id"?: string | null,"expires_at"?: string | null,"fulfillment": string,"id"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"shipping_address"?: Json | null,"shipping_fee"?: number,"status": string,"subtotal": number,"total": number
+                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status": string,"subtotal": number,"total": number
                   }
                   Update: {
-                    "channel"?: string,"created_at"?: string,"discount"?: number,"event_id"?: string | null,"expires_at"?: string | null,"fulfillment"?: string,"id"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"shipping_address"?: Json | null,"shipping_fee"?: number,"status"?: string,"subtotal"?: number,"total"?: number
+                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status"?: string,"subtotal"?: number,"total"?: number
                   }
                   Relationships: [
                     {
-      foreignKeyName: "orders_event_id_fkey"
-      columns: ["event_id"]
-isOneToOne: false
-      referencedRelation: "events"
-      referencedColumns: ["id"]
-    },{
       foreignKeyName: "orders_member_id_fkey"
       columns: ["member_id"]
 isOneToOne: false
@@ -177,17 +157,23 @@ isOneToOne: false
                   ]
                 },"payments": {
                   Row: {
-                    "merchant_trade_no": string,"order_id": string,"raw": NonNullable<Json>,"received_at": string,"rtn_code": string,"trade_amount": number
+                    "amount": number,"confirmed_at": string,"confirmed_by": string | null,"method": string,"order_id": string,"reference_no": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "merchant_trade_no": string,"order_id": string,"raw"?: NonNullable<Json>,"received_at"?: string,"rtn_code": string,"trade_amount": number
+                    "amount": number,"confirmed_at"?: string,"confirmed_by"?: string | null,"method"?: string,"order_id": string,"reference_no": string
                   }
                   Update: {
-                    "merchant_trade_no"?: string,"order_id"?: string,"raw"?: NonNullable<Json>,"received_at"?: string,"rtn_code"?: string,"trade_amount"?: number
+                    "amount"?: number,"confirmed_at"?: string,"confirmed_by"?: string | null,"method"?: string,"order_id"?: string,"reference_no"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "payments_confirmed_by_fkey"
+      columns: ["confirmed_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "payments_order_id_fkey"
       columns: ["order_id"]
 isOneToOne: false
@@ -302,8 +288,8 @@ isOneToOne: false
             }[]
                            },
 "_compute_order_quote":
-{ Args: { "p_event_discount": number,"p_fulfillment": string,"p_member_points": number,"p_subtotal": number,"p_use_points": boolean }; Returns: {
-              "discount": number,"points_used": number,"shipping_fee": number,"total": number
+{ Args: { "p_member_points": number,"p_subtotal": number,"p_use_points": boolean }; Returns: {
+              "points_used": number,"total": number
             }[]
                            },
 "_deduct_order_reservations":
@@ -317,11 +303,11 @@ isOneToOne: false
               "expires_on": string,"free": number,"location_id": string,"lot_id": string,"product_id": string
             }[]
                            },
-"_location_for":
-{ Args: { "p_fulfillment": string }; Returns: string
-                           },
 "_next_order_number":
 { Args: { "p_prefix"?: string }; Returns: string
+                           },
+"_pickup_location":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "_points_earned_for":
 { Args: { "p_amount": number }; Returns: number
@@ -329,11 +315,8 @@ isOneToOne: false
 "adjust_stock":
 { Args: { "p_delta": number,"p_lot": string,"p_reason": string }; Returns: Json
                            },
-"advance_order":
-{ Args: { "p_order": string,"p_to": string }; Returns: Json
-                           },
-"commit_payment":
-{ Args: { "p_amount": number,"p_raw": Json,"p_trade_no": string }; Returns: Json
+"confirm_payment":
+{ Args: { "p_amount": number,"p_order": string }; Returns: Json
                            },
 "current_role_name":
 { Args: Record<PropertyKey, never>; Returns: string
@@ -345,10 +328,7 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "place_order":
-{ Args: { "p_address": Json,"p_channel"?: string,"p_event_id": string,"p_fulfillment": string,"p_lines": Json,"p_payment_method": string,"p_use_points": boolean }; Returns: Json
-                           },
-"pos_sale":
-{ Args: { "p_lines": Json,"p_location": string,"p_member_phone": string }; Returns: Json
+{ Args: { "p_lines": Json,"p_use_points": boolean }; Returns: Json
                            },
 "product_availability":
 { Args: Record<PropertyKey, never>; Returns: {

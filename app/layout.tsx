@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: { default: '喜宴好味｜喜宴招牌菜冷凍調理包', template: '%s｜喜宴好味' },
-  description: '婚宴會館的招牌菜做成冷凍調理包，線上訂購冷凍宅配，或到會館門市自取。',
+  description: '婚宴會館的招牌菜做成冷凍調理包，線上訂購、轉帳付款，到會館門市自取。',
 };
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#B4232A' };

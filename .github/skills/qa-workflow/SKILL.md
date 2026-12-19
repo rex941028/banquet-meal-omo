@@ -13,7 +13,7 @@ description: Run lint, type check, Vitest unit tests, and Playwright E2E tests, 
 3. **E2E tests (Playwright):**
    - Ensure the dev server and local Supabase (`npx supabase start`) are running.
    - Run `npx playwright test`; for failures, inspect traces and re-run only the failing spec: `npx playwright test <path>`.
-   - Required journeys: online purchase, wedding QR order (`channel = 'qr'`), store pickup redemption.
+   - Required journeys: online purchase with staff transfer confirmation, store pickup redemption.
 4. **Re-run** the full suite once all individual fixes are in.
 
 ## Acceptance Criteria

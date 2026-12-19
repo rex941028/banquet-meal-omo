@@ -9,7 +9,6 @@
 
 # 領域 A：交易與庫存（黃鳴翌）
 /lib/orders/                    @DOMAIN_A
-/lib/payments/                  @DOMAIN_A
 /app/(shop)/products/           @DOMAIN_A
 /app/(shop)/cart/               @DOMAIN_A
 /app/(shop)/checkout/           @DOMAIN_A
@@ -21,11 +20,8 @@
 # 領域 B：會員與現場 OMO（陳宇澔）
 /app/(account)/                 @DOMAIN_B
 /app/(shop)/login/              @DOMAIN_B
-/app/e/                         @DOMAIN_B
 /app/store/                     @DOMAIN_B
-/app/admin/events/              @DOMAIN_B
 /lib/auth/                      @DOMAIN_B
-/lib/events/                    @DOMAIN_B
 
 # 系統整合與體驗防禦者：李昆陽
 /tests/e2e/                     @GUARDIAN

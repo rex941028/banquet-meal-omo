@@ -6,8 +6,7 @@ select plan(10);
 set local role authenticated;
 set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
 select lives_ok(
-  $$ select public.place_order('[{"slug":"fo-tiao-qiang","qty":1}]', 'delivery', null, false, 'card',
-     '{"recipient":"陳小美","city":"新北市","district":"新莊區","line":"中正路 1 號"}') $$,
+  $$ select public.place_order('[{"slug":"fo-tiao-qiang","qty":1}]', false) $$,
   'a member can place an order');
 
 -- Anonymous visitors
@@ -19,15 +18,14 @@ select is((select count(*)::int from public.orders), 0, 'anon cannot read orders
 select is((select count(*)::int from public.members), 0, 'anon cannot read members');
 select is((select count(*)::int from public.inventory_lots), 0, 'anon cannot read lot details');
 select throws_ok(
-  $$ select public.place_order('[{"slug":"fo-tiao-qiang","qty":1}]', 'pickup', null, false, 'card', null) $$,
+  $$ select public.place_order('[{"slug":"fo-tiao-qiang","qty":1}]', false) $$,
   '42501', null, 'anon cannot call place_order');
 
 -- Another member (the store clerk acting as a shopper) cannot see 小美's order or profile
 reset role;
 set local role authenticated;
 set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
-select is((select count(*)::int from public.orders where member_id = '22222222-0000-4000-8000-000000000001'
-           and fulfillment = 'delivery'), 0, 'staff cannot read a delivery order of another member');
+select is((select count(*)::int from public.payments), 0, 'staff cannot read payment records directly');
 select is((select count(*)::int from public.members where id = '22222222-0000-4000-8000-000000000001'), 0,
           'staff cannot read another member''s phone');
 

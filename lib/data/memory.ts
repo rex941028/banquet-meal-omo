@@ -1,25 +1,22 @@
 import 'server-only';
 import { randomInt, randomUUID } from 'node:crypto';
 import type {
-  BanquetEvent,
   InventoryLot,
   Location,
   Member,
   Notification,
   Order,
-  OrderStatus,
   PointEntry,
   Product,
   ProductWithStock,
   StockAdjustment,
 } from '@/types/domain';
-import type { CartLine, CommitResult, CreateOrderInput, CreateOrderResult, PaymentNotification, RedeemResult } from '@/types/contracts';
+import type { CommitResult, CreateOrderInput, CreateOrderResult, PaymentConfirmation, RedeemResult } from '@/types/contracts';
 import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
-import { eventDiscount } from '@/lib/events/rules';
 import { isLabelComplete } from '@/lib/products/label';
-import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedEvents, seedLots } from './seed';
-import { resolveFulfillmentLocationId } from '@/lib/locations/resolve';
-import { NEXT_STATUS, type AdminOrderRow, type EventStats, type LabelUpdate, type PickupQueueItem, type PosSaleResult, type Repo } from './repo';
+import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedLots } from './seed';
+import { resolveStoreLocationId } from '@/lib/locations/resolve';
+import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo } from './repo';
 
 interface Reservation {
   orderId: string;
@@ -32,7 +29,6 @@ interface Store {
   locations: Location[];
   lots: InventoryLot[];
   reservations: Reservation[];
-  events: BanquetEvent[];
   members: Member[];
   orders: Order[];
   points: PointEntry[];
@@ -48,7 +44,6 @@ function createStore(): Store {
     locations: structuredClone(SEED_LOCATIONS),
     lots: seedLots(),
     reservations: [],
-    events: seedEvents(),
     members: structuredClone(DEMO_MEMBERS),
     orders: [],
     points: [
@@ -112,7 +107,8 @@ function availableAt(s: Store, productId: string, locationId: string): number {
 function withStock(s: Store, p: Product): ProductWithStock {
   const byLoc: Record<string, number> = {};
   for (const loc of s.locations) byLoc[loc.id] = availableAt(s, p.id, loc.id);
-  return { ...clone(p), available: Object.values(byLoc).reduce((a, b) => a + b, 0), availableByLocation: byLoc };
+  // Shoppers can only buy what sits in the pickup store.
+  return { ...clone(p), available: byLoc[resolveStoreLocationId(s.locations)] ?? 0, availableByLocation: byLoc };
 }
 
 function allocateStock(s: Store, productId: string, locationId: string, quantity: number) {
@@ -132,11 +128,11 @@ function allocateStock(s: Store, productId: string, locationId: string, quantity
   return allocations;
 }
 
-function nextOrderNumber(s: Store, prefix = ''): string {
+function nextOrderNumber(s: Store): string {
   s.orderSeq += 1;
   const d = new Date();
   const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-  return `BM${ymd}${prefix}${String(s.orderSeq).padStart(4, '0')}`;
+  return `BM${ymd}${String(s.orderSeq).padStart(4, '0')}`;
 }
 
 function uniquePickupToken(s: Store): string {
@@ -171,13 +167,13 @@ function sweepExpired(s: Store, now = new Date()): number {
   return n;
 }
 
-function verifyAndRecordPayment(s: Store, n: PaymentNotification): CommitResult | { ok: true; order: Order; proceed: true } {
-  const order = s.orders.find((o) => o.number === n.merchantTradeNo);
+function verifyAndRecordPayment(s: Store, c: PaymentConfirmation): CommitResult | { ok: true; order: Order; proceed: true } {
+  const order = s.orders.find((o) => o.id === c.orderId);
   if (!order) return { ok: false, reason: 'NOT_FOUND' };
-  if (s.payments.has(n.merchantTradeNo)) return { ok: true, order: clone(order), alreadyProcessed: true };
+  if (s.payments.has(order.id)) return { ok: true, order: clone(order), alreadyProcessed: true };
   if (order.status !== 'pending_payment') return { ok: false, reason: 'NOT_PENDING' };
-  if (order.total !== n.tradeAmount) return { ok: false, reason: 'AMOUNT_MISMATCH' };
-  s.payments.add(n.merchantTradeNo);
+  if (order.total !== c.amount) return { ok: false, reason: 'AMOUNT_MISMATCH' };
+  s.payments.add(order.id);
   return { ok: true, order, proceed: true };
 }
 
@@ -191,18 +187,14 @@ function consumeOrderReservations(s: Store, orderId: string): void {
 
 function fulfillPaidOrder(s: Store, order: Order): void {
   order.expiresAt = null;
-  if (order.fulfillment === 'pickup') {
-    order.status = 'ready_for_pickup';
-    order.pickupToken = uniquePickupToken(s);
-  } else {
-    order.status = 'paid';
-  }
+  order.status = 'ready_for_pickup';
+  order.pickupToken = uniquePickupToken(s);
   if (order.memberId) {
     addPoints(s, order.memberId, pointsEarnedFor(order.total), `訂單 ${order.number} 累點`, order.id);
     s.notifications.unshift({
       id: randomUUID(),
       memberId: order.memberId,
-      kind: order.fulfillment === 'pickup' ? 'ready_for_pickup' : 'order_paid',
+      kind: 'ready_for_pickup',
       orderId: order.id,
       createdAt: new Date().toISOString(),
     });
@@ -233,23 +225,15 @@ export const memoryRepo: Repo = {
     return p ? withStock(s, p) : null;
   },
 
-  async getEvent(id) {
-    const e = db().events.find((x) => x.id === id);
-    return e ? clone(e) : null;
-  },
-
   async placeOrder(input: CreateOrderInput): Promise<CreateOrderResult> {
     const s = db();
     sweepExpired(s);
     const lines = input.lines.filter((l) => l.qty > 0);
     if (lines.length === 0) return { ok: false, code: 'EMPTY_CART', message: '購物車是空的' };
-    if (input.fulfillment === 'delivery' && !input.shippingAddress) {
-      return { ok: false, code: 'ADDRESS_REQUIRED', message: '請填寫收件地址' };
-    }
     const member = s.members.find((m) => m.id === input.memberId);
     if (!member) return { ok: false, code: 'PRODUCT_UNAVAILABLE', message: '請先登入' };
 
-    const locationId = resolveFulfillmentLocationId(input.fulfillment, s.locations);
+    const locationId = resolveStoreLocationId(s.locations);
     const priced: { product: Product; qty: number }[] = [];
     for (const line of lines) {
       const product = s.products.find((p) => p.slug === line.slug);
@@ -258,11 +242,10 @@ export const memoryRepo: Repo = {
       }
       const remaining = availableAt(s, product.id, locationId);
       if (remaining < line.qty) {
-        const where = input.fulfillment === 'pickup' ? '門市自取' : '冷凍宅配';
         return {
           ok: false,
           code: 'OUT_OF_STOCK',
-          message: `${product.name}${where}庫存不足，目前剩 ${remaining} 份`,
+          message: `${product.name}門市庫存不足，目前剩 ${remaining} 份`,
           slug: product.slug,
           remaining,
         };
@@ -270,11 +253,8 @@ export const memoryRepo: Repo = {
       priced.push({ product, qty: line.qty });
     }
 
-    const event = input.eventId ? (s.events.find((e) => e.id === input.eventId) ?? null) : null;
     const quote = computeQuote({
       lines: priced.map((p) => ({ unitPrice: p.product.price, qty: p.qty })),
-      fulfillment: input.fulfillment,
-      eventDiscount: eventDiscount(event),
       pointsBalance: member.points,
       usePoints: input.usePoints,
     });
@@ -291,22 +271,16 @@ export const memoryRepo: Repo = {
       id,
       number: nextOrderNumber(s),
       memberId: member.id,
-      channel: event ? 'qr' : input.channel,
-      eventId: event?.id ?? null,
-      fulfillment: input.fulfillment,
       status: 'pending_payment',
-      paymentMethod: input.paymentMethod,
+      paymentMethod: 'transfer',
       subtotal: quote.subtotal,
-      shippingFee: quote.shippingFee,
-      discount: quote.discount,
       pointsUsed: quote.pointsUsed,
       total: quote.total,
-      pickupLocationId: input.fulfillment === 'pickup' ? locationId : null,
+      pickupLocationId: locationId,
       pickupToken: null,
       pickedUpAt: null,
-      shippingAddress: input.shippingAddress,
       createdAt: now.toISOString(),
-      expiresAt: new Date(now.getTime() + PAYMENT_HOLD_MINUTES[input.paymentMethod] * 60_000).toISOString(),
+      expiresAt: new Date(now.getTime() + PAYMENT_HOLD_MINUTES * 60_000).toISOString(),
       items: priced.map(({ product, qty }) => ({ productId: product.id, name: product.name, qty, unitPrice: product.price })),
     };
     s.orders.unshift(order);
@@ -321,25 +295,16 @@ export const memoryRepo: Repo = {
     return o ? clone(o) : null;
   },
 
-  async getOrderByTradeNo(no) {
-    const o = db().orders.find((x) => x.number === no);
-    return o ? clone(o) : null;
-  },
-
-  async commitPayment(n: PaymentNotification): Promise<CommitResult> {
+  async confirmPayment(c: PaymentConfirmation): Promise<CommitResult> {
     const s = db();
-    const verified = verifyAndRecordPayment(s, n);
+    const staff = s.members.find((m) => m.id === c.staffId);
+    // Mirrors confirm_payment: only store staff and admins may confirm a transfer.
+    if (!staff || staff.role === 'customer') throw new Error('forbidden');
+    const verified = verifyAndRecordPayment(s, c);
     if (!('proceed' in verified)) return verified;
     consumeOrderReservations(s, verified.order.id);
     fulfillPaidOrder(s, verified.order);
     return { ok: true, order: clone(verified.order), alreadyProcessed: false };
-  },
-
-  async failPayment(no) {
-    const s = db();
-    const order = s.orders.find((o) => o.number === no);
-    // Card failures keep the hold so the buyer can retry until it expires.
-    if (order && order.status === 'pending_payment' && order.expiresAt && new Date(order.expiresAt) < new Date()) release(s, order);
   },
 
   async releaseExpired(now) {
@@ -377,7 +342,6 @@ export const memoryRepo: Repo = {
       .filter(
         (o) =>
           o.pickupLocationId === locationId &&
-          o.channel !== 'store' &&
           (o.status === 'ready_for_pickup' || (o.status === 'picked_up' && o.pickedUpAt && new Date(o.pickedUpAt).toDateString() === today)),
       )
       .map((o) => ({ order: clone(o), customerName: s.members.find((m) => m.id === o.memberId)?.displayName ?? '訪客' }));
@@ -393,54 +357,6 @@ export const memoryRepo: Repo = {
     resolved.order.status = 'picked_up';
     resolved.order.pickedUpAt = new Date().toISOString();
     return { status: 'ok', order: clone(resolved.order) };
-  },
-
-  async posSale(lines: CartLine[], locationId, memberPhone): Promise<PosSaleResult> {
-    const s = db();
-    const wanted = lines.filter((l) => l.qty > 0);
-    if (wanted.length === 0) return { ok: false, message: '請先選擇商品' };
-    const member = memberPhone ? (s.members.find((m) => m.phone === memberPhone) ?? null) : null;
-    if (memberPhone && !member) return { ok: false, message: '查無此會員手機，可不填直接結帳' };
-    const priced: { product: Product; qty: number }[] = [];
-    for (const l of wanted) {
-      const product = s.products.find((p) => p.slug === l.slug && p.isActive);
-      if (!product) return { ok: false, message: '商品不存在' };
-      const remaining = availableAt(s, product.id, locationId);
-      if (remaining < l.qty) return { ok: false, message: `${product.name}門市庫存不足，目前剩 ${remaining} 份` };
-      priced.push({ product, qty: l.qty });
-    }
-    for (const { product, qty } of priced) {
-      for (const allocation of allocateStock(s, product.id, locationId, qty)) {
-        allocation.lot.qty -= allocation.qty;
-      }
-    }
-    const subtotal = priced.reduce((sum, p) => sum + p.product.price * p.qty, 0);
-    const now = new Date().toISOString();
-    const order: Order = {
-      id: randomUUID(),
-      number: nextOrderNumber(s, 'S'),
-      memberId: member?.id ?? null,
-      channel: 'store',
-      eventId: null,
-      fulfillment: 'pickup',
-      status: 'picked_up',
-      paymentMethod: null,
-      subtotal,
-      shippingFee: 0,
-      discount: 0,
-      pointsUsed: 0,
-      total: subtotal,
-      pickupLocationId: locationId,
-      pickupToken: null,
-      pickedUpAt: now,
-      shippingAddress: null,
-      createdAt: now,
-      expiresAt: null,
-      items: priced.map(({ product, qty }) => ({ productId: product.id, name: product.name, qty, unitPrice: product.price })),
-    };
-    s.orders.unshift(order);
-    if (member) addPoints(s, member.id, pointsEarnedFor(subtotal), `門市消費 ${order.number} 累點`, order.id);
-    return { ok: true, order: clone(order), member: member ? clone(s.members.find((m) => m.id === member.id)!) : null };
   },
 
   async listLocations() {
@@ -495,34 +411,6 @@ export const memoryRepo: Repo = {
   async listAllOrders(): Promise<AdminOrderRow[]> {
     const s = db();
     sweepExpired(s);
-    return s.orders.map((o) => ({ order: clone(o), customerName: s.members.find((m) => m.id === o.memberId)?.displayName ?? '現場顧客' }));
-  },
-
-  async advanceOrder(orderId, to: OrderStatus) {
-    const o = db().orders.find((x) => x.id === orderId);
-    if (!o) return { ok: false, message: '找不到訂單' };
-    if (NEXT_STATUS[o.status] !== to) return { ok: false, message: '這個狀態不能直接改成目標狀態' };
-    o.status = to;
-    return { ok: true };
-  },
-
-  async listEventStats(): Promise<EventStats[]> {
-    const s = db();
-    return s.events
-      .map((event) => {
-        const orders = s.orders.filter((o) => o.eventId === event.id && o.status !== 'pending_payment' && o.status !== 'cancelled');
-        return { event: clone(event), orders: orders.length, revenue: orders.reduce((sum, o) => sum + o.total, 0) };
-      })
-      .sort((a, b) => b.event.eventDate.localeCompare(a.event.eventDate));
-  },
-
-  async createEvent(input) {
-    const s = db();
-    const base = input.id ?? `ev-${input.eventDate.replace(/-/g, '')}`;
-    let id = base;
-    for (let i = 2; s.events.some((e) => e.id === id); i++) id = `${base}-${i}`;
-    const event: BanquetEvent = { ...input, id };
-    s.events.unshift(event);
-    return clone(event);
+    return s.orders.map((o) => ({ order: clone(o), customerName: s.members.find((m) => m.id === o.memberId)?.displayName ?? '會員' }));
   },
 };

@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 export function TabBar({ cartCount }: { cartCount: number }) {
   const path = usePathname();
   const items = [
-    { href: '/', label: '首頁', icon: IconHome, active: path === '/' || path.startsWith('/e/') },
+    { href: '/', label: '首頁', icon: IconHome, active: path === '/' },
     { href: '/products', label: '全部商品', icon: IconGrid, active: path.startsWith('/products') },
     { href: '/cart', label: cartCount ? `購物車（${cartCount}）` : '購物車', icon: IconCart, active: path.startsWith('/cart') || path.startsWith('/checkout') },
     { href: '/account', label: '會員', icon: IconUser, active: path.startsWith('/account') || path.startsWith('/login') },

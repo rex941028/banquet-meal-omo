@@ -11,7 +11,7 @@ import { SubmitButton } from '@/components/common/submit-button';
 
 export const metadata: Metadata = { title: '會員中心' };
 
-const NOTE: Record<string, string> = { order_paid: '付款成功，訂單成立', ready_for_pickup: '已可到門市取貨', shipped: '商品已出貨' };
+const NOTE: Record<string, string> = { ready_for_pickup: '已確認入帳，可到門市取貨' };
 
 export default async function AccountPage() {
   const member = await requireRole(['customer', 'staff', 'admin'], '/account');
@@ -30,7 +30,7 @@ export default async function AccountPage() {
           <p className="text-3xl font-bold">
             {member.points} <span className="text-base">點</span>
           </p>
-          <p className="text-[13px] text-muted">1 點折 NT$1・線上與門市通用</p>
+          <p className="text-[13px] text-muted">1 點折 NT$1・每消費 NT$100 得 1 點</p>
         </div>
         <Link href="/account/points" className="text-sm font-bold">
           點數紀錄

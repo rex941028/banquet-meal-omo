@@ -247,6 +247,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"order_gifts": {
+                  Row: {
+                    "name": string,"order_id": string,"product_id": string,"qty": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "name": string,"order_id": string,"product_id": string,"qty": number
+                  }
+                  Update: {
+                    "name"?: string,"order_id"?: string,"product_id"?: string,"qty"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "order_gifts_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_gifts_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"order_items": {
                   Row: {
                     "name": string,"order_id": string,"product_id": string,"qty": number,"unit_price": number
@@ -397,14 +423,14 @@ isOneToOne: false
                   ]
                 },"orders": {
                   Row: {
-                    "created_at": string,"discount": number,"expires_at": string | null,"id": string,"invoice_carrier": string | null,"invoice_donation_code": string | null,"invoice_tax_id": string | null,"invoice_type": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_due_at": string | null,"pickup_location_id": string | null,"pickup_slot_id": string | null,"pickup_token": string | null,"points_used": number,"status": string,"subtotal": number,"terms_accepted_at": string | null,"terms_version": string | null,"total": number
+                    "created_at": string,"discount": number,"expires_at": string | null,"id": string,"invoice_carrier": string | null,"invoice_donation_code": string | null,"invoice_tax_id": string | null,"invoice_type": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_due_at": string | null,"pickup_location_id": string | null,"pickup_slot_id": string | null,"pickup_token": string | null,"points_used": number,"promotion_discount": number,"promotion_id": string | null,"promotion_title": string | null,"status": string,"subtotal": number,"terms_accepted_at": string | null,"terms_version": string | null,"total": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"discount"?: number,"expires_at"?: string | null,"id"?: string,"invoice_carrier"?: string | null,"invoice_donation_code"?: string | null,"invoice_tax_id"?: string | null,"invoice_type"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_slot_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status": string,"subtotal": number,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"total": number
+                    "created_at"?: string,"discount"?: number,"expires_at"?: string | null,"id"?: string,"invoice_carrier"?: string | null,"invoice_donation_code"?: string | null,"invoice_tax_id"?: string | null,"invoice_type"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_slot_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"promotion_discount"?: number,"promotion_id"?: string | null,"promotion_title"?: string | null,"status": string,"subtotal": number,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"total": number
                   }
                   Update: {
-                    "created_at"?: string,"discount"?: number,"expires_at"?: string | null,"id"?: string,"invoice_carrier"?: string | null,"invoice_donation_code"?: string | null,"invoice_tax_id"?: string | null,"invoice_type"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_slot_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status"?: string,"subtotal"?: number,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"total"?: number
+                    "created_at"?: string,"discount"?: number,"expires_at"?: string | null,"id"?: string,"invoice_carrier"?: string | null,"invoice_donation_code"?: string | null,"invoice_tax_id"?: string | null,"invoice_type"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_slot_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"promotion_discount"?: number,"promotion_id"?: string | null,"promotion_title"?: string | null,"status"?: string,"subtotal"?: number,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"total"?: number
                   }
                   Relationships: [
                     {
@@ -424,6 +450,12 @@ isOneToOne: false
       columns: ["pickup_slot_id"]
 isOneToOne: false
       referencedRelation: "pickup_slots"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "orders_promotion_id_fkey"
+      columns: ["promotion_id"]
+isOneToOne: false
+      referencedRelation: "promotions"
       referencedColumns: ["id"]
     }
                   ]
@@ -532,6 +564,26 @@ isOneToOne: true
                   }
                   Relationships: [
                     
+                  ]
+                },"promotions": {
+                  Row: {
+                    "category": string | null,"created_at": string,"ends_at": string,"gift_product_id": string | null,"gift_qty": number,"id": string,"is_active": boolean,"kind": string,"starts_at": string,"threshold": number,"title": string,"value": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "category"?: string | null,"created_at"?: string,"ends_at": string,"gift_product_id"?: string | null,"gift_qty"?: number,"id"?: string,"is_active"?: boolean,"kind": string,"starts_at"?: string,"threshold": number,"title": string,"value"?: number
+                  }
+                  Update: {
+                    "category"?: string | null,"created_at"?: string,"ends_at"?: string,"gift_product_id"?: string | null,"gift_qty"?: number,"id"?: string,"is_active"?: boolean,"kind"?: string,"starts_at"?: string,"threshold"?: number,"title"?: string,"value"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "promotions_gift_product_id_fkey"
+      columns: ["gift_product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"stock_adjustments": {
                   Row: {
@@ -698,6 +750,11 @@ isOneToOne: false
 "_apply_return_item":
 { Args: { "p_condition": string,"p_disposition": string,"p_lot": string,"p_order": Omit<Database["public"]['Tables']["orders"]['Row'], Database["public"]['Tables']["orders"]['ComputedFields']>,"p_product": string,"p_qty": number,"p_reason": string,"p_return": string }; Returns: undefined
                            },
+"_best_promotion":
+{ Args: { "p_items": Json,"p_location": string,"p_now": string }; Returns: {
+              "discount": number,"gift_product_id": string,"gift_qty": number,"promotion_id": string,"title": string
+            }[]
+                           },
 "_compute_order_quote":
 { Args: { "p_member_points": number,"p_subtotal": number,"p_use_points": boolean }; Returns: {
               "points_used": number,"total": number
@@ -847,6 +904,9 @@ isOneToOne: false
                            },
 "retry_notification_delivery":
 { Args: { "p_id": string }; Returns: Json
+                           },
+"save_promotion":
+{ Args: { "p": Json }; Returns: Json
                            },
 "save_trace_record":
 { Args: { "p": Json }; Returns: Json

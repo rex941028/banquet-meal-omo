@@ -1,7 +1,7 @@
 // Demo data — illustrative only. Dishes, prices and labels must be replaced
 // with the venue's real records (see the dish-to-product skill). Keep this in
 // sync with supabase/seed.sql.
-import type { Coupon, InventoryLot, Location, Member, Product } from '@/types/domain';
+import type { Coupon, InventoryLot, Location, Member, Product, Promotion } from '@/types/domain';
 import { VERBUM_LOTS, VERBUM_PRODUCTS } from './catalog-seed';
 import { type SeedProduct, withLegalLabel } from './legal-label-seed';
 
@@ -115,6 +115,17 @@ export function seedCoupons(now = new Date()): Coupon[] {
     { id: '33333333-0000-4000-8000-000000000001', code: 'WELCOME100', title: '新會員見面禮 NT$100', kind: 'amount', value: 100, maxDiscount: null, minSubtotal: 1000, category: null, startsAt: at(-1), endsAt: at(90), isActive: true },
     { id: '33333333-0000-4000-8000-000000000002', code: 'MAIN90', title: '主菜 9 折（最多折 NT$300）', kind: 'percent', value: 10, maxDiscount: 300, minSubtotal: 0, category: '主菜', startsAt: at(-1), endsAt: at(30), isActive: true },
     { id: '33333333-0000-4000-8000-000000000003', code: 'AUTUMN50', title: '秋季回饋 NT$50（已過期）', kind: 'amount', value: 50, maxDiscount: null, minSubtotal: 0, category: null, startsAt: at(-60), endsAt: at(-1), isActive: true },
+  ];
+}
+
+/** 6.3: demo promotions; keep in sync with supabase/seed.sql. The gift is resolved by slug. */
+export function seedPromotions(now = new Date()): (Omit<Promotion, 'giftProductId' | 'giftName'> & { giftSlug: string | null })[] {
+  const at = (days: number) => new Date(now.getTime() + days * DAY).toISOString();
+  return [
+    { id: '44444444-0000-4000-8000-000000000001', title: '滿 NT$6,000 折 NT$300', kind: 'spend_off', threshold: 6000, value: 300, giftSlug: null, giftQty: 1, category: null, startsAt: at(-1), endsAt: at(60), isActive: true },
+    { id: '44444444-0000-4000-8000-000000000002', title: '火鍋任選 2 件折 NT$150', kind: 'qty_off', threshold: 2, value: 150, giftSlug: null, giftQty: 1, category: '火鍋', startsAt: at(-1), endsAt: at(60), isActive: true },
+    { id: '44444444-0000-4000-8000-000000000003', title: '滿 NT$8,000 送綠豆椪禮盒', kind: 'spend_gift', threshold: 8000, value: 0, giftSlug: 'ec-bakery-003', giftQty: 1, category: null, startsAt: at(-1), endsAt: at(60), isActive: true },
+    { id: '44444444-0000-4000-8000-000000000004', title: '中秋滿 NT$1,000 折 NT$100（已結束）', kind: 'spend_off', threshold: 1000, value: 100, giftSlug: null, giftQty: 1, category: null, startsAt: at(-90), endsAt: at(-30), isActive: true },
   ];
 }
 

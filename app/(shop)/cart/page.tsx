@@ -12,6 +12,8 @@ import { ProductVisual } from '@/components/common/product-visual';
 import { buttonClass } from '@/components/ui/button';
 import { CheckoutStepper } from '@/components/common/checkout-stepper';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
+import { PromotionNotice } from '@/components/features/cart/promotion-notice';
+import { cartPromotion } from '@/lib/promotions/cart';
 
 export const metadata: Metadata = { title: '購物車' };
 
@@ -28,7 +30,7 @@ function QtyForm({ slug, qty, label, children, disabled }: { slug: string; qty: 
 }
 
 export default async function CartPage() {
-  const [cart, products] = await Promise.all([readCart(), getRepo().listProducts()]);
+  const [cart, products, promotions] = await Promise.all([readCart(), getRepo().listProducts(), getRepo().listPromotions()]);
   const lines = cart.flatMap((l) => {
     const p = products.find((x) => x.slug === l.slug);
     return p ? [{ product: p, qty: l.qty }] : [];
@@ -37,6 +39,7 @@ export default async function CartPage() {
     return <EmptyState title="購物車是空的" body="回到商品列表，把喜歡的菜帶回家。" actionHref="/" actionLabel="回到首頁" />;
   }
   const subtotal = lines.reduce((s, l) => s + l.product.price * l.qty, 0);
+  const promo = cartPromotion(promotions, lines, products, new Date());
 
   return (
     <>
@@ -88,6 +91,7 @@ export default async function CartPage() {
           );
         })}
       </ul>
+      <PromotionNotice applied={promo.applied} hint={promo.hint} giftShort={promo.giftShort} />
       <p className="flex items-start gap-2 text-sm text-muted">
         <IconSnow size={18} className="mt-0.5 shrink-0" />
         商品在會館門市冷凍櫃保存，確認轉帳後到門市自取。
@@ -97,6 +101,12 @@ export default async function CartPage() {
           <span>小計</span>
           <span>{formatTWD(subtotal)}</span>
         </div>
+        {promo.applied?.discount ? (
+          <div className="flex justify-between text-[15px] text-primary-hover">
+            <span>活動折抵</span>
+            <span>−{formatTWD(promo.applied.discount)}</span>
+          </div>
+        ) : null}
         <Link href="/checkout" className={buttonClass('primary', 'md', 'w-full')}>
           前往結帳
         </Link>

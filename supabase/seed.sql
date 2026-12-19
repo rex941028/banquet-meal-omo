@@ -310,6 +310,13 @@ insert into public.coupons (id, code, title, kind, value, max_discount, min_subt
 insert into public.member_coupons (member_id, coupon_id)
   select '22222222-0000-4000-8000-000000000001', id from public.coupons where code in ('WELCOME100', 'MAIN90', 'AUTUMN50');
 
+-- 6.3: demo promotions; keep in sync with lib/data/seed.ts seedPromotions.
+insert into public.promotions (id, title, kind, threshold, value, gift_product_id, gift_qty, category, starts_at, ends_at) values
+  ('44444444-0000-4000-8000-000000000001', '滿 NT$6,000 折 NT$300', 'spend_off', 6000, 300, null, 1, null, now() - interval '1 day', now() + interval '60 days'),
+  ('44444444-0000-4000-8000-000000000002', '火鍋任選 2 件折 NT$150', 'qty_off', 2, 150, null, 1, '火鍋', now() - interval '1 day', now() + interval '60 days'),
+  ('44444444-0000-4000-8000-000000000003', '滿 NT$8,000 送綠豆椪禮盒', 'spend_gift', 8000, 0, (select id from public.products where slug = 'ec-bakery-003'), 1, null, now() - interval '1 day', now() + interval '60 days'),
+  ('44444444-0000-4000-8000-000000000004', '中秋滿 NT$1,000 折 NT$100（已結束）', 'spend_off', 1000, 100, null, 1, null, now() - interval '90 days', now() - interval '30 days');
+
 -- US-07 (#31–#33): the three room-temperature gift boxes can be ordered in bulk; keep in sync with lib/data/seed.ts.
 insert into public.gift_box_settings (product_id, min_order_qty, lead_days)
   select id, 20, 7 from public.products where slug in ('ec-bakery-001', 'ec-bakery-002', 'ec-bakery-003');

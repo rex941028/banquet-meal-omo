@@ -49,6 +49,12 @@ export default async function StorePickupPage({ searchParams }: { searchParams: 
               <strong>× {i.qty}</strong>
             </li>
           ))}
+          {lookup.order.gifts.map((g) => (
+            <li key={`gift-${g.productId}`} className="flex justify-between">
+              <span>贈品：{g.name}</span>
+              <strong>× {g.qty}</strong>
+            </li>
+          ))}
         </ul>
         <div className="mt-auto flex flex-wrap gap-3">
           <form action={confirmPickup} className="flex-1">

@@ -94,6 +94,32 @@ export interface OrderItem {
   unitPrice: number;
 }
 
+/** Spec 6.3: an automatic cart promotion. */
+export interface Promotion {
+  id: string;
+  title: string;
+  kind: 'spend_off' | 'qty_off' | 'spend_gift';
+  /** TWD for spend kinds, number of items for qty_off. */
+  threshold: number;
+  /** TWD off; 0 for a gift. */
+  value: number;
+  giftProductId: string | null;
+  giftName: string | null;
+  giftQty: number;
+  /** Product category it counts; null for every product. */
+  category: string | null;
+  startsAt: string;
+  endsAt: string;
+  isActive: boolean;
+}
+
+/** Spec 6.3: the free gift an order came with. */
+export interface OrderGift {
+  productId: string;
+  name: string;
+  qty: number;
+}
+
 /** Spec 21.2: a coupon definition. */
 export interface Coupon {
   id: string;
@@ -140,6 +166,10 @@ export interface Order {
   paymentMethod: PaymentMethod | null;
   subtotal: number;
   pointsUsed: number;
+  /** Spec 6.3: the automatic promotion, applied before the coupon. */
+  promotionTitle: string | null;
+  promotionDiscount: number;
+  gifts: OrderGift[];
   /** Spec 21.15: coupon discount, applied before points. */
   discount: number;
   total: number;

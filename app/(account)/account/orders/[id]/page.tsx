@@ -173,6 +173,20 @@ export default async function OrderPage({
             <span>{formatTWD(i.unitPrice * i.qty)}</span>
           </div>
         ))}
+        {order.gifts.map((g) => (
+          <div key={`gift-${g.productId}`} className="flex justify-between text-sm">
+            <span>
+              贈品：{g.name} × {g.qty}
+            </span>
+            <span>NT$0</span>
+          </div>
+        ))}
+        {order.promotionDiscount ? (
+          <div className="flex justify-between border-t border-border pt-1.5 text-sm">
+            <span>活動「{order.promotionTitle}」</span>
+            <span>−{formatTWD(order.promotionDiscount)}</span>
+          </div>
+        ) : null}
         {order.discount ? (
           <div className="flex justify-between border-t border-border pt-1.5 text-sm">
             <span>優惠券折抵</span>

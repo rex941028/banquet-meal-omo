@@ -12,7 +12,8 @@ import { SubmitButton } from '@/components/common/submit-button';
 import { StickyActionBar } from '@/components/common/sticky-action-bar';
 import { InvoiceFields } from './invoice-fields';
 import { SlotPicker, type SlotOption } from './slot-picker';
-import type { MemberCoupon } from '@/types/domain';
+import type { MemberCoupon, Promotion } from '@/types/domain';
+import type { PromotionPick } from '@/lib/promotions/rules';
 import { COUPON_BLOCK_LABEL, couponBlock, couponDiscountFor, describeCouponTerms, describeCouponValue } from '@/lib/coupons/rules';
 
 export interface CheckoutLine {
@@ -37,12 +38,17 @@ export function CheckoutForm({
   points,
   slots,
   coupons,
+  promotion = null,
+  giftShort = null,
 }: {
   lines: CheckoutLine[];
   signedIn: boolean;
   points: number;
   slots: SlotOption[];
   coupons: MemberCoupon[];
+  /** Spec 6.3: the automatic promotion, worked out on the server with the same rules as place_order. */
+  promotion?: PromotionPick | null;
+  giftShort?: Promotion | null;
 }) {
   const [state, action] = useActionState<CheckoutState, FormData>(createOrder, null);
   const [usePoints, setUsePoints] = useState(true);
@@ -63,9 +69,10 @@ export function CheckoutForm({
         lines: lines.map((l) => ({ unitPrice: l.unitPrice, qty: l.qty })),
         pointsBalance: signedIn ? points : 0,
         usePoints: signedIn && usePoints,
+        promotionDiscount: promotion?.discount ?? 0,
         discount: chosen?.discount ?? 0,
       }),
-    [lines, signedIn, points, usePoints, chosen],
+    [lines, signedIn, points, usePoints, chosen, promotion],
   );
   const shortages = lines.filter((l) => l.qty > l.available);
 
@@ -168,6 +175,13 @@ export function CheckoutForm({
           <span>小計</span>
           <span>{formatTWD(quote.subtotal)}</span>
         </div>
+        {promotion ? (
+          <div className="flex justify-between text-sm text-primary-hover">
+            <span>活動「{promotion.promotion.title}」</span>
+            <span>{promotion.gift ? `送${promotion.gift.name} × ${promotion.gift.qty}` : `−${formatTWD(quote.promotionDiscount)}`}</span>
+          </div>
+        ) : null}
+        {giftShort ? <p className="text-[13px] text-muted">「{giftShort.title}」的贈品已送完，這筆不附贈。</p> : null}
         {quote.discount ? (
           <div className="flex justify-between text-sm text-primary-hover">
             <span>優惠券折抵</span>

@@ -1,6 +1,7 @@
 import type {
   ChatTurn,
   Coupon,
+  Promotion,
   NewChatTurn,
   InventoryLot,
   Location,
@@ -30,6 +31,8 @@ import type {
   PickupDeadlineRun,
   RescheduleResult,
   IssueCouponInput,
+  SavePromotionInput,
+  SavePromotionResult,
   ClaimedDelivery,
   GiftRequestInput,
   GiftRequestResult,
@@ -169,6 +172,14 @@ export interface Repo {
   issueCoupon(input: IssueCouponInput): Promise<IssueCouponResult>;
   /** Admin overview: every coupon with how many were handed out and used. */
   listCoupons(): Promise<{ coupon: Coupon; issued: number; used: number }[]>;
+
+  // Promotions (6.3)
+  /** Running promotions for the cart and checkout; `all` (admins) includes ended and paused ones. */
+  listPromotions(opts?: { all?: boolean }): Promise<Promotion[]>;
+  /** Admins only. */
+  savePromotion(input: SavePromotionInput): Promise<SavePromotionResult>;
+  /** Admins only: pause or resume a promotion. */
+  setPromotionActive(id: string, active: boolean, staffId: string): Promise<{ ok: true } | { ok: false; message: string }>;
 
   // Members & points (package B1)
   findMemberByPhone(phone: string): Promise<Member | null>;

@@ -121,6 +121,22 @@ export type RescheduleResult =
   | { ok: true; alreadyThere: boolean }
   | { ok: false; reason: 'NOT_FOUND' | 'NOT_CHANGEABLE' | 'SLOT_INVALID' | 'SLOT_FULL' };
 
+/** Spec 6.3: an admin creates a promotion. */
+export interface SavePromotionInput {
+  title: string;
+  kind: 'spend_off' | 'qty_off' | 'spend_gift';
+  threshold: number;
+  value: number;
+  giftSlug: string | null;
+  giftQty: number;
+  category: string | null;
+  startsAt: string;
+  endsAt: string;
+  staffId: string;
+}
+
+export type SavePromotionResult = { ok: true; id: string } | { ok: false; message: string };
+
 /** Spec 21.2: an admin hands a coupon to every customer, or to one phone number. */
 export interface IssueCouponInput {
   code: string;

@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   ChatTurn,
   Coupon,
+  Promotion,
   InventoryLot,
   Location,
   Member,
@@ -53,7 +54,7 @@ const TRACE_BUCKET = 'trace-docs';
 
 type Row = Record<string, unknown>;
 
-const ORDER_SELECT = '*, order_items(product_id, name, qty, unit_price), pickup_slots(id, starts_at, ends_at)';
+const ORDER_SELECT = '*, order_items(product_id, name, qty, unit_price), order_gifts(product_id, name, qty), pickup_slots(id, starts_at, ends_at)';
 
 function toCoupon(r: Row): Coupon {
   return {
@@ -64,6 +65,24 @@ function toCoupon(r: Row): Coupon {
     value: r.value as number,
     maxDiscount: (r.max_discount as number | null) ?? null,
     minSubtotal: r.min_subtotal as number,
+    category: (r.category as string | null) ?? null,
+    startsAt: r.starts_at as string,
+    endsAt: r.ends_at as string,
+    isActive: r.is_active as boolean,
+  };
+}
+
+function toPromotion(r: Row): Promotion {
+  const gift = (r.products as Row | null | undefined) ?? null;
+  return {
+    id: r.id as string,
+    title: r.title as string,
+    kind: r.kind as Promotion['kind'],
+    threshold: r.threshold as number,
+    value: r.value as number,
+    giftProductId: (r.gift_product_id as string | null) ?? null,
+    giftName: (gift?.name as string | undefined) ?? null,
+    giftQty: r.gift_qty as number,
     category: (r.category as string | null) ?? null,
     startsAt: r.starts_at as string,
     endsAt: r.ends_at as string,
@@ -161,6 +180,9 @@ function toOrder(r: Row): Order {
     paymentMethod: (r.payment_method as Order['paymentMethod']) ?? null,
     subtotal: r.subtotal as number,
     pointsUsed: r.points_used as number,
+    promotionTitle: (r.promotion_title as string | null) ?? null,
+    promotionDiscount: (r.promotion_discount as number | null) ?? 0,
+    gifts: ((r.order_gifts as Row[] | undefined) ?? []).map((g) => ({ productId: g.product_id as string, name: g.name as string, qty: g.qty as number })),
     discount: (r.discount as number | null) ?? 0,
     total: r.total as number,
     pickupLocationId: (r.pickup_location_id as string | null) ?? null,
@@ -647,6 +669,43 @@ export const supabaseRepo: Repo = {
       const mine = held.filter((h) => h.coupon_id === r.id);
       return { coupon: toCoupon(r), issued: mine.length, used: mine.filter((h) => h.status === 'used').length };
     });
+  },
+
+  async listPromotions(opts) {
+    const sb = await createServerSupabase();
+    // RLS shows shoppers only running promotions; admins see all of them.
+    let q = sb.from('promotions').select('*, products(name)').order('ends_at');
+    if (!opts?.all) {
+      const now = new Date().toISOString();
+      q = q.eq('is_active', true).lte('starts_at', now).gt('ends_at', now);
+    }
+    return (must(await q) as Row[]).map(toPromotion);
+  },
+
+  async savePromotion(input) {
+    const sb = await createServerSupabase();
+    const res = must(
+      await sb.rpc('save_promotion', {
+        p: {
+          title: input.title,
+          kind: input.kind,
+          threshold: input.threshold,
+          value: input.value,
+          gift_slug: input.giftSlug,
+          gift_qty: input.giftQty,
+          category: input.category,
+          starts_at: input.startsAt,
+          ends_at: input.endsAt,
+        },
+      }),
+    ) as Row;
+    return res.ok ? { ok: true, id: res.id as string } : { ok: false, message: res.message as string };
+  },
+
+  async setPromotionActive(id, active) {
+    const sb = await createServerSupabase();
+    const res = must(await sb.rpc('save_promotion', { p: { id, is_active: active } })) as Row;
+    return res.ok ? { ok: true } : { ok: false, message: res.message as string };
   },
 
   async ensurePickupSlots(now = new Date()) {

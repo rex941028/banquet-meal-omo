@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type {
   ChatTurn,
   Coupon,
+  Promotion,
   InventoryLot,
   Location,
   Member,
@@ -48,11 +49,12 @@ import { dispositionAllowed, returnPointShare } from '@/lib/returns/rules';
 import { consumeFifo, creditExpiry, creditsToRemind, dueCredits, refundExpiry, type OpenCredit } from '@/lib/points/rules';
 import { checkInvoice } from '@/lib/orders/invoice';
 import { checkTraceDocument, normalizeLot, taipeiToday, type TraceDocType } from '@/lib/trace/rules';
+import { bestPromotion, type PromoLine } from '@/lib/promotions/rules';
 import { DEFAULT_SAFETY_STOCK, daysUntil, lotExpired, lotLevel, stockLevel, type StockAlert } from '@/lib/inventory/alerts';
 import { afterFailure, CLAIM_LEASE_MIN, NOT_LINKED } from '@/lib/notifications/delivery';
 import { SLOT_CAPACITY, slotBookable, slotDayEnd, slotTimes } from '@/lib/orders/pickup-slots';
 import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/rules';
-import { DEMO_MEMBERS, SEED_GIFT_SETTINGS, SEED_LOCATIONS, SEED_PRODUCTS, seedCoupons, seedLots } from './seed';
+import { DEMO_MEMBERS, SEED_GIFT_SETTINGS, SEED_LOCATIONS, SEED_PRODUCTS, seedCoupons, seedLots, seedPromotions } from './seed';
 import { checkGiftContact, checkGiftDate, checkGiftQty, giftOrderable, taipeiDate } from '@/lib/gifts/rules';
 import { couponBlock, couponDiscount, eligibleAmount, COUPON_BLOCK_LABEL } from '@/lib/coupons/rules';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
@@ -114,6 +116,7 @@ interface Store {
   slots: PickupSlot[];
   coupons: Coupon[];
   memberCoupons: CouponRow[];
+  promotions: Promotion[];
   deliveries: DeliveryRow[];
   safetyStock: Map<string, number>;
   alertLog: (StockAlertLogEntry & { key: string })[];
@@ -151,6 +154,10 @@ function createStore(): Store {
     giftRequests: [],
     traces: [],
     coupons: seedCoupons(),
+    promotions: seedPromotions().map(({ giftSlug, ...p }) => {
+      const gift = giftSlug ? SEED_PRODUCTS.find((x) => x.slug === giftSlug) : undefined;
+      return { ...p, giftProductId: gift?.id ?? null, giftName: gift?.name ?? null };
+    }),
     memberCoupons: seedCoupons().map((c) => ({
       id: randomUUID(),
       memberId: DEMO_MEMBERS[0]!.id,
@@ -289,6 +296,15 @@ function stockAlerts(s: Store, now: Date): StockAlert[] {
     });
   }
   return out;
+}
+
+/** Mirrors _best_promotion with the gift stock left after this cart. */
+function promotionFor(s: Store, lines: PromoLine[], locationId: string, now: Date) {
+  return bestPromotion(s.promotions, lines, now, {
+    stock: (productId) => availableAt(s, productId, locationId) - lines.filter((l) => l.productId === productId).reduce((n, l) => n + l.qty, 0),
+    price: (productId) => s.products.find((p) => p.id === productId)?.price ?? 0,
+    name: (productId) => s.products.find((p) => p.id === productId)?.name ?? '',
+  });
 }
 
 /** Mirrors _release_coupon: give back the coupon a cancelled order used. */
@@ -662,6 +678,10 @@ export const memoryRepo: Repo = {
       priced.push({ product, qty: line.qty });
     }
 
+    // Spec 6.3: the promotion worth most, applied before the coupon; a gift only while its stock lasts.
+    const promoLines: PromoLine[] = priced.map((p) => ({ productId: p.product.id, unitPrice: p.product.price, qty: p.qty, category: p.product.category }));
+    const promo = promotionFor(s, promoLines, locationId, new Date()).applied;
+
     let discount = 0;
     if (memberCoupon) {
       const wallet = withCoupon(s, memberCoupon);
@@ -687,6 +707,7 @@ export const memoryRepo: Repo = {
       lines: priced.map((p) => ({ unitPrice: p.product.price, qty: p.qty })),
       pointsBalance: member.points,
       usePoints: input.usePoints,
+      promotionDiscount: promo?.discount ?? 0,
       discount,
     });
 
@@ -695,6 +716,11 @@ export const memoryRepo: Repo = {
     if (memberCoupon) Object.assign(memberCoupon, { status: 'used', orderId: id, usedAt: new Date().toISOString() });
     for (const { product, qty } of priced) {
       for (const allocation of allocateStock(s, product.id, locationId, qty)) {
+        s.reservations.push({ orderId: id, lotId: allocation.lot.id, qty: allocation.qty });
+      }
+    }
+    if (promo?.gift) {
+      for (const allocation of allocateStock(s, promo.gift.productId, locationId, promo.gift.qty)) {
         s.reservations.push({ orderId: id, lotId: allocation.lot.id, qty: allocation.qty });
       }
     }
@@ -708,6 +734,9 @@ export const memoryRepo: Repo = {
       paymentMethod: 'transfer',
       subtotal: quote.subtotal,
       pointsUsed: quote.pointsUsed,
+      promotionTitle: promo?.promotion.title ?? null,
+      promotionDiscount: quote.promotionDiscount,
+      gifts: promo?.gift ? [promo.gift] : [],
       discount: quote.discount,
       total: quote.total,
       pickupLocationId: locationId,
@@ -1098,6 +1127,57 @@ export const memoryRepo: Repo = {
       const held = s.memberCoupons.filter((x) => x.couponId === coupon.id);
       return { coupon: clone(coupon), issued: held.length, used: held.filter((x) => x.status === 'used').length };
     });
+  },
+
+  async listPromotions(opts) {
+    const s = db();
+    const now = new Date();
+    return s.promotions
+      .filter((p) => opts?.all || (p.isActive && now >= new Date(p.startsAt) && now < new Date(p.endsAt)))
+      .map((p) => clone(p));
+  },
+
+  async savePromotion(input) {
+    const s = db();
+    const staff = s.members.find((m) => m.id === input.staffId);
+    // Mirrors save_promotion: admins only.
+    if (!staff || staff.role !== 'admin') throw new Error('forbidden');
+    let gift: Product | undefined;
+    if (input.kind === 'spend_gift') {
+      gift = s.products.find((p) => p.slug === input.giftSlug && p.isActive && p.status === 'ready');
+      if (!gift) return { ok: false as const, message: '請選擇上架中的贈品' };
+    }
+    const ints = [input.threshold, input.value, input.giftQty].every((n) => Number.isInteger(n));
+    if (!ints || input.threshold <= 0 || (input.kind !== 'spend_gift' && input.value <= 0) || input.giftQty < 1 || input.giftQty > 10
+      || new Date(input.endsAt) <= new Date(input.startsAt) || !input.title.trim() || input.title.trim().length > 60) {
+      return { ok: false as const, message: '活動資料不完整：門檻與折扣要是正整數，結束時間要晚於開始時間' };
+    }
+    const id = randomUUID();
+    s.promotions.push({
+      id,
+      title: input.title.trim(),
+      kind: input.kind,
+      threshold: input.threshold,
+      value: input.kind === 'spend_gift' ? 0 : input.value,
+      giftProductId: gift?.id ?? null,
+      giftName: gift?.name ?? null,
+      giftQty: input.giftQty,
+      category: input.category?.trim() || null,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+      isActive: true,
+    });
+    return { ok: true as const, id };
+  },
+
+  async setPromotionActive(id, active, staffId) {
+    const s = db();
+    const staff = s.members.find((m) => m.id === staffId);
+    if (!staff || staff.role !== 'admin') throw new Error('forbidden');
+    const p = s.promotions.find((x) => x.id === id);
+    if (!p) return { ok: false as const, message: '找不到這個活動' };
+    p.isActive = active;
+    return { ok: true as const };
   },
 
   async findMemberByPhone(phone) {

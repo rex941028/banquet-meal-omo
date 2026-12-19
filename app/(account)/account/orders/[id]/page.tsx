@@ -3,7 +3,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getRepo } from '@/lib/data';
 import { requireRole } from '@/lib/auth/session';
-import { formatDateTime, formatTWD } from '@/lib/utils';
+import { formatDate, formatDateTime, formatTWD } from '@/lib/utils';
+import { lastPickupDay } from '@/lib/orders/pickup-deadline';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/orders/status';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
@@ -46,10 +47,18 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             掃不到時，請門市輸入取貨碼 <strong className="tracking-[0.2em]">{order.pickupToken}</strong>
           </p>
           <p className="text-[13px] text-muted">[會館名稱] 一樓櫃檯・調理包已在門市冷凍櫃為你保留</p>
+          {order.pickupDueAt ? <p className="text-[15px] font-bold">請在 {formatDate(lastPickupDay(order.pickupDueAt))} 前取貨</p> : null}
         </Card>
       ) : null}
 
-      {order.status !== 'cancelled' && order.status !== 'refunded' ? (
+      {order.status === 'overdue' ? (
+        <Card>
+          <p className="font-bold">已超過取貨期限（{order.pickupDueAt ? formatDate(lastPickupDay(order.pickupDueAt)) : ''}），取貨 QR 已失效。</p>
+          <p className="text-sm text-muted">冷凍調理包已依食安規定報廢。退款方式請洽會館門市。</p>
+        </Card>
+      ) : null}
+
+      {order.status !== 'cancelled' && order.status !== 'refunded' && order.status !== 'overdue' ? (
         <Card>
           <CardTitle>訂單進度</CardTitle>
           <OrderProgress order={order} />

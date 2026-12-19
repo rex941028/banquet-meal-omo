@@ -20,8 +20,12 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[11.9][AC-3]` 匯出 CSV 只含篩選結果、BOM、整數金額、防公式 | #55 | `tests/unit/admin-orders.test.ts`、`tests/e2e/admin-orders.spec.ts` |
 | `[11.9][AC-4]` 訪客不能下載訂單匯出 | #55 | `tests/e2e/admin-orders.spec.ts` |
 | `[31.4][AC-1]` 依商品類型退貨：報廢池、合格品回補、記錄處理人與原因、點數依比例調整 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |
+| `[31.4][AC-1]` 依商品類型退貨：報廢池、合格品回補、記錄處理人與原因、點數依比例調整 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql`、`tests/e2e/store-returns.spec.ts` |
 | `[31.4][AC-2]` 冷凍品、已拆封、損壞品不可回補；不可超退、原因必填 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |
 | `[31.4][AC-3]` 重複提交只處理一次、紀錄不可修改或刪除 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |
+| `[31.6][AC-1]` 取貨期限計算、期限前一天提醒並留紀錄 | #37 | `tests/unit/pickup-deadline.test.ts`、`supabase/tests/database/pickup-deadline.test.sql` |
+| `[31.6][AC-2]` 逾期改狀態、取貨碼失效、冷凍品報廢、小物回補、通知顧客 | #37 | `tests/unit/pickup-deadline.test.ts`、`supabase/tests/database/pickup-deadline.test.sql` |
+| `[31.6][AC-3]` 重跑排程、已取貨或期限未到不處理 | #37 | `tests/unit/pickup-deadline.test.ts`、`supabase/tests/database/pickup-deadline.test.sql` |
 | `[US-04.1][AC-1]` 手機號碼正規化與遮罩 | #21 | `tests/unit/rules.test.ts` |
 | `[3.3][AC-1]` 會員訂單進度（成立、入帳、可取貨、已取貨；取消不顯示） | #22 | `tests/unit/front-progress.test.ts` |
 | `[US-04.3][AC-1]` 點數帳本、12 個月到期、每日到期只處理一次 | #23 | `tests/unit/points.test.ts`、`tests/unit/memory-repo.test.ts`、`supabase/tests/database/points.test.sql` |
@@ -49,4 +53,3 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 - #15 `[US-02.2]` 商品頁食品標示 AC-3（AC-1 只有資料層測試，商品頁畫面尚無 E2E）
 - #26 `[31.5]` AC-1、AC-2（前端禁用與後端二次驗證）
 - #39 `[32.2]` AC-1、AC-2；#40 `[32.3]` AC-1、AC-3
-- #37 `[31.6]` 尚未實作

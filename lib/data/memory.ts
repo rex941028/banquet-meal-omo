@@ -19,12 +19,14 @@ import type {
   CreateOrderInput,
   CreateOrderResult,
   PaymentConfirmation,
+  PickupDeadlineRun,
   RedeemResult,
   RegisterReturnResult,
   ReturnableOrder,
 } from '@/types/contracts';
 import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
 import { isLabelComplete } from '@/lib/products/label';
+import { isOverdue, pickupDueFrom, reminderDue } from '@/lib/orders/pickup-deadline';
 import { dispositionAllowed, returnPointShare } from '@/lib/returns/rules';
 import { consumeFifo, creditExpiry, dueCredits, refundExpiry, type OpenCredit } from '@/lib/points/rules';
 import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedLots } from './seed';
@@ -353,6 +355,7 @@ function consumeOrderReservations(s: Store, orderId: string): void {
 
 function fulfillPaidOrder(s: Store, order: Order): void {
   order.expiresAt = null;
+  order.pickupDueAt = pickupDueFrom(new Date()).toISOString();
   order.status = 'ready_for_pickup';
   order.pickupToken = uniquePickupToken(s);
   if (order.memberId) {
@@ -368,9 +371,11 @@ function fulfillPaidOrder(s: Store, order: Order): void {
 }
 
 function resolvePickupOrder(s: Store, token: string, locationId: string): { result: RedeemResult; order?: Order } {
-  const order = s.orders.find((o) => o.pickupToken === token.trim() && o.pickupLocationId === locationId);
+  const matches = s.orders.filter((o) => o.pickupToken === token.trim() && o.pickupLocationId === locationId);
+  const order = matches.find((o) => o.status === 'ready_for_pickup') ?? matches[0];
   if (!order) return { result: { status: 'not_found' } };
   if (order.status === 'picked_up') return { result: { status: 'already', order: clone(order) } };
+  if (order.status === 'overdue') return { result: { status: 'overdue', order: clone(order) } };
   if (order.status !== 'ready_for_pickup') return { result: { status: 'not_ready', order: clone(order) } };
   return { result: { status: 'ok', order: clone(order) }, order };
 }
@@ -446,6 +451,7 @@ export const memoryRepo: Repo = {
       pickupLocationId: locationId,
       pickupToken: null,
       pickedUpAt: null,
+      pickupDueAt: null,
       createdAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + PAYMENT_HOLD_MINUTES * 60_000).toISOString(),
       items: priced.map(({ product, qty }) => ({ productId: product.id, name: product.name, qty, unitPrice: product.price })),
@@ -580,6 +586,47 @@ export const memoryRepo: Repo = {
         })),
       ),
     };
+  },
+
+  async processPickupDeadlines(now = new Date()): Promise<PickupDeadlineRun> {
+    const s = db();
+    const notify = (o: Order, kind: Notification['kind']) => {
+      if (!o.memberId || s.notifications.some((n) => n.orderId === o.id && n.kind === kind)) return false;
+      s.notifications.unshift({ id: randomUUID(), memberId: o.memberId, kind, orderId: o.id, createdAt: now.toISOString() });
+      return true;
+    };
+    let reminded = 0;
+    let overdue = 0;
+    for (const o of s.orders) {
+      if (o.status !== 'ready_for_pickup' || !o.pickupDueAt) continue;
+      if (reminderDue(o.pickupDueAt, now) && notify(o, 'pickup_reminder')) reminded += 1;
+    }
+    for (const o of s.orders) {
+      if (o.status !== 'ready_for_pickup' || !o.pickupDueAt || !isOverdue(o.pickupDueAt, now)) continue;
+      // Mirrors process_pickup_deadlines: frozen items go to the disposal pool, the rest is released.
+      for (const r of s.reservations.filter((x) => x.orderId === o.id)) {
+        const lot = s.lots.find((l) => l.id === r.lotId);
+        const product = lot ? s.products.find((p) => p.id === lot.productId) : undefined;
+        if (!lot || !product || product.storageType !== 'frozen') continue;
+        lot.qty -= r.qty;
+        s.disposals.push({
+          source: 'overdue',
+          orderId: o.id,
+          returnId: null,
+          productId: product.id,
+          lotId: lot.id,
+          qty: r.qty,
+          reason: '逾期未取',
+          actorId: null,
+          createdAt: now.toISOString(),
+        });
+      }
+      s.reservations = s.reservations.filter((x) => x.orderId !== o.id);
+      o.status = 'overdue';
+      notify(o, 'pickup_overdue');
+      overdue += 1;
+    }
+    return { reminded, overdue };
   },
 
   async registerReturn(input): Promise<RegisterReturnResult> {

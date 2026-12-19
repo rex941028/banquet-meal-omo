@@ -17,6 +17,7 @@ import type {
   CancelOrderResult,
   CommitResult,
   CreateOrderResult,
+  PickupDeadlineRun,
   RedeemResult,
   RegisterReturnResult,
   ReturnableOrder,
@@ -67,6 +68,7 @@ function toOrder(r: Row): Order {
     pickupLocationId: (r.pickup_location_id as string | null) ?? null,
     pickupToken: (r.pickup_token as string | null) ?? null,
     pickedUpAt: (r.picked_up_at as string | null) ?? null,
+    pickupDueAt: (r.pickup_due_at as string | null) ?? null,
     createdAt: r.created_at as string,
     expiresAt: (r.expires_at as string | null) ?? null,
     items: items.map((i) => ({
@@ -300,6 +302,11 @@ export const supabaseRepo: Repo = {
     return { order, customerName: ((row.members as Row | null)?.display_name as string) || '會員', lines, returns };
   },
 
+  async processPickupDeadlines(): Promise<PickupDeadlineRun> {
+    const res = must(await createServiceSupabase().rpc('process_pickup_deadlines')) as Row;
+    return { reminded: res.reminded as number, overdue: res.overdue as number };
+  },
+
   async registerReturn(input): Promise<RegisterReturnResult> {
     // Runs as the signed-in staff member; register_return checks the role itself.
     const sb = await createServerSupabase();
@@ -405,5 +412,5 @@ async function redeem(token: string, locationId: string, commit: boolean): Promi
   if (res.status === 'not_found') return { status: 'not_found' };
   const order = await orderById(sb, res.order_id as string);
   if (!order) return { status: 'not_found' };
-  return { status: res.status as 'ok' | 'already' | 'not_ready', order };
+  return { status: res.status as 'ok' | 'already' | 'not_ready' | 'overdue', order };
 }

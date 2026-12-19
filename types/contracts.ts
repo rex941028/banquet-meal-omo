@@ -38,6 +38,7 @@ export type RedeemResult =
   | { status: 'ok'; order: Order }
   | { status: 'already'; order: Order }
   | { status: 'not_ready'; order: Order }
+  | { status: 'overdue'; order: Order }
   | { status: 'not_found' };
 
 /** A member cancels their own order while the transfer is pending (spec US-04.4 AC-3). */
@@ -90,4 +91,10 @@ export interface ReturnableOrder {
   customerName: string;
   lines: ReturnableLine[];
   returns: ReturnRecord[];
+}
+
+/** Result of the daily pickup-deadline job (spec 31.6). */
+export interface PickupDeadlineRun {
+  reminded: number;
+  overdue: number;
 }

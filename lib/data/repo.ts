@@ -16,6 +16,7 @@ import type {
   CreateOrderResult,
   PaymentConfirmation,
   RedeemResult,
+  PickupDeadlineRun,
   RegisterReturnInput,
   RegisterReturnResult,
   ReturnableOrder,
@@ -82,6 +83,8 @@ export interface Repo {
   /** Spec 31.4: an order looked up by number for the store return screen. */
   findOrderForReturn(orderNumber: string): Promise<ReturnableOrder | null>;
   registerReturn(input: RegisterReturnInput): Promise<RegisterReturnResult>;
+  /** Spec 31.6, daily job: remind the day before the deadline, then handle overdue orders. Idempotent. */
+  processPickupDeadlines(now?: Date): Promise<PickupDeadlineRun>;
 
   // Admin
   listLocations(): Promise<Location[]>;

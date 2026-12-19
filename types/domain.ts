@@ -15,6 +15,7 @@ export type OrderStatus =
   | 'ready_for_pickup'
   | 'picked_up'
   | 'returned'
+  | 'overdue'
   | 'cancelled'
   | 'refunded';
 
@@ -89,6 +90,8 @@ export interface Order {
   pickupLocationId: string | null;
   pickupToken: string | null;
   pickedUpAt: string | null;
+  /** Set when the transfer is confirmed: the customer must pick up before this moment (spec 31.6). */
+  pickupDueAt: string | null;
   createdAt: string;
   expiresAt: string | null;
   items: OrderItem[];
@@ -116,7 +119,7 @@ export interface PointEntry {
 export interface Notification {
   id: string;
   memberId: string;
-  kind: 'ready_for_pickup';
+  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue';
   orderId: string | null;
   createdAt: string;
 }

@@ -30,6 +30,7 @@ import type { AdminOrderRow, Repo } from '../repo';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import type { AnalyticsReturn, AnalyticsSource, TableStat } from '@/types/analytics';
 import { STATUS_TABLES } from '@/lib/analytics/tables';
+import { isLabelComplete } from '@/lib/products/label';
 
 type Row = Record<string, unknown>;
 
@@ -51,6 +52,15 @@ function toProduct(r: Row): Product {
     shelfLifeDays: (r.shelf_life_days as number | null) ?? null,
     heating: (r.heating as string[]) ?? [],
     nutrition: (r.nutrition as string | null) ?? '',
+    dietType: ((r.diet_type as string | null) ?? '') as Product['dietType'],
+    ingredientOrigin: (r.ingredient_origin as string | null) ?? '',
+    madeIn: (r.made_in as string | null) ?? '',
+    additives: (r.additives as string[] | null) ?? [],
+    makerName: (r.maker_name as string | null) ?? '',
+    makerPhone: (r.maker_phone as string | null) ?? '',
+    makerAddress: (r.maker_address as string | null) ?? '',
+    liabilityInsuranceNo: (r.liability_insurance_no as string | null) ?? '',
+    foodBusinessRegNo: (r.food_business_reg_no as string | null) ?? '',
     storageType: (r.storage_type as Product['storageType']) ?? 'frozen',
     tone: r.tone as string,
     imageUrl: (r.image_url as string | null) ?? null,
@@ -440,8 +450,7 @@ export const supabaseRepo: Repo = {
 
   async updateProduct(slug, u) {
     const sb = await createServerSupabase();
-    const complete =
-      u.ingredients.length > 0 && u.allergens.length > 0 && (u.netWeightG ?? 0) > 0 && u.storage.trim() !== '' && (u.shelfLifeDays ?? 0) > 0;
+    const complete = isLabelComplete(u);
     const patch: Row = {
       name: u.name,
       price: u.price,
@@ -455,6 +464,15 @@ export const supabaseRepo: Repo = {
       shelf_life_days: u.shelfLifeDays,
       heating: u.heating,
       storage_type: u.storageType,
+      diet_type: u.dietType,
+      ingredient_origin: u.ingredientOrigin,
+      made_in: u.madeIn,
+      additives: u.additives,
+      maker_name: u.makerName,
+      maker_phone: u.makerPhone,
+      maker_address: u.makerAddress,
+      liability_insurance_no: u.liabilityInsuranceNo,
+      food_business_reg_no: u.foodBusinessRegNo,
       status: complete ? 'ready' : 'draft',
     };
     if (!complete) patch.is_active = false;

@@ -298,3 +298,21 @@ select public._add_points('22222222-0000-4000-8000-000000000001', 120, '門市�
 
 -- Room-temperature gift boxes (31.4 return rules); keep in sync with lib/data/catalog-seed.ts.
 update public.products set storage_type = 'ambient' where storage like '常溫%';
+
+-- 12.19 法定食品資訊（示意資料，跟 lib/data/legal-label-seed.ts 一致）。
+-- 虛構店家：廠商資料、產品責任險字號、食品業者登錄字號都不是真的，正式販售前要換成會館提供的資料。
+-- 只補還沒填的商品，所以之後新增的商品也會拿到同一組示意值。
+update public.products set
+  diet_type = case when slug in ('ec-bakery-001', 'ec-bakery-002') then 'lacto_ovo'
+                   when slug = 'ec-ds-001' then 'lacto'
+                   when slug = 'ec-ds-002' then 'vegan'
+                   else 'meat' end,
+  ingredient_origin = '臺灣（示意）',
+  made_in = '臺灣新北市新莊區（示意）',
+  additives = case when slug = 'ec-mt-003' then array['亞硫酸鹽'] else array['無'] end,
+  maker_name = '喜宴好味 新莊創始店（示意）',
+  maker_phone = '02-0000-0000（示意，非真實電話）',
+  maker_address = '242062 新北市新莊區中正路 510 號（輔仁大學校區內，示意）',
+  liability_insurance_no = '示意 0000-000000（非真實字號）',
+  food_business_reg_no = '示意 F-000000000-00000-0（非真實字號）'
+where diet_type = '';

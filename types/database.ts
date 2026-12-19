@@ -363,14 +363,14 @@ isOneToOne: false
                   ]
                 },"products": {
                   Row: {
-                    "allergens": (string)[],"category": string,"created_at": string,"description": string,"heating": (string)[],"id": string,"image_url": string | null,"ingredients": (string)[],"is_active": boolean,"name": string,"net_weight_g": number | null,"nutrition": string,"price": number,"servings": string,"shelf_life_days": number | null,"slug": string,"status": string,"storage": string,"storage_type": string,"tone": string
+                    "additives": (string)[],"allergens": (string)[],"category": string,"created_at": string,"description": string,"diet_type": string,"food_business_reg_no": string,"heating": (string)[],"id": string,"image_url": string | null,"ingredient_origin": string,"ingredients": (string)[],"is_active": boolean,"liability_insurance_no": string,"made_in": string,"maker_address": string,"maker_name": string,"maker_phone": string,"name": string,"net_weight_g": number | null,"nutrition": string,"price": number,"servings": string,"shelf_life_days": number | null,"slug": string,"status": string,"storage": string,"storage_type": string,"tone": string,"product_label_missing": (string)[] | null
                   }
-                  ComputedFields: never
+                  ComputedFields: "product_label_missing"
                   Insert: {
-                    "allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredients"?: (string)[],"is_active"?: boolean,"name": string,"net_weight_g"?: number | null,"nutrition"?: string,"price": number,"servings"?: string,"shelf_life_days"?: number | null,"slug": string,"status"?: string,"storage"?: string,"storage_type"?: string,"tone"?: string
+                    "additives"?: (string)[],"allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"diet_type"?: string,"food_business_reg_no"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredient_origin"?: string,"ingredients"?: (string)[],"is_active"?: boolean,"liability_insurance_no"?: string,"made_in"?: string,"maker_address"?: string,"maker_name"?: string,"maker_phone"?: string,"name": string,"net_weight_g"?: number | null,"nutrition"?: string,"price": number,"servings"?: string,"shelf_life_days"?: number | null,"slug": string,"status"?: string,"storage"?: string,"storage_type"?: string,"tone"?: string
                   }
                   Update: {
-                    "allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredients"?: (string)[],"is_active"?: boolean,"name"?: string,"net_weight_g"?: number | null,"nutrition"?: string,"price"?: number,"servings"?: string,"shelf_life_days"?: number | null,"slug"?: string,"status"?: string,"storage"?: string,"storage_type"?: string,"tone"?: string
+                    "additives"?: (string)[],"allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"diet_type"?: string,"food_business_reg_no"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredient_origin"?: string,"ingredients"?: (string)[],"is_active"?: boolean,"liability_insurance_no"?: string,"made_in"?: string,"maker_address"?: string,"maker_name"?: string,"maker_phone"?: string,"name"?: string,"net_weight_g"?: number | null,"nutrition"?: string,"price"?: number,"servings"?: string,"shelf_life_days"?: number | null,"slug"?: string,"status"?: string,"storage"?: string,"storage_type"?: string,"tone"?: string
                   }
                   Relationships: [
                     
@@ -568,6 +568,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "available": number,"location_id": string,"product_id": string
             }[]
+                           },
+"product_label_missing":
+{ Args: { "p": Omit<Database["public"]['Tables']["products"]['Row'], Database["public"]['Tables']["products"]['ComputedFields']> }; Returns: (string)[]
                            },
 "redeem_pickup":
 { Args: { "p_commit"?: boolean,"p_location": string,"p_token": string }; Returns: Json

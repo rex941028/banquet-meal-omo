@@ -40,6 +40,15 @@ export interface LabelUpdate {
   shelfLifeDays: number | null;
   heating: string[];
   storageType: Product['storageType'];
+  dietType: Product['dietType'];
+  ingredientOrigin: string;
+  madeIn: string;
+  additives: string[];
+  makerName: string;
+  makerPhone: string;
+  makerAddress: string;
+  liabilityInsuranceNo: string;
+  foodBusinessRegNo: string;
 }
 
 export interface PickupQueueItem {

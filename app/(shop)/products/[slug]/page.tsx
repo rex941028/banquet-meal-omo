@@ -4,6 +4,7 @@ import { getRepo } from '@/lib/data';
 import { readCart } from '@/lib/cart/cookie';
 import { formatTWD } from '@/lib/utils';
 import { withdrawalNotice } from '@/lib/refunds/rules';
+import { DIET_TYPE_LABEL, additivesText } from '@/lib/products/label';
 import { ProductVisual } from '@/components/common/product-visual';
 import { StickyActionBar } from '@/components/common/sticky-action-bar';
 import { AddToCart } from '@/components/features/catalog/add-to-cart';
@@ -61,7 +62,7 @@ export default async function ProductPage({ params }: Props) {
 
         <Card>
           <CardTitle>食品標示</CardTitle>
-          <dl className="grid grid-cols-[84px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[15px]">
+          <dl className="grid grid-cols-[84px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[15px] [overflow-wrap:anywhere]">
             <dt className="text-muted">內容物</dt>
             <dd>{product.ingredients.join('、')}</dd>
             <dt className="text-muted">過敏原</dt>
@@ -78,6 +79,24 @@ export default async function ProductPage({ params }: Props) {
             <dd>{product.storage}</dd>
             <dt className="text-muted">有效期限</dt>
             <dd>{product.shelfLifeDays} 天，日期見包裝</dd>
+            <dt className="text-muted">葷素</dt>
+            <dd>{product.dietType ? DIET_TYPE_LABEL[product.dietType] : ''}</dd>
+            <dt className="text-muted">食品添加物</dt>
+            <dd>{additivesText(product.additives)}</dd>
+            <dt className="text-muted">原料原產地</dt>
+            <dd>{product.ingredientOrigin}</dd>
+            <dt className="text-muted">製造地</dt>
+            <dd>{product.madeIn}</dd>
+            <dt className="text-muted">廠商名稱</dt>
+            <dd>{product.makerName}</dd>
+            <dt className="text-muted">廠商電話</dt>
+            <dd>{product.makerPhone}</dd>
+            <dt className="text-muted">廠商地址</dt>
+            <dd>{product.makerAddress}</dd>
+            <dt className="text-muted">產品責任險</dt>
+            <dd>{product.liabilityInsuranceNo}</dd>
+            <dt className="text-muted">登錄字號</dt>
+            <dd>{product.foodBusinessRegNo}</dd>
             <dt className="text-muted">退貨</dt>
             <dd>{withdrawalNotice(product.storageType)}</dd>
             {product.nutrition ? (

@@ -7,6 +7,8 @@ export type LocationType = 'warehouse' | 'store';
 export type ProductStatus = 'draft' | 'ready';
 /** Decides how a return is handled (spec 31.4): frozen items never go back on sale. */
 export type StorageType = 'frozen' | 'ambient' | 'goods';
+/** 葷素標示（12.19）；空字串代表還沒填。 */
+export type DietType = '' | 'meat' | 'vegan' | 'ovo' | 'lacto' | 'lacto_ovo' | 'five_pungent';
 export type ReturnCondition = 'frozen' | 'unopened' | 'opened' | 'intact' | 'damaged';
 export type ReturnDisposition = 'restock' | 'quarantine';
 
@@ -35,6 +37,17 @@ export interface Product {
   heating: string[];
   /** 營養標示全文（每 100 公克），沒有提供時是空字串。 */
   nutrition: string;
+  /** 12.19 法定食品資訊；空字串（或空陣列）代表還沒填，缺任何一項就不能上架。 */
+  dietType: DietType;
+  ingredientOrigin: string;
+  madeIn: string;
+  /** 沒有使用食品添加物時是 ['無']。 */
+  additives: string[];
+  makerName: string;
+  makerPhone: string;
+  makerAddress: string;
+  liabilityInsuranceNo: string;
+  foodBusinessRegNo: string;
   storageType: StorageType;
   tone: string;
   imageUrl: string | null;

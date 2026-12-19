@@ -16,6 +16,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[31.7][AC-1]` 自取運費為零、取貨分店解析 | #18 | `tests/unit/money.test.ts`、`tests/unit/locations.test.ts` |
 | `[31.1][AC-2]` 商品頁低庫存以提示色標示 | #14 | `tests/e2e/product-page.spec.ts` |
 | `[31.8][AC-1]` `[31.8][AC-2]` 食品標示完整才可上架 | #38 | `tests/unit/rules.test.ts`、`tests/e2e/access.spec.ts` |
+| `[12.19][AC-1]` `[12.19][AC-2]` `[12.19][AC-3]` 商品頁顯示完整法定食品資訊（葷素、產地、添加物、廠商、字號），缺任一項不能上架 | 12.19 | `tests/unit/legal-label.test.ts`、`tests/unit/rules.test.ts`、`supabase/tests/database/legal-label.test.sql` |
 | `[32.2][AC-3]` 取貨碼只能核銷一次 | #39 | `tests/unit/memory-repo.test.ts` |
 | `[32.3][AC-2]` 重複確認入帳不重複發券 | #40 | `tests/unit/memory-repo.test.ts` |
 | `[US-02.2][AC-1]` Verbum 15 個食品商品標示完整、有營養標示與門市庫存 | #15 | `tests/unit/catalog-seed.test.ts` |

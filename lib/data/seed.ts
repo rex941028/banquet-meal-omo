@@ -3,6 +3,7 @@
 // sync with supabase/seed.sql.
 import type { InventoryLot, Location, Member, Product } from '@/types/domain';
 import { VERBUM_LOTS, VERBUM_PRODUCTS } from './catalog-seed';
+import { type SeedProduct, withLegalLabel } from './legal-label-seed';
 
 export const WAREHOUSE_ID = 'wh-main';
 export const STORE_ID = 'st-hall';
@@ -12,7 +13,8 @@ export const SEED_LOCATIONS: Location[] = [
   { id: STORE_ID, type: 'store', name: '會館門市冷凍櫃' },
 ];
 
-export const SEED_PRODUCTS: Product[] = [
+export const SEED_PRODUCTS: Product[] = (
+  [
   {
     id: '11111111-0000-4000-8000-000000000002',
     slug: 'hong-xun-mi-gao',
@@ -77,7 +79,8 @@ export const SEED_PRODUCTS: Product[] = [
     isActive: false,
   },
   ...VERBUM_PRODUCTS,
-];
+  ] as SeedProduct[]
+).map(withLegalLabel);
 
 /** Lots per product per location; expiry offsets keep FEFO meaningful in demos. */
 export const SEED_LOTS: (Omit<InventoryLot, 'expiresOn'> & { expiresInDays: number })[] = [

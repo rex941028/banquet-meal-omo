@@ -149,7 +149,8 @@ export default async function ProductPage({ params }: { params: { slug: string }
 | `orders` | `id`、`member_id`、`status`、`subtotal`、`points_used`、`total`（= `subtotal − points_used`） | 金額皆為整數新台幣；全部門市自取、轉帳付款 |
 | `order_items` | `order_id`、`product_id`、`qty`、`unit_price` | 下單當下的價格快照 |
 | `point_ledger` | `member_id`、`order_id`、`delta`、`reason` | 點數異動紀錄（不可直接改 `members.points`） |
-| `stock_reservations` | `order_id`、`lot_id`、`qty` | 待轉帳訂單保留的批號數量；確認入帳轉扣除、逾時刪除 |
+| `stock_reservations` | `order_id`、`lot_id`、`qty` | 訂單保留的批號數量；下單時建立、確認入帳後仍保留、取貨核銷時轉扣除、逾時刪除 |
+| `order_lot_allocations` | `order_id`、`product_id`、`lot_id`、`qty` | 取貨時實際交出的批號（退貨、召回追溯用） |
 | `payments` | `reference_no`（PK，= 訂單編號）、`order_id`、`method`（`transfer`）、`amount`、`confirmed_by`、`confirmed_at` | 確認入帳紀錄；一筆訂單只會確認一次 |
 | `notifications` | `member_id`、`kind`、`order_id`、`read_at` | 站內通知（可取貨） |
 | `stock_adjustments` | `lot_id`、`delta`、`reason`、`actor_id` | 管理者手動調整庫存的紀錄（原因必填） |
@@ -160,9 +161,9 @@ export default async function ProductPage({ params }: { params: { slug: string }
 | Function | 呼叫者 | 用途 |
 | :--- | :--- | :--- |
 | `place_order` | 會員（Server Action `createOrder`） | 重算金額與點數、依 FEFO 保留門市庫存 24 小時、建立 `pending_payment` 訂單 |
-| `confirm_payment` | 門市人員或管理者（後台「確認入帳」） | 冪等；核對金額、保留轉扣除、狀態改為 `ready_for_pickup`、產生取貨碼、累點、通知 |
+| `confirm_payment` | 門市人員或管理者（後台「確認入帳」） | 冪等；核對金額、狀態改為 `ready_for_pickup`、產生取貨碼、累點、通知；庫存維持保留，不扣實體庫存 |
 | `release_expired` | service role（Vercel Cron） | 取消逾時訂單、釋放保留、退回折抵點數 |
-| `redeem_pickup` | 門市人員 | 查詢或核銷取貨碼；已取貨回報時間，不重複扣庫存 |
+| `redeem_pickup` | 門市人員 | 查詢或核銷取貨碼；核銷時在同一個交易內把保留轉成實際扣庫存並記錄批號；已取貨回報時間，不重複扣庫存 |
 | `adjust_stock` | 管理者 | 調整庫存（留紀錄） |
 | `product_availability` | 所有人 | 各商品各地點可售數量（不揭露批號） |
 
@@ -179,7 +180,7 @@ ready_for_pickup → refunded
 
 ## 5. 領域鐵律（Domain Rules）
 1. **金額一律整數**：新台幣沒有小數，所有金額以 `integer` 儲存與計算，嚴禁浮點數；顯示時用 `formatTWD()`。
-2. **庫存只能透過 DB function 異動**：下單時呼叫 `place_order()`（保留），確認入帳呼叫 `confirm_payment()`（扣除），逾時呼叫 `release_expired()`（釋放）；全部在 Postgres transaction 內以 `SELECT … FOR UPDATE` 鎖列執行，防止超賣。
+2. **庫存只能透過 DB function 異動**：下單時呼叫 `place_order()`（保留），確認入帳呼叫 `confirm_payment()`（仍保留），取貨核銷呼叫 `redeem_pickup()`（扣除），逾時呼叫 `release_expired()`（釋放）；全部在 Postgres transaction 內以 `SELECT … FOR UPDATE` 鎖列執行，防止超賣。
 3. **價格以伺服器為準**：結帳時由伺服器重新計算金額，絕不採信前端傳來的價格。
 4. **入帳以門市確認為準**：只有門市人員或管理者能呼叫 `confirm_payment()`，金額必須等於應付金額，且需冪等（重複確認只處理一次）。
 5. **只提供門市自取**：調理包一律在會館門市冷凍櫃取貨，不提供宅配或常溫超商取貨。

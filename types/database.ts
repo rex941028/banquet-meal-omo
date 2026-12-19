@@ -129,6 +129,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"order_lot_allocations": {
+                  Row: {
+                    "lot_id": string,"order_id": string,"product_id": string,"qty": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "lot_id": string,"order_id": string,"product_id": string,"qty": number
+                  }
+                  Update: {
+                    "lot_id"?: string,"order_id"?: string,"product_id"?: string,"qty"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "order_lot_allocations_lot_id_fkey"
+      columns: ["lot_id"]
+isOneToOne: false
+      referencedRelation: "inventory_lots"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_lot_allocations_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_lot_allocations_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"orders": {
                   Row: {
                     "created_at": string,"expires_at": string | null,"id": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_location_id": string | null,"pickup_token": string | null,"points_used": number,"status": string,"subtotal": number,"total": number

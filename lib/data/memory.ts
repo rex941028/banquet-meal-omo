@@ -24,7 +24,16 @@ interface Reservation {
   qty: number;
 }
 
+/** Lots that left the store with an order at pickup (order_lot_allocations). */
+interface Allocation {
+  orderId: string;
+  productId: string;
+  lotId: string;
+  qty: number;
+}
+
 interface Store {
+  allocations: Allocation[];
   products: Product[];
   locations: Location[];
   lots: InventoryLot[];
@@ -40,6 +49,7 @@ interface Store {
 
 function createStore(): Store {
   return {
+    allocations: [],
     products: structuredClone(SEED_PRODUCTS),
     locations: structuredClone(SEED_LOCATIONS),
     lots: seedLots(),
@@ -177,10 +187,15 @@ function verifyAndRecordPayment(s: Store, c: PaymentConfirmation): CommitResult 
   return { ok: true, order, proceed: true };
 }
 
+/** Mirrors _deduct_order_reservations: deduct the reserved lots and remember which lots left the store. */
 function consumeOrderReservations(s: Store, orderId: string): void {
   for (const r of s.reservations.filter((x) => x.orderId === orderId)) {
     const lot = s.lots.find((l) => l.id === r.lotId);
-    if (lot) lot.qty -= r.qty;
+    if (!lot) continue;
+    lot.qty -= r.qty;
+    const existing = s.allocations.find((a) => a.orderId === orderId && a.lotId === lot.id);
+    if (existing) existing.qty += r.qty;
+    else s.allocations.push({ orderId, productId: lot.productId, lotId: lot.id, qty: r.qty });
   }
   s.reservations = s.reservations.filter((x) => x.orderId !== orderId);
 }
@@ -302,7 +317,7 @@ export const memoryRepo: Repo = {
     if (!staff || staff.role === 'customer') throw new Error('forbidden');
     const verified = verifyAndRecordPayment(s, c);
     if (!('proceed' in verified)) return verified;
-    consumeOrderReservations(s, verified.order.id);
+    // Stock stays reserved until pickup; redeemPickup deducts it.
     fulfillPaidOrder(s, verified.order);
     return { ok: true, order: clone(verified.order), alreadyProcessed: false };
   },
@@ -352,8 +367,10 @@ export const memoryRepo: Repo = {
   },
 
   async redeemPickup(token, locationId): Promise<RedeemResult> {
-    const resolved = resolvePickupOrder(db(), token, locationId);
+    const s = db();
+    const resolved = resolvePickupOrder(s, token, locationId);
     if (!resolved.order) return resolved.result;
+    consumeOrderReservations(s, resolved.order.id);
     resolved.order.status = 'picked_up';
     resolved.order.pickedUpAt = new Date().toISOString();
     return { status: 'ok', order: clone(resolved.order) };

@@ -21,8 +21,8 @@ select is((select payment_method from public.orders where id = (select (v ->> 'o
 select is((select total from public.orders where id = (select (v ->> 'order_id')::uuid from t where k = 'o1')),
   520, 'total = subtotal when no points are used');
 
--- Points: cap is 20% of 2,560 = 512, but 小美 only has 120 points, so 120 are used.
-insert into t values ('o3', public.place_order('[{"slug":"fo-tiao-qiang","qty":2}]', true));
+-- Points: cap is 20% of 5,360 = 1,072, but 小美 only has 120 points, so 120 are used.
+insert into t values ('o3', public.place_order('[{"slug":"ec-sp-004","qty":2}]', true));
 select is((select points_used from public.orders where id = (select (v ->> 'order_id')::uuid from t where k = 'o3')),
   120, 'points used never exceed the balance or the 20% cap');
 
@@ -45,7 +45,7 @@ select is((select v ->> 'already' from t where k = 'n3b'), 'true', 'a repeated c
 insert into t values ('bad', public.confirm_payment((select (v ->> 'order_id')::uuid from t where k = 'o1'), 1));
 select is((select v ->> 'reason' from t where k = 'bad'), 'AMOUNT_MISMATCH', 'a confirmation with the wrong amount is rejected');
 reset role;
-select is((select qty from public.inventory_lots where id = 'lot-3'), 2, 'store stock deducted exactly once');
+select is((select qty from public.inventory_lots where id = 'lot-ec-sp-004-s'), 18, 'store stock deducted exactly once');
 
 -- Expired hold is released and stock returns.
 set local role service_role;
@@ -63,7 +63,7 @@ select is(public.redeem_pickup((select v #>> '{}' from t where k = 'tok'), 'st-h
 select is(public.redeem_pickup((select v #>> '{}' from t where k = 'tok'), 'st-hall') ->> 'status', 'already',
   'scanning the same code again is reported, not redeemed twice');
 reset role;
-select is((select qty from public.inventory_lots where id = 'lot-3'), 2, 'redeeming does not deduct stock again');
+select is((select qty from public.inventory_lots where id = 'lot-ec-sp-004-s'), 18, 'redeeming does not deduct stock again');
 
 select * from finish();
 rollback;

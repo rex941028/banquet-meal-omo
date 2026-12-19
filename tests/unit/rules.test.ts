@@ -8,7 +8,7 @@ describe('[31.8] food label (domain rule 6)', () => {
     expect(isLabelComplete(SEED_PRODUCTS[0]!)).toBe(true);
   });
   it('[31.8][AC-2] lists every missing field', () => {
-    expect(missingLabelFields(SEED_PRODUCTS[4]!)).toEqual(['netWeightG', 'storage', 'shelfLifeDays']);
+    expect(missingLabelFields(SEED_PRODUCTS[2]!)).toEqual(['netWeightG', 'storage', 'shelfLifeDays']);
   });
   it('[31.8][AC-2] splits Chinese and Latin separators', () => {
     expect(splitList('糯米、紅蟳, 香菇，蝦米\n')).toEqual(['糯米', '紅蟳', '香菇', '蝦米']);

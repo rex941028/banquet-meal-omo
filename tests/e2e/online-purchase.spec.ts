@@ -28,7 +28,7 @@ test('[31.2][AC-1] online purchase paid by bank transfer', async ({ page }) => {
 });
 
 test('[31.2][AC-1] an unconfirmed order waits for the transfer', async ({ page }) => {
-  await page.goto('/products/yu-chi-geng');
+  await page.goto('/products/ec-sp-003');
   await page.getByRole('button', { name: /加入購物車/ }).click();
   await expect(page.getByText('已加入購物車（1 份）', { exact: true })).toBeVisible();
   await page.goto('/checkout');

@@ -33,7 +33,7 @@ describe('computeQuote (spec 31.2, store pickup only)', () => {
     expect(q.total).toBeGreaterThanOrEqual(0);
   });
 
-  it('earns 1 point per NT$100 paid', () => {
+  it('[US-04.4][AC-1] earns 1 point per NT$100 paid', () => {
     expect(computeQuote({ ...base, lines: [{ unitPrice: 1299, qty: 1 }] }).pointsEarned).toBe(12);
   });
 

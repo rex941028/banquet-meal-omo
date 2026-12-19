@@ -16,7 +16,7 @@ const confirm = (orderId: string, amount: number) => memoryRepo.confirmPayment({
 beforeEach(() => resetMemoryStore());
 
 describe('demo data driver mirrors the database functions', () => {
-  it('[31.5][AC-3] does not oversell the last portion', async () => {
+  it('[31.5][AC-3][31.2][AC-3] does not oversell the last portion', async () => {
     const first = await memoryRepo.placeOrder(order());
     const second = await memoryRepo.placeOrder(order());
     expect(first.ok).toBe(true);
@@ -64,13 +64,13 @@ describe('demo data driver mirrors the database functions', () => {
     expect((await memoryRepo.getProduct('ec-sp-004'))?.availableByLocation[STORE_ID]).toBe(18);
   });
 
-  it('rejects a confirmation whose amount differs from the order', async () => {
+  it('[32.3][AC-3] rejects a confirmation whose amount differs from the order', async () => {
     const res = await memoryRepo.placeOrder(order());
     if (!res.ok) throw new Error(res.message);
     expect(await confirm(res.order.id, 1)).toMatchObject({ ok: false, reason: 'AMOUNT_MISMATCH' });
   });
 
-  it('only staff can confirm a transfer', async () => {
+  it('[1.2][AC-3] only staff can confirm a transfer', async () => {
     const res = await memoryRepo.placeOrder(order());
     if (!res.ok) throw new Error(res.message);
     await expect(memoryRepo.confirmPayment({ orderId: res.order.id, amount: res.order.total, staffId: shopper.id })).rejects.toThrow('forbidden');

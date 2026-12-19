@@ -15,22 +15,22 @@ const rows: AdminOrderRow[] = [
   { order: order({ id: 'o2', number: 'BM202612180007', status: 'picked_up', createdAt: '2026-12-17T17:30:00Z', items: [{ productId: 'p2', name: '紅燒蹄膀', qty: 2, unitPrice: 680 }] }), customerName: '王大明' },
 ];
 
-describe('back-office order filters', () => {
-  it('drops unknown statuses and malformed dates', () => {
+describe('[11.9] back-office order filters', () => {
+  it('[11.9][AC-2] drops unknown statuses and malformed dates', () => {
     expect(parseOrderFilters({ status: 'shipped', from: '12/19', to: '2026-12-19', q: '  佛  ' })).toEqual({ q: '佛', status: '', from: '', to: '2026-12-19' });
   });
-  it('matches order number, member name or item name', () => {
+  it('[11.9][AC-1] matches order number, member name or item name', () => {
     const f = parseOrderFilters({});
     expect(filterOrders(rows, { ...f, q: '0007' }).map((r) => r.order.id)).toEqual(['o2']);
     expect(filterOrders(rows, { ...f, q: '小美' }).map((r) => r.order.id)).toEqual(['o1']);
     expect(filterOrders(rows, { ...f, q: '蹄膀' }).map((r) => r.order.id)).toEqual(['o2']);
   });
-  it('compares dates by the Taipei calendar day, both ends inclusive', () => {
+  it('[11.9][AC-1] compares dates by the Taipei calendar day, both ends inclusive', () => {
     // 2026-12-17T17:30Z is 12/18 01:30 in Taipei.
     const f = parseOrderFilters({ from: '2026-12-18', to: '2026-12-18' });
     expect(filterOrders(rows, f).map((r) => r.order.id)).toEqual(['o2']);
   });
-  it('filters by status and keeps only set fields in the export query', () => {
+  it('[11.9][AC-1] filters by status and keeps only set fields in the export query', () => {
     const f = parseOrderFilters({ status: 'picked_up' });
     expect(filterOrders(rows, f)).toHaveLength(1);
     expect(filtersQuery(f)).toBe('?status=picked_up');
@@ -38,16 +38,16 @@ describe('back-office order filters', () => {
   });
 });
 
-describe('order CSV export', () => {
-  it('quotes commas, quotes and newlines', () => {
+describe('[11.9] order CSV export', () => {
+  it('[11.9][AC-3] quotes commas, quotes and newlines', () => {
     expect(csvCell('a,b')).toBe('"a,b"');
     expect(csvCell('say "hi"')).toBe('"say ""hi"""');
     expect(csvCell(1280)).toBe('1280');
   });
-  it('neutralises cells that a spreadsheet would run as a formula', () => {
+  it('[11.9][AC-3] neutralises cells that a spreadsheet would run as a formula', () => {
     expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`);
   });
-  it('writes a BOM, a header and one integer-amount row per order', () => {
+  it('[11.9][AC-3] writes a BOM, a header and one integer-amount row per order', () => {
     const csv = ordersToCsv(rows);
     expect(csv.startsWith('\uFEFF訂單編號,')).toBe(true);
     const lines = csv.trim().split('\r\n');

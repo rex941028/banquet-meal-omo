@@ -4,7 +4,9 @@ import { getRepo } from '@/lib/data';
 /**
  * Daily housekeeping, called by Vercel Cron at 09:00 Taipei (01:00 UTC).
  * - #8 / US-04.3: expire point credits whose 12 months have passed.
- * - #37 / 31.6: remind the day before the pickup deadline, then handle overdue orders.
+ * - US-04.3: remind once per credit that expires within 30 days.
+ * - #37 / 31.6: remind the day before the pickup deadline, then handle overdue orders
+ *   (ambient items and small items get a refund record).
  * Every step is idempotent, so a retried or repeated run changes nothing more.
  */
 export async function GET(req: Request) {
@@ -14,6 +16,7 @@ export async function GET(req: Request) {
   }
   const repo = getRepo();
   const pointsExpired = await repo.expirePoints();
+  const pointsReminded = await repo.remindExpiringPoints();
   const pickup = await repo.processPickupDeadlines();
-  return NextResponse.json({ pointsExpired, ...pickup });
+  return NextResponse.json({ pointsExpired, pointsReminded, ...pickup });
 }

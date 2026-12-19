@@ -170,13 +170,19 @@ export default async function ProductPage({ params }: { params: { slug: string }
 | `cancel_order` | 會員本人 | 取消自己待轉帳的訂單；釋放保留、退回折抵點數，冪等 |
 | `expire_points` | service role（每日 Cron `/api/cron/daily`） | 讓超過 12 個月的入點到期，冪等 |
 | `register_return` | 門市人員 | 依商品類型登錄退貨：冷凍品只能轉入報廢池，常溫禮盒未拆封、實體小物完好才可回補；依退貨比例退回折抵點數、扣回累積點數；同一個 request key 只處理一次 |
-| `process_pickup_deadlines` | service role（每日 Cron `/api/cron/daily`） | 期限前 24 小時發取貨提醒；逾期訂單改為 `overdue`、取貨碼失效，冷凍品扣庫存進報廢池，常溫禮盒與小物釋放回可售庫存；冪等 |
+| `process_pickup_deadlines` | service role（每日 Cron `/api/cron/daily`） | 期限前 24 小時發取貨提醒；逾期訂單改為 `overdue`、取貨碼失效，冷凍品扣庫存進報廢池，常溫禮盒與小物釋放回可售庫存並建立退款紀錄、調整點數；冪等 |
+| `mark_refund_paid` | 門市人員 | 退款匯出後標記已退款，記錄處理人；冪等 |
+| `remind_expiring_points` | service role（每日 Cron `/api/cron/daily`） | 30 天內到期的入點各提醒一次 |
 | `adjust_stock` | 管理者 | 調整庫存（留紀錄） |
 | `product_availability` | 所有人 | 各商品各地點可售數量（不揭露批號） |
 
 點數規則（暫定，待會館確認，#8）：實付每 NT$100 得 1 點（無條件捨去），1 點折 NT$1；折抵上限為小計 20%，不超過餘額；入點自取得起 12 個月到期，扣點先用先到期的；訂單取消或退貨退回的點數沿用原本最晚到期日，但至少保留 30 天。規則同時寫在 `lib/orders/pricing.ts`、`lib/points/rules.ts` 與 SQL，要一起改。
 
-取貨期限（暫定，待會館確認）：確認入帳後到第 3 天（台北時間）結束前取貨，期限前一天提醒；逾期不退款、不動點數，退款方式待會館確認。
+取貨期限（對照業界與消保法調整，見 `docs/policy-research.md`）：確認入帳後到第 5 天（台北時間）結束前取貨，期限前一天提醒。逾期時冷凍品報廢、不退款（消保法第 19 條合理例外，結帳頁與商品頁事先告知）；常溫禮盒與小物回到可售庫存，依實付比例建立退款紀錄，並依比例退回折抵點數、扣回累積點數。規則同時寫在 `lib/orders/pickup-deadline.ts`、`lib/refunds/rules.ts` 與 SQL，要一起改。
+
+退款（消保法第 19 條之 2）：每筆退貨、每筆逾期的常溫品都會在 `order_refunds` 建立 15 天後到期的退款紀錄，金額＝實付金額 ×（退回商品金額 ÷ 小計），累計計算、無條件捨去，全退時剛好等於實付。退款由門市人工轉帳，在「待退款」頁按「已退款」（`mark_refund_paid`）。會員可在訂單頁看到自己的退款進度。
+
+點數到期提醒：每日排程 `remind_expiring_points` 對 30 天內到期、還有餘額的入點各發一次通知。
 
 轉帳期限：下單後保留 24 小時，逾時由 `release_expired` 取消。所有訂單都保留 `st-hall` 門市冷凍櫃的庫存。
 

@@ -119,8 +119,26 @@ export interface PointEntry {
 export interface Notification {
   id: string;
   memberId: string;
-  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue';
+  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue' | 'points_expiring';
   orderId: string | null;
+  /** points_expiring only: the credit the reminder is about. */
+  pointEntryId?: string | null;
+  createdAt: string;
+}
+
+export type RefundSource = 'return' | 'overdue';
+
+/** Money owed back to a customer (order_refunds). Paid by hand, then marked by staff. */
+export interface Refund {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  source: RefundSource;
+  returnId: string | null;
+  amount: number;
+  dueAt: string;
+  refundedAt: string | null;
+  refundedBy: string | null;
   createdAt: string;
 }
 

@@ -10,6 +10,7 @@ import type {
   PointKind,
   Product,
   ProductWithStock,
+  Refund,
   ReturnRecord,
   StockAdjustment,
 } from '@/types/domain';
@@ -18,6 +19,7 @@ import type {
   CommitResult,
   CreateOrderInput,
   CreateOrderResult,
+  MarkRefundResult,
   PaymentConfirmation,
   PickupDeadlineRun,
   RedeemResult,
@@ -28,7 +30,8 @@ import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/order
 import { isLabelComplete } from '@/lib/products/label';
 import { isOverdue, pickupDueFrom, reminderDue } from '@/lib/orders/pickup-deadline';
 import { dispositionAllowed, returnPointShare } from '@/lib/returns/rules';
-import { consumeFifo, creditExpiry, dueCredits, refundExpiry, type OpenCredit } from '@/lib/points/rules';
+import { consumeFifo, creditExpiry, creditsToRemind, dueCredits, refundExpiry, type OpenCredit } from '@/lib/points/rules';
+import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/rules';
 import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedLots } from './seed';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo } from './repo';
@@ -62,6 +65,7 @@ interface Disposal {
 
 interface Store {
   allocations: Allocation[];
+  refunds: Refund[];
   returns: (ReturnRecord & { requestKey: string; handledById: string })[];
   disposals: Disposal[];
   products: Product[];
@@ -80,6 +84,7 @@ interface Store {
 function createStore(): Store {
   return {
     allocations: [],
+    refunds: [],
     returns: [],
     disposals: [],
     products: structuredClone(SEED_PRODUCTS),
@@ -266,6 +271,56 @@ function refundOrderPoints(s: Store, order: Order, points: number, reason: strin
     .sort()
     .pop();
   addPoints(s, order.memberId, points, reason, order.id, { kind: 'refund', expiresAt: refundExpiry(source ?? null, now), now });
+}
+
+/** Mirrors the overdue branch of process_pickup_deadlines: refund what goes back on sale. */
+function refundOverdue(s: Store, order: Order, now: Date): boolean {
+  const value = order.items
+    .filter((i) => refundableWhenOverdue(s.products.find((p) => p.id === i.productId)?.storageType ?? 'frozen'))
+    .reduce((sum, i) => sum + i.qty * i.unitPrice, 0);
+  if (value <= 0 || s.refunds.some((r) => r.orderId === order.id && r.source === 'overdue')) return false;
+  s.refunds.push({
+    id: randomUUID(),
+    orderId: order.id,
+    orderNumber: order.number,
+    source: 'overdue',
+    returnId: null,
+    amount: moneyShare(order.total, order.subtotal, value),
+    dueAt: refundDueAt(now).toISOString(),
+    refundedAt: null,
+    refundedBy: null,
+    createdAt: now.toISOString(),
+  });
+  if (order.memberId) {
+    refundOrderPoints(s, order, moneyShare(order.pointsUsed, order.subtotal, value), `訂單 ${order.number} 逾期未取，退回常溫商品的折抵點數`, now);
+    expireMember(s, order.memberId, now);
+    const balance = s.members.find((m) => m.id === order.memberId)?.points ?? 0;
+    const claw = Math.min(moneyShare(pointsEarnedFor(order.total), order.subtotal, value), balance);
+    if (claw > 0) addPoints(s, order.memberId, -claw, `訂單 ${order.number} 逾期未取，扣回常溫商品的累積點數`, order.id, { kind: 'clawback', now });
+  }
+  return true;
+}
+
+/** Mirrors _sync_return_refund: the paid share of everything returned so far, minus earlier return refunds. */
+function recordReturnRefund(s: Store, order: Order, returnId: string, now: Date): void {
+  const priceOf = (productId: string) => order.items.find((i) => i.productId === productId)?.unitPrice ?? 0;
+  const value = s.returns
+    .filter((r) => r.orderId === order.id)
+    .flatMap((r) => r.items)
+    .reduce((sum, i) => sum + i.qty * priceOf(i.productId), 0);
+  const before = s.refunds.filter((r) => r.orderId === order.id && r.source === 'return').reduce((sum, r) => sum + r.amount, 0);
+  s.refunds.push({
+    id: randomUUID(),
+    orderId: order.id,
+    orderNumber: order.number,
+    source: 'return',
+    returnId,
+    amount: Math.max(moneyShare(order.total, order.subtotal, value) - before, 0),
+    dueAt: refundDueAt(now).toISOString(),
+    refundedAt: null,
+    refundedBy: null,
+    createdAt: now.toISOString(),
+  });
 }
 
 function returnedQty(s: Store, orderId: string, productId: string): number {
@@ -527,6 +582,19 @@ export const memoryRepo: Repo = {
     return clone(db().notifications.filter((n) => n.memberId === memberId));
   },
 
+  async remindExpiringPoints(now = new Date()) {
+    const s = db();
+    let sent = 0;
+    for (const m of s.members) {
+      for (const c of creditsToRemind(openCredits(s, m.id), now)) {
+        if (s.notifications.some((n) => n.kind === 'points_expiring' && n.pointEntryId === c.id)) continue;
+        s.notifications.unshift({ id: randomUUID(), memberId: m.id, kind: 'points_expiring', orderId: null, pointEntryId: c.id, createdAt: now.toISOString() });
+        sent += 1;
+      }
+    }
+    return sent;
+  },
+
   async listPickupQueue(locationId): Promise<PickupQueueItem[]> {
     const s = db();
     const today = new Date().toDateString();
@@ -597,6 +665,7 @@ export const memoryRepo: Repo = {
     };
     let reminded = 0;
     let overdue = 0;
+    let refunds = 0;
     for (const o of s.orders) {
       if (o.status !== 'ready_for_pickup' || !o.pickupDueAt) continue;
       if (reminderDue(o.pickupDueAt, now) && notify(o, 'pickup_reminder')) reminded += 1;
@@ -623,10 +692,11 @@ export const memoryRepo: Repo = {
       }
       s.reservations = s.reservations.filter((x) => x.orderId !== o.id);
       o.status = 'overdue';
+      if (refundOverdue(s, o, now)) refunds += 1;
       notify(o, 'pickup_overdue');
       overdue += 1;
     }
-    return { reminded, overdue };
+    return { reminded, overdue, refunds };
   },
 
   async registerReturn(input): Promise<RegisterReturnResult> {
@@ -725,8 +795,30 @@ export const memoryRepo: Repo = {
       createdAt: now.toISOString(),
       items: planned.map((p) => ({ productId: p.product.id, name: p.product.name, qty: p.qty, condition: p.condition, disposition: p.disposition })),
     });
+    recordReturnRefund(s, order, id, now);
     if (order.items.every((i) => returnedQty(s, order.id, i.productId) >= i.qty)) order.status = 'returned';
     return { ok: true, alreadyProcessed: false, returnId: id };
+  },
+
+  async listRefunds(filter) {
+    return clone(
+      db()
+        .refunds.filter((r) => (!filter?.orderId || r.orderId === filter.orderId) && (!filter?.openOnly || r.refundedAt === null))
+        .sort((a, b) => a.dueAt.localeCompare(b.dueAt)),
+    );
+  },
+
+  async markRefundPaid(refundId, staffId): Promise<MarkRefundResult> {
+    const s = db();
+    const staff = s.members.find((m) => m.id === staffId);
+    // Mirrors mark_refund_paid: only store staff and admins.
+    if (!staff || staff.role === 'customer') throw new Error('forbidden');
+    const refund = s.refunds.find((r) => r.id === refundId);
+    if (!refund) return { ok: false, reason: 'NOT_FOUND' };
+    if (refund.refundedAt) return { ok: true, alreadyPaid: true };
+    refund.refundedAt = new Date().toISOString();
+    refund.refundedBy = staff.displayName || '門市人員';
+    return { ok: true, alreadyPaid: false };
   },
 
   async listLocations() {

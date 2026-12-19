@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { getRepo } from '@/lib/data';
 import { readCart } from '@/lib/cart/cookie';
 import { formatTWD } from '@/lib/utils';
+import { withdrawalNotice } from '@/lib/refunds/rules';
 import { ProductVisual } from '@/components/common/product-visual';
 import { StickyActionBar } from '@/components/common/sticky-action-bar';
 import { AddToCart } from '@/components/features/catalog/add-to-cart';
@@ -74,6 +75,8 @@ export default async function ProductPage({ params }: Props) {
             <dd>{product.storage}</dd>
             <dt className="text-muted">有效期限</dt>
             <dd>{product.shelfLifeDays} 天，日期見包裝</dd>
+            <dt className="text-muted">退貨</dt>
+            <dd>{withdrawalNotice(product.storageType)}</dd>
             {product.nutrition ? (
               <>
                 <dt className="text-muted">營養標示</dt>

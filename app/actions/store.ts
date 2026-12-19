@@ -62,3 +62,13 @@ export async function registerReturn(formData: FormData): Promise<void> {
   if (!res.ok && res.slug) query.set('slug', res.slug);
   redirect(`/store/returns?${query.toString()}`);
 }
+
+/** CPA art. 19-2: staff confirm a refund has been sent back. Idempotent. */
+export async function markRefundPaid(formData: FormData): Promise<void> {
+  const staff = await requireRole(['staff', 'admin'], '/store/refunds');
+  const id = z.string().uuid().safeParse(formData.get('refundId'));
+  if (!id.success) redirect('/store/refunds?result=NOT_FOUND');
+  const res = await getRepo().markRefundPaid(id.data, staff.id);
+  revalidatePath('/', 'layout');
+  redirect(`/store/refunds?result=${res.ok ? (res.alreadyPaid ? 'already' : 'ok') : res.reason}`);
+}

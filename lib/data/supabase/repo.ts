@@ -9,6 +9,7 @@ import type {
   OrderStatus,
   PointEntry,
   Product,
+  Refund,
   ReturnRecord,
   ProductWithStock,
   StockAdjustment,
@@ -17,6 +18,7 @@ import type {
   CancelOrderResult,
   CommitResult,
   CreateOrderResult,
+  MarkRefundResult,
   PickupDeadlineRun,
   RedeemResult,
   RegisterReturnResult,
@@ -225,8 +227,13 @@ export const supabaseRepo: Repo = {
       memberId: r.member_id as string,
       kind: r.kind as Notification['kind'],
       orderId: (r.order_id as string | null) ?? null,
+      pointEntryId: (r.point_entry_id as string | null) ?? null,
       createdAt: r.created_at as string,
     }));
+  },
+
+  async remindExpiringPoints() {
+    return must(await createServiceSupabase().rpc('remind_expiring_points')) as number;
   },
 
   async listPickupQueue(locationId) {
@@ -304,7 +311,36 @@ export const supabaseRepo: Repo = {
 
   async processPickupDeadlines(): Promise<PickupDeadlineRun> {
     const res = must(await createServiceSupabase().rpc('process_pickup_deadlines')) as Row;
-    return { reminded: res.reminded as number, overdue: res.overdue as number };
+    return { reminded: res.reminded as number, overdue: res.overdue as number, refunds: (res.refunds as number | undefined) ?? 0 };
+  },
+
+  async listRefunds(filter): Promise<Refund[]> {
+    // Staff read every refund through RLS; members only those of their own orders.
+    const sb = await createServerSupabase();
+    let q = sb.from('order_refunds').select('*, orders(number), members(display_name)').order('due_at');
+    if (filter?.orderId) q = q.eq('order_id', filter.orderId);
+    if (filter?.openOnly) q = q.is('refunded_at', null);
+    const rows = must(await q) as Row[];
+    return rows.map((r) => ({
+      id: r.id as string,
+      orderId: r.order_id as string,
+      orderNumber: ((r.orders as Row | null)?.number as string) ?? '',
+      source: r.source as Refund['source'],
+      returnId: (r.return_id as string | null) ?? null,
+      amount: r.amount as number,
+      dueAt: r.due_at as string,
+      refundedAt: (r.refunded_at as string | null) ?? null,
+      refundedBy: r.refunded_at ? ((r.members as Row | null)?.display_name as string) || '門市人員' : null,
+      createdAt: r.created_at as string,
+    }));
+  },
+
+  async markRefundPaid(refundId): Promise<MarkRefundResult> {
+    // Runs as the signed-in staff member; mark_refund_paid checks the role itself.
+    const sb = await createServerSupabase();
+    const res = must(await sb.rpc('mark_refund_paid', { p_refund: refundId })) as Row;
+    if (!res.ok) return { ok: false, reason: 'NOT_FOUND' };
+    return { ok: true, alreadyPaid: Boolean(res.already) };
   },
 
   async registerReturn(input): Promise<RegisterReturnResult> {

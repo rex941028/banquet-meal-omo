@@ -5,6 +5,7 @@ import { getRepo } from '@/lib/data';
 import { requireRole } from '@/lib/auth/session';
 import { formatDate, formatDateTime, formatTWD } from '@/lib/utils';
 import { lastPickupDay } from '@/lib/orders/pickup-deadline';
+import { REFUND_DAYS } from '@/lib/refunds/rules';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/orders/status';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
@@ -21,6 +22,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const order = await getRepo().getOrder(id);
   // RLS already hides other members' orders; this check keeps demo mode equally strict.
   if (!order || order.memberId !== member.id) notFound();
+  const refunds = await getRepo().listRefunds({ orderId: order.id });
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
@@ -54,7 +56,23 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       {order.status === 'overdue' ? (
         <Card>
           <p className="font-bold">已超過取貨期限（{order.pickupDueAt ? formatDate(lastPickupDay(order.pickupDueAt)) : ''}），取貨 QR 已失效。</p>
-          <p className="text-sm text-muted">冷凍調理包已依食安規定報廢。退款方式請洽會館門市。</p>
+          <p className="text-sm text-muted">
+            冷凍調理包已依食安規定報廢，不退款。常溫禮盒與小物已回到門市，會在 {REFUND_DAYS} 天內退款到你的轉帳帳戶。
+          </p>
+        </Card>
+      ) : null}
+
+      {refunds.length > 0 ? (
+        <Card className="gap-1.5">
+          <CardTitle className="mb-1">退款</CardTitle>
+          {refunds.map((r) => (
+            <div key={r.id} className="flex justify-between gap-2 text-sm">
+              <span>{r.source === 'overdue' ? '逾期未取的常溫商品' : '退貨'}</span>
+              <span>
+                {formatTWD(r.amount)}・{r.refundedAt ? `已於 ${formatDate(r.refundedAt)} 退款` : `${formatDate(r.dueAt)} 前退款`}
+              </span>
+            </div>
+          ))}
         </Card>
       ) : null}
 

@@ -48,7 +48,7 @@ jobs:
       - run: supabase db start
       - run: supabase db reset --local
       - run: supabase test db
-      - name: Verify concurrent pickup and POS
+      - name: Verify concurrent pickup orders
         run: node supabase/tests/stock-concurrency.mjs
       - name: Generated types are up to date
         run: |

@@ -14,7 +14,6 @@ export default async function StoreLayout({ children }: { children: React.ReactN
           title="喜宴好味・門市"
           items={[
             { href: '/store', label: '自取核銷', exact: true },
-            { href: '/store/pos', label: 'POS 現場結帳' },
           ]}
         />
         <p className="mt-3 hidden px-3 text-sm text-muted md:block">[會館名稱] 一樓櫃檯・{staff.displayName || '門市人員'}</p>

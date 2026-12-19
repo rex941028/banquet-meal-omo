@@ -1,17 +1,15 @@
 import type {
-  BanquetEvent,
   InventoryLot,
   Location,
   Member,
   Notification,
   Order,
-  OrderStatus,
   PointEntry,
   Product,
   ProductWithStock,
   StockAdjustment,
 } from '@/types/domain';
-import type { CartLine, CommitResult, CreateOrderInput, CreateOrderResult, PaymentNotification, RedeemResult } from '@/types/contracts';
+import type { CommitResult, CreateOrderInput, CreateOrderResult, PaymentConfirmation, RedeemResult } from '@/types/contracts';
 
 export interface LabelUpdate {
   name: string;
@@ -27,10 +25,6 @@ export interface LabelUpdate {
   heating: string[];
 }
 
-export type PosSaleResult =
-  | { ok: true; order: Order; member: Member | null }
-  | { ok: false; message: string };
-
 export interface PickupQueueItem {
   order: Order;
   customerName: string;
@@ -39,12 +33,6 @@ export interface PickupQueueItem {
 export interface AdminOrderRow {
   order: Order;
   customerName: string;
-}
-
-export interface EventStats {
-  event: BanquetEvent;
-  orders: number;
-  revenue: number;
 }
 
 /**
@@ -58,15 +46,11 @@ export interface Repo {
   listProducts(opts?: { includeInactive?: boolean }): Promise<ProductWithStock[]>;
   getProduct(slug: string): Promise<ProductWithStock | null>;
 
-  // Events (package B2)
-  getEvent(id: string): Promise<BanquetEvent | null>;
-
   // Orders & payments (package A2)
   placeOrder(input: CreateOrderInput): Promise<CreateOrderResult>;
   getOrder(id: string): Promise<Order | null>;
-  getOrderByTradeNo(merchantTradeNo: string): Promise<Order | null>;
-  commitPayment(n: PaymentNotification): Promise<CommitResult>;
-  failPayment(merchantTradeNo: string): Promise<void>;
+  /** Staff confirm a bank transfer; idempotent per order (spec 11.5, 32.3). */
+  confirmPayment(c: PaymentConfirmation): Promise<CommitResult>;
   releaseExpired(now?: Date): Promise<number>;
 
   // Members & points (package B1)
@@ -80,7 +64,6 @@ export interface Repo {
   listPickupQueue(locationId: string): Promise<PickupQueueItem[]>;
   lookupPickup(token: string, locationId: string): Promise<RedeemResult>;
   redeemPickup(token: string, locationId: string, staffId: string): Promise<RedeemResult>;
-  posSale(lines: CartLine[], locationId: string, memberPhone: string | null, staffId: string): Promise<PosSaleResult>;
 
   // Admin
   listLocations(): Promise<Location[]>;
@@ -90,14 +73,5 @@ export interface Repo {
   updateProduct(slug: string, update: LabelUpdate): Promise<Product>;
   setProductActive(slug: string, active: boolean): Promise<{ ok: boolean; message?: string }>;
   listAllOrders(): Promise<AdminOrderRow[]>;
-  advanceOrder(orderId: string, to: OrderStatus): Promise<{ ok: boolean; message?: string }>;
-  listEventStats(): Promise<EventStats[]>;
-  createEvent(input: Omit<BanquetEvent, 'id'> & { id?: string }): Promise<BanquetEvent>;
 }
 
-/** Allowed manual transitions from the admin order screen. */
-export const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
-  paid: 'preparing',
-  preparing: 'shipped',
-  shipped: 'delivered',
-};

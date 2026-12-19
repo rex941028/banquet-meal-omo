@@ -18,12 +18,3 @@ export function isDemo(): boolean {
 export function siteUrl(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 }
-
-export function ecpayConfig() {
-  return {
-    merchantId: process.env.ECPAY_MERCHANT_ID ?? '',
-    hashKey: process.env.ECPAY_HASH_KEY ?? '',
-    hashIV: process.env.ECPAY_HASH_IV ?? '',
-    apiUrl: process.env.ECPAY_API_URL ?? 'https://payment-stage.ecpay.com.tw/Cashier/AioCheckOut/V5',
-  };
-}

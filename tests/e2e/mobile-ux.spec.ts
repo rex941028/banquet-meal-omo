@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 // UI acceptance (ARCHITECTURE §6): 375px wide, no horizontal scrolling, readable labels.
-for (const path of ['/', '/products', '/products/fo-tiao-qiang', '/e/ajie-xiaowen', '/cart', '/login']) {
+for (const path of ['/', '/products', '/products/fo-tiao-qiang', '/cart', '/login']) {
   test(`no horizontal scroll at 375px: ${path}`, async ({ page }) => {
     await page.goto(path);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

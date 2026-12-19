@@ -67,8 +67,7 @@ try {
     set local statement_timeout = '12s';
     set local role authenticated;
     set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
-    select public.place_order('[{"slug":"${slug}","qty":1}]',
-      'pickup', null, false, 'card', null) ->> 'ok';
+    select public.place_order('[{"slug":"${slug}","qty":1}]', false) ->> 'ok';
   `);
   await waitUntil(() => first.out.trim() === 'true', 'pickup did not acquire the last portion');
 
@@ -79,7 +78,7 @@ try {
     set local application_name = '${slug}';
     set local role authenticated;
     set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
-    select public.pos_sale('[{"slug":"${slug}","qty":1}]', 'st-hall', null) ->> 'ok';
+    select public.place_order('[{"slug":"${slug}","qty":1}]', false) ->> 'ok';
     commit;
   `);
   await waitUntil(async () => (await sql(`
@@ -87,18 +86,18 @@ try {
       select 1 from pg_stat_activity
       where application_name = '${slug}' and wait_event_type = 'Lock'
     );
-  `)) === 't', 'POS did not wait for the pickup transaction');
+  `)) === 't', 'the second order did not wait for the first transaction');
 
   first.child.stdin.end('commit;\n');
   await finish(first);
-  assert.equal(await finish(second), 'false', 'POS must reject the reserved portion');
+  assert.equal(await finish(second), 'false', 'the second order must be refused the reserved portion');
   const current = await sql(`
     select count(*) from public.order_items where product_id = '${product}';
     select sum(qty) from public.stock_reservations where lot_id = '${slug}';
     select qty from public.inventory_lots where id = '${slug}';
   `);
-  assert.equal(current, '1\n1\n1', 'only the pickup order reserved the last portion');
-  process.stdout.write('Pickup and POS contention: only one transaction gets the final portion.\n');
+  assert.equal(current, '1\n1\n1', 'only the first order reserved the last portion');
+  process.stdout.write('Concurrent pickup orders: only one transaction gets the final portion.\n');
 } finally {
   if (first && !first.child.stdin.writableEnded) first.child.stdin.end('rollback;\n');
   await Promise.all([first?.done, second?.done]);

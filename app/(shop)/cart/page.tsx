@@ -2,8 +2,6 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getRepo } from '@/lib/data';
 import { readCart } from '@/lib/cart/cookie';
-import { getCurrentEvent } from '@/lib/events/current';
-import { eventDiscount } from '@/lib/events/rules';
 import { formatTWD } from '@/lib/utils';
 import { setCartQty } from '@/app/actions/cart';
 import { EmptyState } from '@/components/common/empty-state';
@@ -28,16 +26,15 @@ function QtyForm({ slug, qty, label, children, disabled }: { slug: string; qty: 
 }
 
 export default async function CartPage() {
-  const [cart, products, event] = await Promise.all([readCart(), getRepo().listProducts(), getCurrentEvent()]);
+  const [cart, products] = await Promise.all([readCart(), getRepo().listProducts()]);
   const lines = cart.flatMap((l) => {
     const p = products.find((x) => x.slug === l.slug);
     return p ? [{ product: p, qty: l.qty }] : [];
   });
   if (lines.length === 0) {
-    return <EmptyState title="購物車是空的" body="回到喜宴菜單，把喜歡的菜帶回家。" actionHref="/" actionLabel="回到首頁" />;
+    return <EmptyState title="購物車是空的" body="回到商品列表，把喜歡的菜帶回家。" actionHref="/" actionLabel="回到首頁" />;
   }
   const subtotal = lines.reduce((s, l) => s + l.product.price * l.qty, 0);
-  const discount = Math.min(eventDiscount(event), subtotal);
 
   return (
     <>
@@ -89,19 +86,13 @@ export default async function CartPage() {
       </ul>
       <p className="flex items-start gap-2 text-sm text-muted">
         <IconSnow size={18} className="mt-0.5 shrink-0" />
-        全程 −18°C 冷凍配送，或到會館門市自取。
+        商品在會館門市冷凍櫃保存，確認轉帳後到門市自取。
       </p>
       <StickyActionBar>
         <div className="flex justify-between text-[15px]">
           <span>小計</span>
           <span>{formatTWD(subtotal)}</span>
         </div>
-        {discount > 0 ? (
-          <div className="flex justify-between text-[15px] text-primary-hover">
-            <span>宴席限定優惠</span>
-            <span>−{formatTWD(discount)}</span>
-          </div>
-        ) : null}
         <Link href="/checkout" className={buttonClass('primary', 'md', 'w-full')}>
           前往結帳
         </Link>

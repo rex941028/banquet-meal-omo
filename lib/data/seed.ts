@@ -1,8 +1,7 @@
 // Demo data — illustrative only. Dishes, prices and labels must be replaced
 // with the venue's real records (see the dish-to-product skill). Keep this in
 // sync with supabase/seed.sql.
-import type { BanquetEvent, InventoryLot, Location, Member, Product } from '@/types/domain';
-import { defaultValidUntil } from '@/lib/events/rules';
+import type { InventoryLot, Location, Member, Product } from '@/types/domain';
 
 export const WAREHOUSE_ID = 'wh-main';
 export const STORE_ID = 'st-hall';
@@ -133,31 +132,6 @@ function isoDate(daysFromToday: number): string {
   const d = new Date();
   d.setUTCDate(d.getUTCDate() + daysFromToday);
   return d.toISOString().slice(0, 10);
-}
-
-export function seedEvents(): BanquetEvent[] {
-  const active = isoDate(-2);
-  const expired = isoDate(-30);
-  return [
-    {
-      id: 'ajie-xiaowen',
-      venue: '[會館名稱]',
-      coupleName: '阿傑 & 小雯',
-      eventDate: active,
-      discountAmount: 100,
-      validUntil: defaultValidUntil(active),
-      featuredSlugs: ['fo-tiao-qiang', 'hong-xun-mi-gao', 'dong-po-rou', 'yu-chi-geng'],
-    },
-    {
-      id: 'zhihao-yijun',
-      venue: '[會館名稱]',
-      coupleName: '志豪 & 怡君',
-      eventDate: expired,
-      discountAmount: 100,
-      validUntil: defaultValidUntil(expired),
-      featuredSlugs: ['fo-tiao-qiang', 'yu-chi-geng'],
-    },
-  ];
 }
 
 export function seedLots(): InventoryLot[] {

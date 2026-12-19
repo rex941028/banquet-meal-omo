@@ -1,6 +1,6 @@
 // Cross-domain contracts between package A (transactions & inventory) and
-// package B (members & on-site OMO). Change only with the architect's review.
-import type { Channel, Fulfillment, Order, PaymentMethod, ShippingAddress } from './domain';
+// package B (members & store pickup). Change only with the architect's review.
+import type { Order } from './domain';
 
 export interface CartLine {
   slug: string;
@@ -10,30 +10,24 @@ export interface CartLine {
 export interface CreateOrderInput {
   memberId: string;
   lines: CartLine[];
-  channel: Channel;
-  eventId: string | null;
-  fulfillment: Fulfillment;
   usePoints: boolean;
-  paymentMethod: PaymentMethod;
-  shippingAddress: ShippingAddress | null;
 }
 
 export type CreateOrderErrorCode =
   | 'EMPTY_CART'
   | 'OUT_OF_STOCK'
   | 'PRODUCT_UNAVAILABLE'
-  | 'ADDRESS_REQUIRED'
   | 'POINTS_EXCEEDED';
 
 export type CreateOrderResult =
   | { ok: true; order: Order }
   | { ok: false; code: CreateOrderErrorCode; message: string; slug?: string; remaining?: number };
 
-export interface PaymentNotification {
-  merchantTradeNo: string;
-  tradeAmount: number;
-  success: boolean;
-  raw: Record<string, string>;
+/** Staff confirm a bank transfer against the order total (spec 11.5, 32.3). */
+export interface PaymentConfirmation {
+  orderId: string;
+  amount: number;
+  staffId: string;
 }
 
 export type CommitResult =

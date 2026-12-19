@@ -5,122 +5,97 @@ import type { CreateOrderInput } from '@/types/contracts';
 
 const shopper = DEMO_MEMBERS[0]!;
 const staff = DEMO_MEMBERS[1]!;
-const address = { recipient: '陳小美', city: '新北市', district: '新莊區', line: '中正路 1 號' };
 const order = (over: Partial<CreateOrderInput> = {}): CreateOrderInput => ({
   memberId: shopper.id,
   lines: [{ slug: 'dong-po-rou', qty: 1 }],
-  channel: 'online',
-  eventId: null,
-  fulfillment: 'delivery',
   usePoints: false,
-  paymentMethod: 'card',
-  shippingAddress: address,
   ...over,
 });
+const confirm = (orderId: string, amount: number) => memoryRepo.confirmPayment({ orderId, amount, staffId: staff.id });
 
 beforeEach(() => resetMemoryStore());
 
 describe('demo data driver mirrors the database functions', () => {
-  it('does not oversell the last portion (US-4.1)', async () => {
+  it('does not oversell the last portion (spec 31.5)', async () => {
     const first = await memoryRepo.placeOrder(order());
     const second = await memoryRepo.placeOrder(order());
     expect(first.ok).toBe(true);
     expect(second).toMatchObject({ ok: false, code: 'OUT_OF_STOCK', remaining: 0 });
   });
 
-  it('keeps pickup reservations out of the stock POS can sell', async () => {
-    const hold = await memoryRepo.placeOrder(order({
-      lines: [{ slug: 'fo-tiao-qiang', qty: 3 }],
-      fulfillment: 'pickup',
-      shippingAddress: null,
-    }));
-    expect(hold.ok).toBe(true);
-    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.availableByLocation[STORE_ID]).toBe(1);
-
-    const over = await memoryRepo.posSale([{ slug: 'fo-tiao-qiang', qty: 2 }], STORE_ID, null, staff.id);
-    expect(over.ok).toBe(false);
-    const sale = await memoryRepo.posSale([{ slug: 'fo-tiao-qiang', qty: 1 }], STORE_ID, null, staff.id);
-    expect(sale.ok).toBe(true);
-    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.availableByLocation[STORE_ID]).toBe(0);
-    expect((await memoryRepo.listLots()).find((lot) => lot.id === 'lot-3')?.qty).toBe(3);
+  it('sells only store stock, paid by transfer, with no shipping fee (spec 31.1, 31.2)', async () => {
+    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.available).toBe(4);
+    const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 1 }] }));
+    expect(res.ok && res.order).toMatchObject({ paymentMethod: 'transfer', pickupLocationId: STORE_ID, subtotal: 1280, total: 1280 });
+    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.available).toBe(3);
   });
 
-  it('consumes the earliest reserved batch first when a delivery is paid', async () => {
-    const held = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 5 }] }));
-    if (!held.ok) throw new Error(held.message);
-    const paid = await memoryRepo.commitPayment({
-      merchantTradeNo: held.order.number,
-      tradeAmount: held.order.total,
-      success: true,
-      raw: {},
-    });
-    expect(paid).toMatchObject({ ok: true, order: { status: 'paid', expiresAt: null } });
-    const lots = await memoryRepo.listLots();
-    expect(lots.find((lot) => lot.id === 'lot-2')?.qty).toBe(0);
-    expect(lots.find((lot) => lot.id === 'lot-1')?.qty).toBe(9);
-  });
-
-  it('records channel qr and applies the event discount (US-5.1, US-5.2)', async () => {
-    const res = await memoryRepo.placeOrder(order({ eventId: 'ajie-xiaowen', channel: 'qr' }));
-    expect(res.ok && res.order).toMatchObject({ channel: 'qr', discount: 100, total: 520 + 180 - 100 });
-  });
-
-  it('ignores an expired event discount but still sells (US-5.3)', async () => {
-    const res = await memoryRepo.placeOrder(order({ eventId: 'zhihao-yijun' }));
-    expect(res.ok && res.order.discount).toBe(0);
-  });
-
-  it('requires an address for delivery (US-3.3)', async () => {
-    expect(await memoryRepo.placeOrder(order({ shippingAddress: null }))).toMatchObject({ ok: false, code: 'ADDRESS_REQUIRED' });
-  });
-
-  it('processes a payment notification once, then reports duplicates (US-3.5)', async () => {
-    const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 2 }], fulfillment: 'pickup', shippingAddress: null }));
+  it('holds stock for 24 hours while the transfer is pending', async () => {
+    const res = await memoryRepo.placeOrder(order());
     if (!res.ok) throw new Error(res.message);
-    const n = { merchantTradeNo: res.order.number, tradeAmount: res.order.total, success: true, raw: {} };
-    const a = await memoryRepo.commitPayment(n);
-    const b = await memoryRepo.commitPayment(n);
+    const holdMs = new Date(res.order.expiresAt!).getTime() - new Date(res.order.createdAt).getTime();
+    expect(holdMs).toBe(24 * 60 * 60_000);
+  });
+
+  it('consumes the earliest reserved batch first when the transfer is confirmed', async () => {
+    const held = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 3 }] }));
+    if (!held.ok) throw new Error(held.message);
+    const paid = await confirm(held.order.id, held.order.total);
+    expect(paid).toMatchObject({ ok: true, order: { status: 'ready_for_pickup', expiresAt: null } });
+    expect((await memoryRepo.listLots()).find((lot) => lot.id === 'lot-3')?.qty).toBe(1);
+  });
+
+  it('confirms a transfer once, then reports duplicates (spec 32.3)', async () => {
+    const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 2 }] }));
+    if (!res.ok) throw new Error(res.message);
+    const a = await confirm(res.order.id, res.order.total);
+    const b = await confirm(res.order.id, res.order.total);
     expect(a).toMatchObject({ ok: true, alreadyProcessed: false });
     expect(b).toMatchObject({ ok: true, alreadyProcessed: true });
     expect(a.ok && a.order.pickupToken).toMatch(/^\d{6}$/);
     expect(b.ok && b.order.pickupToken).toBe(a.ok && a.order.pickupToken);
     expect((await memoryRepo.listPointEntries(shopper.id)).filter((entry) => entry.orderId === res.order.id)).toHaveLength(1);
     expect((await memoryRepo.listNotifications(shopper.id)).filter((notice) => notice.orderId === res.order.id)).toHaveLength(1);
-    const product = await memoryRepo.getProduct('fo-tiao-qiang');
-    expect(product?.availableByLocation[STORE_ID]).toBe(2);
+    expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.availableByLocation[STORE_ID]).toBe(2);
   });
 
-  it('rejects a notification whose amount differs from the order', async () => {
+  it('rejects a confirmation whose amount differs from the order', async () => {
     const res = await memoryRepo.placeOrder(order());
     if (!res.ok) throw new Error(res.message);
-    expect(await memoryRepo.commitPayment({ merchantTradeNo: res.order.number, tradeAmount: 1, success: true, raw: {} })).toMatchObject({ ok: false, reason: 'AMOUNT_MISMATCH' });
+    expect(await confirm(res.order.id, 1)).toMatchObject({ ok: false, reason: 'AMOUNT_MISMATCH' });
   });
 
-  it('releases expired holds and refunds points (US-3.6)', async () => {
+  it('only staff can confirm a transfer', async () => {
+    const res = await memoryRepo.placeOrder(order());
+    if (!res.ok) throw new Error(res.message);
+    await expect(memoryRepo.confirmPayment({ orderId: res.order.id, amount: res.order.total, staffId: shopper.id })).rejects.toThrow('forbidden');
+  });
+
+  it('releases expired holds and refunds points', async () => {
     const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 1 }], usePoints: true }));
     if (!res.ok) throw new Error(res.message);
     expect((await memoryRepo.getMember(shopper.id))?.points).toBe(120 - res.order.pointsUsed);
-    const later = new Date(Date.now() + 31 * 60_000);
+    const later = new Date(Date.now() + 25 * 60 * 60_000);
     expect(await memoryRepo.releaseExpired(later)).toBe(1);
     expect((await memoryRepo.getOrder(res.order.id))?.status).toBe('cancelled');
     expect((await memoryRepo.getMember(shopper.id))?.points).toBe(120);
   });
 
-  it('redeems a pickup once and reports a second scan (US-6.2, US-6.3)', async () => {
-    const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'yu-chi-geng', qty: 1 }], fulfillment: 'pickup', shippingAddress: null }));
+  it('redeems a pickup once and reports a second scan (spec 31.3, 32.2)', async () => {
+    const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'yu-chi-geng', qty: 1 }] }));
     if (!res.ok) throw new Error(res.message);
-    const paid = await memoryRepo.commitPayment({ merchantTradeNo: res.order.number, tradeAmount: res.order.total, success: true, raw: {} });
-    if (!paid.ok) throw new Error('commit failed');
+    expect((await memoryRepo.redeemPickup('000000', STORE_ID, staff.id)).status).toBe('not_found');
+    const paid = await confirm(res.order.id, res.order.total);
+    if (!paid.ok) throw new Error('confirm failed');
     const token = paid.order.pickupToken!;
     expect((await memoryRepo.redeemPickup(token, STORE_ID, staff.id)).status).toBe('ok');
     expect((await memoryRepo.redeemPickup(token, STORE_ID, staff.id)).status).toBe('already');
-    expect((await memoryRepo.redeemPickup('000000', STORE_ID, staff.id)).status).toBe('not_found');
   });
 
-  it('POS sale deducts store stock and credits points to the shared wallet (US-6.4, US-7.1)', async () => {
-    const res = await memoryRepo.posSale([{ slug: 'hong-xun-mi-gao', qty: 2 }], STORE_ID, shopper.phone, staff.id);
-    expect(res.ok).toBe(true);
-    expect((await memoryRepo.getProduct('hong-xun-mi-gao'))?.availableByLocation[STORE_ID]).toBe(1);
-    expect((await memoryRepo.getMember(shopper.id))?.points).toBe(120 + 17);
+  it('an unconfirmed order cannot be picked up yet', async () => {
+    const res = await memoryRepo.placeOrder(order());
+    if (!res.ok) throw new Error(res.message);
+    const queue = await memoryRepo.listPickupQueue(STORE_ID);
+    expect(queue.some((q) => q.order.id === res.order.id)).toBe(false);
   });
 });

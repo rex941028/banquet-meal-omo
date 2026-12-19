@@ -1,23 +1,18 @@
 // Pricing rules. The server is the source of truth (see place_order in
 // supabase/migrations); this module mirrors it so the UI can preview totals
 // and the demo data driver can compute them. All values are integer TWD.
-import type { Fulfillment, PaymentMethod } from '@/types/domain';
+// Orders are picked up at the venue store, so there is no shipping fee.
 
 /** Provisional rules from the architecture doc's open questions — confirm with the venue. */
 export const PRICING_RULES = {
-  deliveryFee: 180,
-  freeShippingThreshold: 2000,
-  /** Points can cover at most this percentage of the payable amount. */
+  /** Points can cover at most this percentage of the subtotal. */
   pointsCapPercent: 20,
   /** One point is earned per this many TWD paid. */
   twdPerPoint: 100,
 } as const;
 
-export const PAYMENT_HOLD_MINUTES: Record<PaymentMethod, number> = {
-  card: 30,
-  atm: 60 * 24 * 3,
-  cvs: 60 * 24 * 3,
-};
+/** Stock stays reserved this long while the bank transfer is pending (spec 31.2). */
+export const PAYMENT_HOLD_MINUTES = 60 * 24;
 
 export interface QuoteLine {
   unitPrice: number;
@@ -26,16 +21,12 @@ export interface QuoteLine {
 
 export interface QuoteInput {
   lines: QuoteLine[];
-  fulfillment: Fulfillment;
-  eventDiscount: number;
   pointsBalance: number;
   usePoints: boolean;
 }
 
 export interface Quote {
   subtotal: number;
-  shippingFee: number;
-  discount: number;
   pointsMax: number;
   pointsUsed: number;
   total: number;
@@ -48,17 +39,11 @@ function assertInt(name: string, value: number): void {
   }
 }
 
-export function shippingFeeFor(fulfillment: Fulfillment, subtotal: number): number {
-  if (fulfillment === 'pickup' || subtotal === 0) return 0;
-  return subtotal >= PRICING_RULES.freeShippingThreshold ? 0 : PRICING_RULES.deliveryFee;
-}
-
 export function pointsEarnedFor(total: number): number {
   return Math.floor(total / PRICING_RULES.twdPerPoint);
 }
 
 export function computeQuote(input: QuoteInput): Quote {
-  assertInt('eventDiscount', input.eventDiscount);
   assertInt('pointsBalance', input.pointsBalance);
   for (const line of input.lines) {
     assertInt('unitPrice', line.unitPrice);
@@ -66,13 +51,10 @@ export function computeQuote(input: QuoteInput): Quote {
   }
 
   const subtotal = input.lines.reduce((sum, l) => sum + l.unitPrice * l.qty, 0);
-  const shippingFee = shippingFeeFor(input.fulfillment, subtotal);
-  const discount = Math.min(input.eventDiscount, subtotal);
-  const base = subtotal + shippingFee - discount;
-  // Integer math only: floor(base * 20 / 100).
-  const pointsMax = Math.min(input.pointsBalance, Math.floor((base * PRICING_RULES.pointsCapPercent) / 100));
+  // Integer math only: floor(subtotal * 20 / 100).
+  const pointsMax = Math.min(input.pointsBalance, Math.floor((subtotal * PRICING_RULES.pointsCapPercent) / 100));
   const pointsUsed = input.usePoints ? pointsMax : 0;
-  const total = base - pointsUsed;
+  const total = subtotal - pointsUsed;
 
-  return { subtotal, shippingFee, discount, pointsMax, pointsUsed, total, pointsEarned: pointsEarnedFor(total) };
+  return { subtotal, pointsMax, pointsUsed, total, pointsEarned: pointsEarnedFor(total) };
 }

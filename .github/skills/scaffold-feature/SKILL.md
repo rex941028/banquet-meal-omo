@@ -6,7 +6,7 @@ description: Scaffold a feature module (route, components, lib logic, types, tes
 # Feature Module Scaffolding Workflow
 
 ## Input Parameters
-- **feature_name:** kebab-case name (e.g. `cart`, `store-pickup`, `event-qr`).
+- **feature_name:** kebab-case name (e.g. `cart`, `store-pickup`, `transfer-confirm`).
 
 ## Workflow Steps
 1. **Folders:** create if missing:
@@ -22,4 +22,4 @@ description: Scaffold a feature module (route, components, lib logic, types, tes
 ## Acceptance Criteria
 - No component calls Supabase directly.
 - Every exported data structure has a type in `types/`.
-- Money values are integers; orders created by the feature set `channel` correctly.
+- Money values are integers; orders are store pickup paid by transfer.

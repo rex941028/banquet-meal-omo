@@ -1,7 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
-  BanquetEvent,
   InventoryLot,
   Location,
   Member,
@@ -15,7 +14,8 @@ import type {
 } from '@/types/domain';
 import type { CommitResult, CreateOrderResult, RedeemResult } from '@/types/contracts';
 import { createServerSupabase, createServiceSupabase } from '@/lib/data/supabase/server';
-import type { AdminOrderRow, EventStats, Repo } from '../repo';
+import type { AdminOrderRow, Repo } from '../repo';
+import { resolveStoreLocationId } from '@/lib/locations/resolve';
 
 type Row = Record<string, unknown>;
 
@@ -49,20 +49,14 @@ function toOrder(r: Row): Order {
     id: r.id as string,
     number: r.number as string,
     memberId: (r.member_id as string | null) ?? null,
-    channel: r.channel as Order['channel'],
-    eventId: (r.event_id as string | null) ?? null,
-    fulfillment: r.fulfillment as Order['fulfillment'],
     status: r.status as OrderStatus,
     paymentMethod: (r.payment_method as Order['paymentMethod']) ?? null,
     subtotal: r.subtotal as number,
-    shippingFee: r.shipping_fee as number,
-    discount: r.discount as number,
     pointsUsed: r.points_used as number,
     total: r.total as number,
     pickupLocationId: (r.pickup_location_id as string | null) ?? null,
     pickupToken: (r.pickup_token as string | null) ?? null,
     pickedUpAt: (r.picked_up_at as string | null) ?? null,
-    shippingAddress: (r.shipping_address as Order['shippingAddress']) ?? null,
     createdAt: r.created_at as string,
     expiresAt: (r.expires_at as string | null) ?? null,
     items: items.map((i) => ({
@@ -71,18 +65,6 @@ function toOrder(r: Row): Order {
       qty: i.qty as number,
       unitPrice: i.unit_price as number,
     })),
-  };
-}
-
-function toEvent(r: Row): BanquetEvent {
-  return {
-    id: r.id as string,
-    venue: r.venue as string,
-    coupleName: r.couple_name as string,
-    eventDate: r.event_date as string,
-    discountAmount: r.discount_amount as number,
-    validUntil: r.valid_until as string,
-    featuredSlugs: (r.featured_slugs as string[]) ?? [],
   };
 }
 
@@ -103,10 +85,12 @@ function must<T>(res: { data: T | null; error: { message: string } | null }): T 
 
 async function withStock(sb: SupabaseClient, products: Product[]): Promise<ProductWithStock[]> {
   const avail = must(await sb.rpc('product_availability')) as Row[];
+  const storeId = resolveStoreLocationId();
   return products.map((p) => {
     const byLoc: Record<string, number> = {};
     for (const a of avail.filter((x) => x.product_id === p.id)) byLoc[a.location_id as string] = a.available as number;
-    return { ...p, availableByLocation: byLoc, available: Object.values(byLoc).reduce((s, n) => s + n, 0) };
+    // Shoppers can only buy what sits in the pickup store.
+    return { ...p, availableByLocation: byLoc, available: byLoc[storeId] ?? 0 };
   });
 }
 
@@ -134,23 +118,12 @@ export const supabaseRepo: Repo = {
     return p ?? null;
   },
 
-  async getEvent(id) {
-    const sb = await createServerSupabase();
-    const { data } = await sb.from('events').select('*').eq('id', id).maybeSingle();
-    return data ? toEvent(data as Row) : null;
-  },
-
   async placeOrder(input): Promise<CreateOrderResult> {
     const sb = await createServerSupabase();
     const res = must(
       await sb.rpc('place_order', {
         p_lines: input.lines,
-        p_fulfillment: input.fulfillment,
-        p_event_id: input.eventId,
         p_use_points: input.usePoints,
-        p_payment_method: input.paymentMethod,
-        p_address: input.shippingAddress,
-        p_channel: input.channel,
       }),
     ) as Row;
     if (!res.ok) {
@@ -171,22 +144,14 @@ export const supabaseRepo: Repo = {
     return orderById(await createServerSupabase(), id);
   },
 
-  async getOrderByTradeNo(no) {
-    const sb = createServiceSupabase();
-    const { data } = await sb.from('orders').select(ORDER_SELECT).eq('number', no).maybeSingle();
-    return data ? toOrder(data as Row) : null;
-  },
-
-  async commitPayment(n): Promise<CommitResult> {
-    const sb = createServiceSupabase();
-    const res = must(await sb.rpc('commit_payment', { p_trade_no: n.merchantTradeNo, p_amount: n.tradeAmount, p_raw: n.raw })) as Row;
+  async confirmPayment(c): Promise<CommitResult> {
+    // Runs as the signed-in staff member; confirm_payment checks the role itself.
+    const sb = await createServerSupabase();
+    const res = must(await sb.rpc('confirm_payment', { p_order: c.orderId, p_amount: c.amount })) as Row;
     if (!res.ok) return { ok: false, reason: res.reason as 'NOT_FOUND' | 'AMOUNT_MISMATCH' | 'NOT_PENDING' };
-    const { data } = await sb.from('orders').select(ORDER_SELECT).eq('id', res.order_id as string).single();
-    return { ok: true, order: toOrder(data as Row), alreadyProcessed: Boolean(res.already) };
-  },
-
-  async failPayment() {
-    // Holds expire through release_expired(); nothing to do on a single failed attempt.
+    const order = await orderById(sb, res.order_id as string);
+    if (!order) return { ok: false, reason: 'NOT_FOUND' };
+    return { ok: true, order, alreadyProcessed: Boolean(res.already) };
   },
 
   async releaseExpired() {
@@ -245,7 +210,6 @@ export const supabaseRepo: Repo = {
         .from('orders')
         .select(`${ORDER_SELECT}, members(display_name)`)
         .eq('pickup_location_id', locationId)
-        .neq('channel', 'store')
         .or(`status.eq.ready_for_pickup,and(status.eq.picked_up,picked_up_at.gte.${since.toISOString()})`)
         .order('created_at'),
     ) as Row[];
@@ -258,14 +222,6 @@ export const supabaseRepo: Repo = {
 
   async redeemPickup(token, locationId) {
     return redeem(token, locationId, true);
-  },
-
-  async posSale(lines, locationId, memberPhone) {
-    const sb = await createServerSupabase();
-    const res = must(await sb.rpc('pos_sale', { p_lines: lines, p_location: locationId, p_member_phone: memberPhone })) as Row;
-    if (!res.ok) return { ok: false, message: res.message as string };
-    const order = await orderById(sb, res.order_id as string);
-    return { ok: true, order: order!, member: null };
   },
 
   async listLocations(): Promise<Location[]> {
@@ -340,46 +296,7 @@ export const supabaseRepo: Repo = {
   async listAllOrders(): Promise<AdminOrderRow[]> {
     const sb = await createServerSupabase();
     const rows = must(await sb.from('orders').select(`${ORDER_SELECT}, members(display_name)`).order('created_at', { ascending: false }).limit(100)) as Row[];
-    return rows.map((r) => ({ order: toOrder(r), customerName: ((r.members as Row | null)?.display_name as string) || '現場顧客' }));
-  },
-
-  async advanceOrder(orderId, to) {
-    const sb = await createServerSupabase();
-    const res = must(await sb.rpc('advance_order', { p_order: orderId, p_to: to })) as Row;
-    return { ok: Boolean(res.ok), message: res.message as string | undefined };
-  },
-
-  async listEventStats(): Promise<EventStats[]> {
-    const sb = await createServerSupabase();
-    const events = (must(await sb.from('events').select('*').order('event_date', { ascending: false })) as Row[]).map(toEvent);
-    const orders = must(
-      await sb.from('orders').select('event_id, total').not('event_id', 'is', null).not('status', 'in', '(pending_payment,cancelled)'),
-    ) as Row[];
-    return events.map((event) => {
-      const mine = orders.filter((o) => o.event_id === event.id);
-      return { event, orders: mine.length, revenue: mine.reduce((s, o) => s + (o.total as number), 0) };
-    });
-  },
-
-  async createEvent(input) {
-    const sb = await createServerSupabase();
-    const id = input.id ?? `ev-${input.eventDate.replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6)}`;
-    const data = must(
-      await sb
-        .from('events')
-        .insert({
-          id,
-          venue: input.venue,
-          couple_name: input.coupleName,
-          event_date: input.eventDate,
-          discount_amount: input.discountAmount,
-          valid_until: input.validUntil,
-          featured_slugs: input.featuredSlugs,
-        })
-        .select('*')
-        .single(),
-    ) as Row;
-    return toEvent(data);
+    return rows.map((r) => ({ order: toOrder(r), customerName: ((r.members as Row | null)?.display_name as string) || '會員' }));
   },
 };
 

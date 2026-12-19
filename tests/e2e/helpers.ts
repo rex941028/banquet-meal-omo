@@ -23,6 +23,7 @@ export async function addFromCard(page: Page, name: string) {
 
 /** Places the order on /checkout and returns its id and number from the transfer page. */
 export async function placeTransferOrder(page: Page) {
+  await page.getByRole('checkbox', { name: /我已閱讀並同意/ }).check();
   await page.getByRole('button', { name: '確認訂單並取得轉帳資訊' }).click();
   await expect(page.getByRole('heading', { name: '訂單已建立，請轉帳' })).toBeVisible();
   const id = new URL(page.url()).searchParams.get('order')!;

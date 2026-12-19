@@ -515,6 +515,8 @@ export const memoryRepo: Repo = {
       pickupDueAt: null,
       createdAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + PAYMENT_HOLD_MINUTES * 60_000).toISOString(),
+      termsVersion: input.termsVersion ?? null,
+      termsAcceptedAt: input.termsVersion ? now.toISOString() : null,
       items: priced.map(({ product, qty }) => ({ productId: product.id, name: product.name, qty, unitPrice: product.price })),
     };
     s.orders.unshift(order);

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { SITE } from '@/lib/content/site';
+import { OperatorInfo } from '@/components/common/operator-info';
 
 const LINKS = [
   { href: '/products', label: '菜單' },
@@ -9,10 +10,16 @@ const LINKS = [
   { href: '/column', label: '專欄' },
 ];
 
+const POLICY_LINKS = [
+  { href: '/privacy', label: '隱私權政策' },
+  { href: '/terms', label: '服務條款' },
+  { href: '/returns', label: '退換貨政策' },
+];
+
 /** Storefront footer: site links, store facts and the LINE contact. Sits above the phone tab bar. */
 export function SiteFooter() {
   return (
-    <footer className="no-print mt-8 bg-foreground pb-20 text-[#f6eddc] md:pb-0">
+    <footer className="no-print mt-8 bg-foreground pb-40 text-[#f6eddc] md:pb-0">
       <div className="mx-auto grid max-w-5xl gap-6 px-5 py-8 md:grid-cols-3">
         <div className="flex flex-col gap-1.5">
           <p className="font-serif text-2xl">喜宴好味</p>
@@ -30,17 +37,18 @@ export function SiteFooter() {
           </ul>
         </nav>
         <div className="flex flex-col gap-1 text-[15px] leading-6">
-          <p>{SITE.storeName}</p>
-          <p className="opacity-80">{SITE.address}</p>
+          <p className="font-bold">{SITE.storeName}</p>
           <p className="opacity-80">營業時間 {SITE.hours}</p>
-          <p>
-            LINE 客服{' '}
-            <Link href={SITE.lineUrl} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">
-              {SITE.lineId}
-            </Link>
-          </p>
+          <OperatorInfo className="mt-1 text-[14px] leading-6" />
         </div>
       </div>
+      <nav aria-label="政策" className="mx-auto flex max-w-5xl flex-wrap gap-x-5 border-t border-white/15 px-5 py-3 text-[14px]">
+        {POLICY_LINKS.map((l) => (
+          <Link key={l.href} href={l.href} className="inline-flex min-h-11 items-center hover:underline">
+            {l.label}
+          </Link>
+        ))}
+      </nav>
     </footer>
   );
 }

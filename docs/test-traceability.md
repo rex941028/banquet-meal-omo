@@ -62,6 +62,12 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[補充][US-13.6][AC-1]` `[AC-2]` 營運模擬三情境與損益兩平；不合理輸入夾在範圍內 | US-13.6 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.7][AC-1]`～`[AC-3]` 沒有 Gemini 金鑰用規則；只送彙總數字；AI 失敗時退回規則 | US-13.7 | `tests/unit/analytics.test.ts` |
 | `[補充][US-13.8][AC-1]`～`[AC-3]` 外部串接狀態只看變數是否設定；統計 API 需正確 Bearer token；展示模式讀得到每張表 | US-13.8 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
+| `[US-11.1][AC-1]` 三個政策頁有完整條文、最後更新日期、互相連結；登入頁說明手機號碼用途 | US-11.1（issue 待開） | `tests/unit/policies.test.ts`、`tests/e2e/legal-pages.spec.ts` |
+| `[US-11.1][AC-2]` 結帳沒勾同意條款不建立訂單 | US-11.1 | `tests/e2e/legal-pages.spec.ts` |
+| `[US-11.1][AC-3]` 訂單記錄同意的條款版本與時間，之後不能改寫 | US-11.1 | `tests/unit/policies.test.ts`、`supabase/tests/database/terms-consent.test.sql`、`tests/e2e/legal-pages.spec.ts` |
+| `[US-11.2][AC-1]` 前台每頁頁尾與訂購說明頁顯示營業人資訊與 LINE 客服 | US-11.2（issue 待開） | `tests/e2e/legal-pages.spec.ts` |
+| `[US-11.2][AC-2]` 未提供的營業人資料顯示「待確認」 | US-11.2 | `tests/unit/operator.test.ts`、`tests/e2e/legal-pages.spec.ts` |
+| `[US-11.2][AC-3]` 375px 頁尾不被分頁列遮住；有電話時可點擊撥號 | US-11.2 | `tests/unit/operator.test.ts`、`tests/e2e/legal-pages.spec.ts` |
 
 ## 尚未對應到 AC（需補 AC 或歸類為領域規則）
 

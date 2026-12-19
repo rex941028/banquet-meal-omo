@@ -102,6 +102,8 @@ function toOrder(r: Row): Order {
     pickupDueAt: (r.pickup_due_at as string | null) ?? null,
     createdAt: r.created_at as string,
     expiresAt: (r.expires_at as string | null) ?? null,
+    termsVersion: (r.terms_version as string | null) ?? null,
+    termsAcceptedAt: (r.terms_accepted_at as string | null) ?? null,
     items: items.map((i) => ({
       productId: i.product_id as string,
       name: i.name as string,
@@ -192,6 +194,10 @@ export const supabaseRepo: Repo = {
         slug: (res.slug as string | undefined) ?? undefined,
         remaining: (res.remaining as number | undefined) ?? undefined,
       };
+    }
+    if (input.termsVersion) {
+      // US-11.1 AC-3: recorded once, by the order's own member, right after the order exists.
+      must(await sb.rpc('record_terms_consent', { p_order: res.order_id, p_version: input.termsVersion }));
     }
     const order = await orderById(sb, res.order_id as string);
     if (!order) throw new Error('Order created but not readable');

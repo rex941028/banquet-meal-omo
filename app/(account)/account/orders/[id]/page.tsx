@@ -141,6 +141,12 @@ export default async function OrderPage({
         <p className="text-[13px] text-muted">
           {SITE.storeName}自取・轉帳付款・下單時間 {formatDateTime(order.createdAt)}
         </p>
+        {order.termsVersion ? (
+          <p className="text-[13px] text-muted" data-testid="terms-consent">
+            已同意服務條款與退換貨政策（版本 {order.termsVersion}
+            {order.termsAcceptedAt ? `，${formatDateTime(order.termsAcceptedAt)}` : ''}）
+          </p>
+        ) : null}
       </Card>
       <Link href="/account" className={buttonClass('secondary', 'md')}>
         回會員中心

@@ -107,6 +107,9 @@ export interface Order {
   pickupDueAt: string | null;
   createdAt: string;
   expiresAt: string | null;
+  /** US-11.1 AC-3: terms version agreed to at checkout and when; null on orders placed before it existed. */
+  termsVersion?: string | null;
+  termsAcceptedAt?: string | null;
   items: OrderItem[];
 }
 

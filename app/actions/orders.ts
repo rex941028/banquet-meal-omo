@@ -6,11 +6,13 @@ import type { CreateOrderErrorCode } from '@/types/contracts';
 import { getRepo } from '@/lib/data';
 import { getSession, requireRole } from '@/lib/auth/session';
 import { readCart, writeCart } from '@/lib/cart/cookie';
+import { POLICY_VERSION } from '@/lib/content/policies';
 
-export type CheckoutState = { error: string; code?: CreateOrderErrorCode | 'AUTH' | 'INVALID'; slug?: string } | null;
+export type CheckoutState = { error: string; code?: CreateOrderErrorCode | 'AUTH' | 'INVALID' | 'TERMS'; slug?: string } | null;
 
 const schema = z.object({
   usePoints: z.enum(['on']).optional(),
+  acceptTerms: z.enum(['on'], { message: '請先勾選同意服務條款與退換貨政策' }),
 });
 
 /**
@@ -23,7 +25,12 @@ export async function createOrder(_prev: CheckoutState, formData: FormData): Pro
   if (!member) return { error: '請先完成手機驗證', code: 'AUTH' };
 
   const parsed = schema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? '資料格式錯誤', code: 'INVALID' };
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    // US-11.1 AC-2: no order without agreeing to the terms and the return policy.
+    if (issue?.path[0] === 'acceptTerms') return { error: '請先勾選同意服務條款與退換貨政策，才能建立訂單', code: 'TERMS' };
+    return { error: issue?.message ?? '資料格式錯誤', code: 'INVALID' };
+  }
   const v = parsed.data;
 
   const lines = await readCart();
@@ -31,6 +38,7 @@ export async function createOrder(_prev: CheckoutState, formData: FormData): Pro
     memberId: member.id,
     lines,
     usePoints: v.usePoints === 'on',
+    termsVersion: POLICY_VERSION,
   });
 
   if (!result.ok) return { error: result.message, code: result.code, slug: result.slug };

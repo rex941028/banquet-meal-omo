@@ -11,6 +11,8 @@ export interface CreateOrderInput {
   memberId: string;
   lines: CartLine[];
   usePoints: boolean;
+  /** US-11.1 AC-3: the terms version the customer ticked at checkout (lib/content/policies.ts). */
+  termsVersion?: string;
 }
 
 export type CreateOrderErrorCode =

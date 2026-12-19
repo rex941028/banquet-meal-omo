@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { createOrder, type CheckoutState } from '@/app/actions/orders';
 import { computeQuote, PAYMENT_HOLD_MINUTES, PRICING_RULES } from '@/lib/orders/pricing';
 import { formatTWD } from '@/lib/utils';
+import { SITE } from '@/lib/content/site';
 import { Card, CardTitle } from '@/components/ui/card';
 import { Label, Select } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
@@ -46,7 +47,7 @@ export function CheckoutForm({ lines, signedIn, points }: { lines: CheckoutLine[
         <div>
           <Label htmlFor="store">自取門市</Label>
           <Select id="store" name="store" defaultValue="st-hall">
-            <option value="st-hall">[會館名稱] 一樓櫃檯</option>
+            <option value="st-hall">{SITE.storeName}</option>
           </Select>
         </div>
         <p className="text-[13px] text-muted">確認入帳後會發出取貨 QR，調理包會在門市冷凍櫃為你保留。</p>
@@ -104,6 +105,26 @@ export function CheckoutForm({ lines, signedIn, points }: { lines: CheckoutLine[
             <span>−{formatTWD(quote.pointsUsed)}</span>
           </div>
         ) : null}
+      </Card>
+
+      <Card className="gap-1">
+        <CardTitle className="mb-1">5. 同意條款</CardTitle>
+        <label className="flex min-h-11 cursor-pointer items-start gap-3">
+          <input type="checkbox" name="acceptTerms" aria-describedby="terms-hint" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" />
+          <span>
+            我已閱讀並同意
+            <Link href="/terms" target="_blank" className="mx-1 font-bold underline underline-offset-4">
+              服務條款
+            </Link>
+            與
+            <Link href="/returns" target="_blank" className="mx-1 font-bold underline underline-offset-4">
+              退換貨政策
+            </Link>
+          </span>
+        </label>
+        <p id="terms-hint" className="text-[13px] text-muted">
+          個人資料的使用方式請見<Link href="/privacy" target="_blank" className="mx-1 underline underline-offset-4">隱私權政策</Link>。
+        </p>
       </Card>
 
       <StickyActionBar>

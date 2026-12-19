@@ -6,6 +6,7 @@ import { SITE } from '@/lib/content/site';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { SimpleMarkdown } from '@/components/common/simple-markdown';
 import { FaqList } from '@/components/common/faq-list';
+import { OperatorInfo } from '@/components/common/operator-info';
 
 export const metadata: Metadata = { title: '訂購與取貨說明', description: '從下單、轉帳到會館門市自取的完整流程，以及取貨地點、交通與保存方式。' };
 
@@ -33,6 +34,10 @@ export default function GuidePage() {
           <dt className="text-foreground/70">開車</dt>
           <dd>{SITE.car}</dd>
         </dl>
+      </section>
+      <section className="rounded-[32px] bg-card px-5 py-6 md:px-8" aria-labelledby="operator">
+        <h2 id="operator" className="text-xl">營業人資訊</h2>
+        <OperatorInfo className="mt-2 text-[16px] leading-7" />
       </section>
       {intro ? (
         <section className="rounded-[32px] bg-card px-5 py-6 md:px-8">

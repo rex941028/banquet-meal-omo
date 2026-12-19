@@ -3,7 +3,7 @@ import { ADMIN_PHONE, addFromCard, placeTransferOrder, signIn, switchAccount } f
 
 test('[11.9][AC-3] admins filter orders and export only the matching ones as CSV', async ({ page }) => {
   await page.goto('/products');
-  await addFromCard(page, '佛跳牆');
+  await addFromCard(page, '佛光普照・頂級佛跳牆');
   await page.goto('/checkout');
   await signIn(page, '0912345678');
   const { number } = await placeTransferOrder(page);

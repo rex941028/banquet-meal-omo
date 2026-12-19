@@ -12,7 +12,8 @@ import { SubmitButton } from '@/components/common/submit-button';
 import { StickyActionBar } from '@/components/common/sticky-action-bar';
 import { InvoiceFields } from './invoice-fields';
 import { SlotPicker, type SlotOption } from './slot-picker';
-import type { MemberCoupon, Promotion } from '@/types/domain';
+import type { AddonOffer, MemberCoupon, Promotion } from '@/types/domain';
+import { ADDON_RULES, addonSplit, hasMainProduct } from '@/lib/bundles/rules';
 import type { PromotionPick } from '@/lib/promotions/rules';
 import { COUPON_BLOCK_LABEL, couponBlock, couponDiscountFor, describeCouponTerms, describeCouponValue } from '@/lib/coupons/rules';
 
@@ -40,6 +41,7 @@ export function CheckoutForm({
   coupons,
   promotion = null,
   giftShort = null,
+  addons = [],
 }: {
   lines: CheckoutLine[];
   signedIn: boolean;
@@ -49,6 +51,8 @@ export function CheckoutForm({
   /** Spec 6.3: the automatic promotion, worked out on the server with the same rules as place_order. */
   promotion?: PromotionPick | null;
   giftShort?: Promotion | null;
+  /** US-12.2: add-on offers with what is left after the cart. */
+  addons?: (AddonOffer & { available: number })[];
 }) {
   const [state, action] = useActionState<CheckoutState, FormData>(createOrder, null);
   const [usePoints, setUsePoints] = useState(true);
@@ -63,16 +67,30 @@ export function CheckoutForm({
   const [couponId, setCouponId] = useState('');
   const chosen = couponChoices.find((c) => c.mc.id === couponId && !c.block);
 
+  const [addonQty, setAddonQty] = useState<Record<string, number>>({});
+  const canAddOn = hasMainProduct(
+    lines.map((l) => l.slug),
+    new Set(addons.map((a) => a.slug)),
+  );
+  const addonLines = useMemo(
+    () =>
+      addons
+        .map((a) => ({ a, qty: canAddOn ? (addonQty[a.slug] ?? 0) : 0 }))
+        .filter((x) => x.qty > 0)
+        .map(({ a, qty }) => ({ a, qty, ...addonSplit(qty, a, a.price) })),
+    [addons, addonQty, canAddOn],
+  );
   const quote = useMemo(
     () =>
       computeQuote({
-        lines: lines.map((l) => ({ unitPrice: l.unitPrice, qty: l.qty })),
+        lines: [...lines.map((l) => ({ unitPrice: l.unitPrice, qty: l.qty })), ...addonLines.map((x) => ({ unitPrice: x.a.price, qty: x.qty }))],
         pointsBalance: signedIn ? points : 0,
         usePoints: signedIn && usePoints,
         promotionDiscount: promotion?.discount ?? 0,
+        addonDiscount: addonLines.reduce((n, x) => n + x.saving, 0),
         discount: chosen?.discount ?? 0,
       }),
-    [lines, signedIn, points, usePoints, chosen, promotion],
+    [lines, signedIn, points, usePoints, chosen, promotion, addonLines],
   );
   const shortages = lines.filter((l) => l.qty > l.available);
 
@@ -94,6 +112,46 @@ export function CheckoutForm({
           </Notice>
         ) : null}
       </Card>
+
+      {addons.length > 0 ? (
+        <Card aria-label="加購">
+          <CardTitle>加購小品</CardTitle>
+          {canAddOn ? (
+            <ul className="flex flex-col gap-2">
+              {addons.map((a) => {
+                const max = Math.min(a.maxQty, a.available);
+                return (
+                  <li key={a.slug} className="flex items-center justify-between gap-2">
+                    <label htmlFor={`addon_${a.slug}`} className="text-[15px]">
+                      {a.name}
+                      <span className="block text-[13px] text-muted">
+                        加購價 {formatTWD(a.addonPrice)}（原價 {formatTWD(a.price)}）・每單限 {a.maxQty} 份
+                      </span>
+                    </label>
+                    <Select
+                      id={`addon_${a.slug}`}
+                      name={`addon_${a.slug}`}
+                      value={String(addonQty[a.slug] ?? 0)}
+                      onChange={(e) => setAddonQty((q) => ({ ...q, [a.slug]: Number(e.target.value) }))}
+                      className="w-20"
+                      disabled={max <= 0}
+                    >
+                      {Array.from({ length: Math.max(max, 0) + 1 }, (_, n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </Select>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">加購品要搭配主商品一起買。</p>
+          )}
+          <p className="text-[13px] text-muted">{ADDON_RULES.join('')}</p>
+        </Card>
+      ) : null}
 
       <Card>
         <CardTitle>3. 優惠券與點數</CardTitle>
@@ -171,10 +229,24 @@ export function CheckoutForm({
             <span>{formatTWD(l.unitPrice * l.qty)}</span>
           </div>
         ))}
+        {addonLines.map((x) => (
+          <div key={`addon-${x.a.slug}`} className="flex justify-between text-sm">
+            <span>
+              加購 {x.a.name} × {x.qty}
+            </span>
+            <span>{formatTWD(x.a.price * x.qty)}</span>
+          </div>
+        ))}
         <div className="flex justify-between border-t border-border pt-1.5 text-sm">
           <span>小計</span>
           <span>{formatTWD(quote.subtotal)}</span>
         </div>
+        {quote.addonDiscount ? (
+          <div className="flex justify-between text-sm text-primary-hover">
+            <span>加購價優惠</span>
+            <span>−{formatTWD(quote.addonDiscount)}</span>
+          </div>
+        ) : null}
         {promotion ? (
           <div className="flex justify-between text-sm text-primary-hover">
             <span>活動「{promotion.promotion.title}」</span>

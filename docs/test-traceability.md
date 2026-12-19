@@ -51,6 +51,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[6.3][AC-1]` 達到滿額／滿件門檻自動顯示並套用優惠（整數金額），贈品隨訂單保留庫存；未達門檻顯示差額；只有管理者能建立活動，顧客只看得到進行中的活動 | 6.3 | `tests/unit/promotions.test.ts`、`supabase/tests/database/promotions.test.sql`、`tests/e2e/promotions.spec.ts` |
 | `[6.3][AC-2]` 同時符合多個活動只套用最划算的一個；過期、未開始或暫停的活動不套用 | 6.3 | `tests/unit/promotions.test.ts`、`supabase/tests/database/promotions.test.sql`、`tests/e2e/promotions.spec.ts` |
 | `[6.3][AC-3]` 贈品不足時不贈送並提示、改套下一個活動；總額最低為 0，點數上限依活動後小計重算；取消訂單一併釋放贈品 | 6.3 | `tests/unit/promotions.test.ts`、`supabase/tests/database/promotions.test.sql` |
+| `[補充][US-12.2][AC-1]` 組合以組合價計價、保留各組成商品庫存、訂單明細列出組成內容；商品頁顯示組合內容 | US-12.2 | `tests/unit/bundles-addons.test.ts`、`supabase/tests/database/bundles-addons.test.sql`、`tests/e2e/bundles-addons.spec.ts` |
+| `[補充][US-12.2][AC-2]` 任一組成商品不足時組合顯示售完；後端拒絕且不保留任何組成商品；單品與組合合併計算不超賣 | US-12.2 | `tests/unit/bundles-addons.test.ts`、`supabase/tests/database/bundles-addons.test.sql` |
+| `[補充][US-12.2][AC-3]` 加購超過每單上限的份數用原價；沒有主商品不能加購；未設定的商品不能加購；只有管理者能設定加購價（低於原價） | US-12.2 | `tests/unit/bundles-addons.test.ts`、`supabase/tests/database/bundles-addons.test.sql`、`tests/e2e/bundles-addons.spec.ts` |
 | `[30.3][AC-1]` 門市可售量低於安全庫存（預設 3、0 為不提醒）或批號 30 天內到期時，後台列出商品、批號、剩餘量與到期日；只有管理者能改安全庫存 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql`、`tests/e2e/stock-alerts.spec.ts` |
 | `[30.3][AC-2]` 過期批號（台北日期隔天起）不計入可售量，標為已過期並建議報廢 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |
 | `[30.3][AC-3]` 每日排程重跑不重複通知，同一品項同一級別只記一次；沒有警示時顯示一切正常 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |

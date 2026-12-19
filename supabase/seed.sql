@@ -321,6 +321,35 @@ insert into public.promotions (id, title, kind, threshold, value, gift_product_i
 insert into public.gift_box_settings (product_id, min_order_qty, lead_days)
   select id, 20, 7 from public.products where slug in ('ec-bakery-001', 'ec-bakery-002', 'ec-bakery-003');
 
+-- US-12.2: demo bundles and add-on offers; keep in sync with lib/data/seed.ts SEED_BUNDLES / SEED_ADDONS.
+-- A bundle copies its first dish's row, then lists every component in its label.
+insert into public.products
+select (jsonb_populate_record(null::public.products, to_jsonb(p) || jsonb_build_object(
+    'id', b.id, 'slug', b.slug, 'name', b.name, 'category', '組合', 'description', b.description, 'price', b.price,
+    'servings', b.n || ' 道，約 4 人份', 'nutrition', '各組成商品的營養標示見單品頁。', 'created_at', now() + interval '2 seconds'))).*
+from (values
+  ('11111111-0000-4000-8000-000000000201'::uuid, 'ec-set-001', '團圓三喜組合（花膠雞湯＋中封肉＋油飯）', 1580, 3, 'ec-sp-001',
+   E'一湯一菜一主食，年節圍爐或家裡請客直接上桌。\n\n內含花膠雞湯、筍乾中封肉與招牌油飯各一份，分開單買合計 NT$1,780。'),
+  ('11111111-0000-4000-8000-000000000202'::uuid, 'ec-set-002', '雙湯暖心組（黑蒜雞湯＋魚翅羹）', 1780, 2, 'ec-sp-003',
+   E'兩道招牌湯品一次帶回家，天冷時輪流上桌。\n\n內含黑蒜頭燉跑山雞湯與招牌魚翅羹各一份，分開單買合計 NT$1,960。')
+) as b(id, slug, name, price, n, base, description)
+join public.products p on p.slug = b.base;
+insert into public.bundle_items (bundle_id, product_id, qty)
+  select '11111111-0000-4000-8000-000000000201'::uuid, id, 1 from public.products where slug in ('ec-sp-001', 'ec-mt-001', 'ec-rc-002')
+  union all
+  select '11111111-0000-4000-8000-000000000202'::uuid, id, 1 from public.products where slug in ('ec-sp-002', 'ec-sp-003');
+update public.products b set
+  net_weight_g = (select sum(p.net_weight_g) from public.bundle_items i join public.products p on p.id = i.product_id where i.bundle_id = b.id),
+  ingredients = (select array_agg(p.name || '（' || array_to_string(p.ingredients, '、') || '）' order by p.slug)
+    from public.bundle_items i join public.products p on p.id = i.product_id where i.bundle_id = b.id),
+  allergens = (select coalesce(array_agg(distinct a) filter (where a <> '無'), array['無'])
+    from public.bundle_items i join public.products p on p.id = i.product_id, unnest(p.allergens) a where i.bundle_id = b.id),
+  shelf_life_days = (select min(p.shelf_life_days) from public.bundle_items i join public.products p on p.id = i.product_id where i.bundle_id = b.id)
+where b.id in ('11111111-0000-4000-8000-000000000201', '11111111-0000-4000-8000-000000000202');
+insert into public.addon_offers (product_id, addon_price, max_qty)
+  select id, case slug when 'ec-rc-001' then 299 else 249 end, case slug when 'ec-rc-001' then 2 else 1 end
+  from public.products where slug in ('ec-rc-001', 'ec-rc-003');
+
 -- 12.19 法定食品資訊（示意資料，跟 lib/data/legal-label-seed.ts 一致）。
 -- 虛構店家：廠商資料、產品責任險字號、食品業者登錄字號都不是真的，正式販售前要換成會館提供的資料。
 -- 只補還沒填的商品，所以之後新增的商品也會拿到同一組示意值。

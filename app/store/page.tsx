@@ -44,8 +44,11 @@ export default async function StorePickupPage({ searchParams }: { searchParams: 
         </p>
         <ul className="flex flex-col gap-1.5 rounded-xl bg-white px-5 py-4 text-xl text-foreground">
           {lookup.order.items.map((i) => (
-            <li key={i.productId} className="flex justify-between">
-              <span>{i.name}</span>
+            <li key={i.productId} className="flex justify-between gap-2">
+              <span>
+                {i.name}
+                {i.components ? <span className="block text-base">內含 {i.components.map((c) => `${c.name} × ${c.qty}`).join('、')}</span> : null}
+              </span>
               <strong>× {i.qty}</strong>
             </li>
           ))}

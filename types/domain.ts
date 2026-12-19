@@ -60,6 +60,27 @@ export interface Product {
 export interface ProductWithStock extends Product {
   available: number;
   availableByLocation: Record<string, number>;
+  /** US-12.2: set for a bundle; its stock comes from these components. */
+  bundleItems?: BundleItem[];
+}
+
+/** US-12.2: one component of a bundle. */
+export interface BundleItem {
+  productId: string;
+  slug: string;
+  name: string;
+  qty: number;
+}
+
+/** US-12.2: a product offered at an add-on price at checkout. */
+export interface AddonOffer {
+  productId: string;
+  slug: string;
+  name: string;
+  price: number;
+  addonPrice: number;
+  maxQty: number;
+  isActive: boolean;
 }
 
 export interface Location {
@@ -92,6 +113,10 @@ export interface OrderItem {
   name: string;
   qty: number;
   unitPrice: number;
+  /** US-12.2: what a bundle line contained when ordered. */
+  components?: { name: string; qty: number }[] | null;
+  /** US-12.2: units of this line bought at the add-on price. */
+  addonQty?: number;
 }
 
 /** Spec 6.3: an automatic cart promotion. */
@@ -170,6 +195,8 @@ export interface Order {
   promotionTitle: string | null;
   promotionDiscount: number;
   gifts: OrderGift[];
+  /** US-12.2: what the add-on prices saved. */
+  addonDiscount: number;
   /** Spec 21.15: coupon discount, applied before points. */
   discount: number;
   total: number;

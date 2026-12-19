@@ -2,6 +2,7 @@ import type {
   ChatTurn,
   Coupon,
   Promotion,
+  AddonOffer,
   NewChatTurn,
   InventoryLot,
   Location,
@@ -172,6 +173,12 @@ export interface Repo {
   issueCoupon(input: IssueCouponInput): Promise<IssueCouponResult>;
   /** Admin overview: every coupon with how many were handed out and used. */
   listCoupons(): Promise<{ coupon: Coupon; issued: number; used: number }[]>;
+
+  // Bundles and add-ons (US-12.2)
+  /** Active offers for checkout; `all` (admins) includes paused ones. */
+  listAddonOffers(opts?: { all?: boolean }): Promise<AddonOffer[]>;
+  /** Admins only. */
+  saveAddonOffer(input: { slug: string; addonPrice: number; maxQty: number; isActive: boolean; staffId: string }): Promise<{ ok: true } | { ok: false; message: string }>;
 
   // Promotions (6.3)
   /** Running promotions for the cart and checkout; `all` (admins) includes ended and paused ones. */

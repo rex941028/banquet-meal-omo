@@ -166,13 +166,21 @@ export default async function OrderPage({
       <Card className="gap-1.5">
         <CardTitle className="mb-1">商品與金額</CardTitle>
         {order.items.map((i) => (
-          <div key={i.productId} className="flex justify-between text-sm">
+          <div key={i.productId} className="flex justify-between gap-2 text-sm">
             <span>
               {i.name} × {i.qty}
+              {i.addonQty ? <span className="text-muted">（其中 {i.addonQty} 份加購價）</span> : null}
+              {i.components ? <span className="block text-[13px] text-muted">內含 {i.components.map((c) => `${c.name} × ${c.qty}`).join('、')}</span> : null}
             </span>
             <span>{formatTWD(i.unitPrice * i.qty)}</span>
           </div>
         ))}
+        {order.addonDiscount ? (
+          <div className="flex justify-between border-t border-border pt-1.5 text-sm">
+            <span>加購價優惠</span>
+            <span>−{formatTWD(order.addonDiscount)}</span>
+          </div>
+        ) : null}
         {order.gifts.map((g) => (
           <div key={`gift-${g.productId}`} className="flex justify-between text-sm">
             <span>

@@ -4,6 +4,7 @@ import type {
   ChatTurn,
   Coupon,
   Promotion,
+  AddonOffer,
   InventoryLot,
   Location,
   Member,
@@ -54,7 +55,7 @@ const TRACE_BUCKET = 'trace-docs';
 
 type Row = Record<string, unknown>;
 
-const ORDER_SELECT = '*, order_items(product_id, name, qty, unit_price), order_gifts(product_id, name, qty), pickup_slots(id, starts_at, ends_at)';
+const ORDER_SELECT = '*, order_items(product_id, name, qty, unit_price, components, addon_qty), order_gifts(product_id, name, qty), pickup_slots(id, starts_at, ends_at)';
 
 function toCoupon(r: Row): Coupon {
   return {
@@ -182,6 +183,7 @@ function toOrder(r: Row): Order {
     pointsUsed: r.points_used as number,
     promotionTitle: (r.promotion_title as string | null) ?? null,
     promotionDiscount: (r.promotion_discount as number | null) ?? 0,
+    addonDiscount: (r.addon_discount as number | null) ?? 0,
     gifts: ((r.order_gifts as Row[] | undefined) ?? []).map((g) => ({ productId: g.product_id as string, name: g.name as string, qty: g.qty as number })),
     discount: (r.discount as number | null) ?? 0,
     total: r.total as number,
@@ -205,6 +207,8 @@ function toOrder(r: Row): Order {
       name: i.name as string,
       qty: i.qty as number,
       unitPrice: i.unit_price as number,
+      components: (i.components as { name: string; qty: number }[] | null) ?? null,
+      addonQty: (i.addon_qty as number | null) ?? 0,
     })),
   };
 }
@@ -242,12 +246,20 @@ function must<T>(res: { data: T | null; error: { message: string } | null }): T 
 
 async function withStock(sb: SupabaseClient, products: Product[]): Promise<ProductWithStock[]> {
   const avail = must(await sb.rpc('product_availability')) as Row[];
+  const parts = must(await sb.from('bundle_items').select('bundle_id, product_id, qty, products!bundle_items_product_id_fkey(slug, name)')) as Row[];
   const storeId = resolveStoreLocationId();
   return products.map((p) => {
     const byLoc: Record<string, number> = {};
     for (const a of avail.filter((x) => x.product_id === p.id)) byLoc[a.location_id as string] = a.available as number;
+    const mine = parts.filter((x) => x.bundle_id === p.id);
+    const bundleItems = mine.length
+      ? mine.map((x) => {
+          const c = (x.products as Row | null) ?? {};
+          return { productId: x.product_id as string, slug: c.slug as string, name: c.name as string, qty: x.qty as number };
+        })
+      : undefined;
     // Shoppers can only buy what sits in the pickup store.
-    return { ...p, availableByLocation: byLoc, available: byLoc[storeId] ?? 0 };
+    return { ...p, availableByLocation: byLoc, available: byLoc[storeId] ?? 0, ...(bundleItems ? { bundleItems } : {}) };
   });
 }
 
@@ -285,6 +297,7 @@ export const supabaseRepo: Repo = {
           invoice: input.invoice ?? { type: 'member' },
           ...(input.slotId ? { slot_id: input.slotId } : {}),
           ...(input.memberCouponId ? { member_coupon_id: input.memberCouponId } : {}),
+          ...(input.addons?.length ? { addons: input.addons } : {}),
         },
       }),
     ) as Row;
@@ -669,6 +682,35 @@ export const supabaseRepo: Repo = {
       const mine = held.filter((h) => h.coupon_id === r.id);
       return { coupon: toCoupon(r), issued: mine.length, used: mine.filter((h) => h.status === 'used').length };
     });
+  },
+
+  async listAddonOffers(opts) {
+    const sb = await createServerSupabase();
+    let q = sb.from('addon_offers').select('*, products(slug, name, price, is_active, status)');
+    if (!opts?.all) q = q.eq('is_active', true);
+    const rows = must(await q) as Row[];
+    return rows
+      .filter((r) => opts?.all || ((r.products as Row | null)?.is_active && (r.products as Row).status === 'ready'))
+      .map((r): AddonOffer => {
+        const p = (r.products as Row | null) ?? {};
+        return {
+          productId: r.product_id as string,
+          slug: p.slug as string,
+          name: p.name as string,
+          price: p.price as number,
+          addonPrice: r.addon_price as number,
+          maxQty: r.max_qty as number,
+          isActive: r.is_active as boolean,
+        };
+      });
+  },
+
+  async saveAddonOffer(input) {
+    const sb = await createServerSupabase();
+    const res = must(
+      await sb.rpc('save_addon_offer', { p_slug: input.slug, p_price: input.addonPrice, p_max: input.maxQty, p_active: input.isActive }),
+    ) as Row;
+    return res.ok ? { ok: true } : { ok: false, message: res.message as string };
   },
 
   async listPromotions(opts) {

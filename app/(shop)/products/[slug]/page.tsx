@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getRepo } from '@/lib/data';
@@ -47,6 +48,23 @@ export default async function ProductPage({ params }: Props) {
             <StockBadge available={product.available} />
           </p>
         </div>
+
+        {product.bundleItems ? (
+          <Card aria-label="組合內容">
+            <CardTitle>組合內容</CardTitle>
+            <ul className="flex flex-col gap-1.5 text-[15px]">
+              {product.bundleItems.map((b) => (
+                <li key={b.slug} className="flex justify-between gap-2">
+                  <Link href={`/products/${b.slug}`}>{b.name}</Link>
+                  <span>× {b.qty}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[13px] text-muted">
+              {product.available > 0 ? `組成商品都有貨，目前可訂 ${product.available} 組。` : '有組成商品已售完，這個組合暫時不能訂。'}
+            </p>
+          </Card>
+        ) : null}
 
         <Card>
           <CardTitle>加熱方式</CardTitle>

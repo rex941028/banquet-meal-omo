@@ -44,9 +44,15 @@ export async function createOrder(_prev: CheckoutState, formData: FormData): Pro
   if (!invoiceCheck.ok) return { error: invoiceCheck.message, code: 'INVALID_INVOICE' };
 
   const lines = await readCart();
+  // US-12.2: add-ons come as addon_<slug> = qty; the database checks the offer and the limit.
+  const addons = [...formData.entries()].flatMap(([k, val]) => {
+    const qty = Number(val);
+    return k.startsWith('addon_') && Number.isInteger(qty) && qty > 0 && qty <= 99 ? [{ slug: k.slice(6), qty }] : [];
+  });
   const result = await getRepo().placeOrder({
     memberId: member.id,
     lines,
+    addons,
     usePoints: v.usePoints === 'on',
     termsVersion: POLICY_VERSION,
     slotId: v.slotId,

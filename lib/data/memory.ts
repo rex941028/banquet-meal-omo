@@ -50,11 +50,12 @@ import { consumeFifo, creditExpiry, creditsToRemind, dueCredits, refundExpiry, t
 import { checkInvoice } from '@/lib/orders/invoice';
 import { checkTraceDocument, normalizeLot, taipeiToday, type TraceDocType } from '@/lib/trace/rules';
 import { bestPromotion, type PromoLine } from '@/lib/promotions/rules';
+import { addonSplit, bundleAvailable } from '@/lib/bundles/rules';
 import { DEFAULT_SAFETY_STOCK, daysUntil, lotExpired, lotLevel, stockLevel, type StockAlert } from '@/lib/inventory/alerts';
 import { afterFailure, CLAIM_LEASE_MIN, NOT_LINKED } from '@/lib/notifications/delivery';
 import { SLOT_CAPACITY, slotBookable, slotDayEnd, slotTimes } from '@/lib/orders/pickup-slots';
 import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/rules';
-import { DEMO_MEMBERS, SEED_GIFT_SETTINGS, SEED_LOCATIONS, SEED_PRODUCTS, seedCoupons, seedLots, seedPromotions } from './seed';
+import { DEMO_MEMBERS, SEED_GIFT_SETTINGS, SEED_LOCATIONS, SEED_PRODUCTS, SEED_ADDONS, SEED_BUNDLES, seedCoupons, seedLots, seedPromotions } from './seed';
 import { checkGiftContact, checkGiftDate, checkGiftQty, giftOrderable, taipeiDate } from '@/lib/gifts/rules';
 import { couponBlock, couponDiscount, eligibleAmount, COUPON_BLOCK_LABEL } from '@/lib/coupons/rules';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
@@ -117,6 +118,8 @@ interface Store {
   coupons: Coupon[];
   memberCoupons: CouponRow[];
   promotions: Promotion[];
+  bundles: { bundleId: string; productId: string; qty: number }[];
+  addons: { productId: string; addonPrice: number; maxQty: number; isActive: boolean }[];
   deliveries: DeliveryRow[];
   safetyStock: Map<string, number>;
   alertLog: (StockAlertLogEntry & { key: string })[];
@@ -154,6 +157,10 @@ function createStore(): Store {
     giftRequests: [],
     traces: [],
     coupons: seedCoupons(),
+    bundles: SEED_BUNDLES.flatMap((b) =>
+      b.items.map((i) => ({ bundleId: b.id, productId: SEED_PRODUCTS.find((p) => p.slug === i.slug)!.id, qty: i.qty })),
+    ),
+    addons: SEED_ADDONS.map((a) => ({ productId: SEED_PRODUCTS.find((p) => p.slug === a.slug)!.id, addonPrice: a.addonPrice, maxQty: a.maxQty, isActive: true })),
     promotions: seedPromotions().map(({ giftSlug, ...p }) => {
       const gift = giftSlug ? SEED_PRODUCTS.find((x) => x.slug === giftSlug) : undefined;
       return { ...p, giftProductId: gift?.id ?? null, giftName: gift?.name ?? null };
@@ -266,7 +273,7 @@ function giftBox(s: Store, p: Product): GiftBox | null {
 function stockAlerts(s: Store, now: Date): StockAlert[] {
   const store = resolveStoreLocationId(s.locations);
   const out: StockAlert[] = [];
-  for (const p of s.products.filter((x) => x.isActive && x.status === 'ready')) {
+  for (const p of s.products.filter((x) => x.isActive && x.status === 'ready' && bundleParts(s, x.id).length === 0)) {
     const safety = s.safetyStock.get(p.id) ?? DEFAULT_SAFETY_STOCK;
     const available = lotsAt(s, p.id, store)
       .filter((l) => !lotExpired(l.expiresOn, now))
@@ -296,6 +303,25 @@ function stockAlerts(s: Store, now: Date): StockAlert[] {
     });
   }
   return out;
+}
+
+/** Mirrors the order_items inserts: bundles keep their components, add-ons merge into the product's line. */
+function orderItems(s: Store, priced: { product: Product; qty: number }[], addons: { product: Product; qty: number; addonUnits: number }[]): Order['items'] {
+  const items: Order['items'] = priced.map(({ product, qty }) => {
+    const parts = bundleParts(s, product.id);
+    const components = parts.length
+      ? parts
+          .map((b) => ({ name: s.products.find((x) => x.id === b.productId)!.name, qty: b.qty }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+      : null;
+    return { productId: product.id, name: product.name, qty, unitPrice: product.price, components, addonQty: 0 };
+  });
+  for (const a of addons) {
+    const line = items.find((i) => i.productId === a.product.id);
+    if (line) Object.assign(line, { qty: line.qty + a.qty, addonQty: a.addonUnits });
+    else items.push({ productId: a.product.id, name: a.product.name, qty: a.qty, unitPrice: a.product.price, components: null, addonQty: a.addonUnits });
+  }
+  return items;
 }
 
 /** Mirrors _best_promotion with the gift stock left after this cart. */
@@ -333,7 +359,14 @@ function unreservedQty(s: Store, lot: InventoryLot): number {
   return lot.qty - reservedQty(s, lot.id);
 }
 
+function bundleParts(s: Store, productId: string) {
+  return s.bundles.filter((b) => b.bundleId === productId);
+}
+
+/** Mirrors product_availability: a bundle has what its scarcest component allows. */
 function availableAt(s: Store, productId: string, locationId: string): number {
+  const parts = bundleParts(s, productId);
+  if (parts.length > 0) return bundleAvailable(parts, (id) => availableAt(s, id, locationId));
   return lotsAt(s, productId, locationId).reduce((sum, lot) => sum + unreservedQty(s, lot), 0);
 }
 
@@ -341,7 +374,17 @@ function withStock(s: Store, p: Product): ProductWithStock {
   const byLoc: Record<string, number> = {};
   for (const loc of s.locations) byLoc[loc.id] = availableAt(s, p.id, loc.id);
   // Shoppers can only buy what sits in the pickup store.
-  return { ...clone(p), available: byLoc[resolveStoreLocationId(s.locations)] ?? 0, availableByLocation: byLoc };
+  const parts = bundleParts(s, p.id);
+  const bundleItems = parts.map((b) => {
+    const c = s.products.find((x) => x.id === b.productId)!;
+    return { productId: c.id, slug: c.slug, name: c.name, qty: b.qty };
+  });
+  return {
+    ...clone(p),
+    available: byLoc[resolveStoreLocationId(s.locations)] ?? 0,
+    availableByLocation: byLoc,
+    ...(bundleItems.length ? { bundleItems } : {}),
+  };
 }
 
 function allocateStock(s: Store, productId: string, locationId: string, quantity: number) {
@@ -660,27 +703,56 @@ export const memoryRepo: Repo = {
     const memberCoupon = input.memberCouponId ? s.memberCoupons.find((x) => x.id === input.memberCouponId && x.memberId === member.id) : undefined;
     if (input.memberCouponId && !memberCoupon) return { ok: false, code: 'COUPON_INVALID', message: '找不到這張優惠券' };
     const priced: { product: Product; qty: number }[] = [];
+    // Units needed per physical product: plain lines, bundle components and add-ons (mirrors v_need).
+    const need = new Map<string, number>();
+    const addNeed = (id: string, qty: number) => need.set(id, (need.get(id) ?? 0) + qty);
+    let hasMain = false;
     for (const line of lines) {
       const product = s.products.find((p) => p.slug === line.slug);
       if (!product || !product.isActive || product.status !== 'ready') {
         return { ok: false, code: 'PRODUCT_UNAVAILABLE', message: '有商品已下架，請回購物車確認', slug: line.slug };
       }
       const remaining = availableAt(s, product.id, locationId);
+      const parts = bundleParts(s, product.id);
       if (remaining < line.qty) {
         return {
           ok: false,
           code: 'OUT_OF_STOCK',
-          message: `${product.name}門市庫存不足，目前剩 ${remaining} 份`,
+          message: parts.length ? `${product.name}的組成商品門市庫存不足，目前剩 ${remaining} 組` : `${product.name}門市庫存不足，目前剩 ${remaining} 份`,
           slug: product.slug,
           remaining,
         };
       }
+      if (parts.length) for (const b of parts) addNeed(b.productId, b.qty * line.qty);
+      else addNeed(product.id, line.qty);
+      if (!s.addons.some((a) => a.productId === product.id && a.isActive)) hasMain = true;
       priced.push({ product, qty: line.qty });
+    }
+
+    // US-12.2: add-ons at the add-on price up to the limit; they need a main product.
+    const addons: { product: Product; qty: number; addonUnits: number; saving: number }[] = [];
+    for (const line of (input.addons ?? []).filter((l) => l.qty > 0)) {
+      const product = s.products.find((p) => p.slug === line.slug);
+      const offer = product ? s.addons.find((a) => a.productId === product.id && a.isActive) : undefined;
+      if (!product || !offer || !product.isActive || product.status !== 'ready') {
+        return { ok: false, code: 'ADDON_INVALID', message: '這項加購已結束，請重新整理', slug: line.slug };
+      }
+      if (!hasMain) return { ok: false, code: 'ADDON_NEEDS_MAIN', message: '加購品要搭配主商品一起買，請先把主商品加入購物車' };
+      addNeed(product.id, line.qty);
+      addons.push({ product, qty: line.qty, ...addonSplit(line.qty, offer, product.price) });
+    }
+    for (const [productId, qty] of need) {
+      const remaining = availableAt(s, productId, locationId);
+      if (remaining < qty) {
+        const p = s.products.find((x) => x.id === productId)!;
+        return { ok: false, code: 'OUT_OF_STOCK', message: `${p.name}門市庫存不足，目前剩 ${remaining} 份`, slug: p.slug, remaining };
+      }
     }
 
     // Spec 6.3: the promotion worth most, applied before the coupon; a gift only while its stock lasts.
     const promoLines: PromoLine[] = priced.map((p) => ({ productId: p.product.id, unitPrice: p.product.price, qty: p.qty, category: p.product.category }));
-    const promo = promotionFor(s, promoLines, locationId, new Date()).applied;
+    const promoPick = promotionFor(s, promoLines, locationId, new Date()).applied;
+    const promo = promoPick?.gift && availableAt(s, promoPick.gift.productId, locationId) - (need.get(promoPick.gift.productId) ?? 0) < promoPick.gift.qty ? null : promoPick;
 
     let discount = 0;
     if (memberCoupon) {
@@ -704,18 +776,19 @@ export const memoryRepo: Repo = {
     }
 
     const quote = computeQuote({
-      lines: priced.map((p) => ({ unitPrice: p.product.price, qty: p.qty })),
+      lines: [...priced, ...addons].map((p) => ({ unitPrice: p.product.price, qty: p.qty })),
       pointsBalance: member.points,
       usePoints: input.usePoints,
       promotionDiscount: promo?.discount ?? 0,
+      addonDiscount: addons.reduce((n, a) => n + a.saving, 0),
       discount,
     });
 
     const id = randomUUID();
     if (slot) slot.booked += 1;
     if (memberCoupon) Object.assign(memberCoupon, { status: 'used', orderId: id, usedAt: new Date().toISOString() });
-    for (const { product, qty } of priced) {
-      for (const allocation of allocateStock(s, product.id, locationId, qty)) {
+    for (const [productId, qty] of need) {
+      for (const allocation of allocateStock(s, productId, locationId, qty)) {
         s.reservations.push({ orderId: id, lotId: allocation.lot.id, qty: allocation.qty });
       }
     }
@@ -737,6 +810,7 @@ export const memoryRepo: Repo = {
       promotionTitle: promo?.promotion.title ?? null,
       promotionDiscount: quote.promotionDiscount,
       gifts: promo?.gift ? [promo.gift] : [],
+      addonDiscount: quote.addonDiscount,
       discount: quote.discount,
       total: quote.total,
       pickupLocationId: locationId,
@@ -749,7 +823,7 @@ export const memoryRepo: Repo = {
       expiresAt: new Date(now.getTime() + PAYMENT_HOLD_MINUTES * 60_000).toISOString(),
       termsVersion: input.termsVersion ?? null,
       termsAcceptedAt: input.termsVersion ? now.toISOString() : null,
-      items: priced.map(({ product, qty }) => ({ productId: product.id, name: product.name, qty, unitPrice: product.price })),
+      items: orderItems(s, priced, addons),
     };
     s.orders.unshift(order);
     if (quote.pointsUsed > 0) addPoints(s, member.id, -quote.pointsUsed, `訂單 ${order.number} 折抵`, order.id, { kind: 'redeem' });
@@ -1127,6 +1201,36 @@ export const memoryRepo: Repo = {
       const held = s.memberCoupons.filter((x) => x.couponId === coupon.id);
       return { coupon: clone(coupon), issued: held.length, used: held.filter((x) => x.status === 'used').length };
     });
+  },
+
+  async listAddonOffers(opts) {
+    const s = db();
+    return s.addons
+      .filter((a) => opts?.all || a.isActive)
+      .flatMap((a) => {
+        const p = s.products.find((x) => x.id === a.productId);
+        if (!p || (!opts?.all && (!p.isActive || p.status !== 'ready'))) return [];
+        return [{ productId: p.id, slug: p.slug, name: p.name, price: p.price, addonPrice: a.addonPrice, maxQty: a.maxQty, isActive: a.isActive }];
+      });
+  },
+
+  async saveAddonOffer(input) {
+    const s = db();
+    const staff = s.members.find((m) => m.id === input.staffId);
+    // Mirrors save_addon_offer: admins only.
+    if (!staff || staff.role !== 'admin') throw new Error('forbidden');
+    const p = s.products.find((x) => x.slug === input.slug);
+    if (!p) return { ok: false as const, message: '找不到這個商品' };
+    if (bundleParts(s, p.id).length) return { ok: false as const, message: '組合套餐不能設為加購品' };
+    if (!Number.isInteger(input.addonPrice) || input.addonPrice <= 0 || input.addonPrice >= p.price) {
+      return { ok: false as const, message: `加購價要大於 0，且低於原價 NT$${p.price}` };
+    }
+    if (!Number.isInteger(input.maxQty) || input.maxQty < 1 || input.maxQty > 10) return { ok: false as const, message: '每單上限要是 1 到 10' };
+    const row = { productId: p.id, addonPrice: input.addonPrice, maxQty: input.maxQty, isActive: input.isActive };
+    const i = s.addons.findIndex((a) => a.productId === p.id);
+    if (i >= 0) s.addons[i] = row;
+    else s.addons.push(row);
+    return { ok: true as const };
   },
 
   async listPromotions(opts) {

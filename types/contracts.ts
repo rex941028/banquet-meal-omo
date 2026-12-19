@@ -18,6 +18,8 @@ export interface CreateOrderInput {
   slotId?: string;
   /** Spec 21.15: a coupon from the member's own wallet (member_coupons.id). */
   memberCouponId?: string;
+  /** US-12.2: checkout add-ons, priced by addon_offers. */
+  addons?: CartLine[];
   /** Spec 11.10: defaults to the member carrier when omitted. */
   invoice?: InvoiceInput;
 }
@@ -30,7 +32,9 @@ export type CreateOrderErrorCode =
   | 'EMPTY_CART'
   | 'OUT_OF_STOCK'
   | 'PRODUCT_UNAVAILABLE'
-  | 'POINTS_EXCEEDED';
+  | 'POINTS_EXCEEDED'
+  | 'ADDON_INVALID'
+  | 'ADDON_NEEDS_MAIN';
 
 export type CreateOrderResult =
   | { ok: true; order: Order }

@@ -13,7 +13,7 @@ export const SEED_LOCATIONS: Location[] = [
   { id: STORE_ID, type: 'store', name: '會館門市冷凍櫃' },
 ];
 
-export const SEED_PRODUCTS: Product[] = (
+const BASE_PRODUCTS: Product[] = (
   [
   {
     id: '11111111-0000-4000-8000-000000000002',
@@ -81,6 +81,59 @@ export const SEED_PRODUCTS: Product[] = (
   ...VERBUM_PRODUCTS,
   ] as SeedProduct[]
 ).map(withLegalLabel);
+
+/** US-12.2: demo bundles (bundle_items) and add-on offers; keep in sync with supabase/seed.sql. */
+export const SEED_BUNDLES: { id: string; slug: string; name: string; price: number; description: string; base: string; items: { slug: string; qty: number }[] }[] = [
+  {
+    id: '11111111-0000-4000-8000-000000000201',
+    slug: 'ec-set-001',
+    name: '團圓三喜組合（花膠雞湯＋中封肉＋油飯）',
+    price: 1580,
+    description: '一湯一菜一主食，年節圍爐或家裡請客直接上桌。\n\n內含花膠雞湯、筍乾中封肉與招牌油飯各一份，分開單買合計 NT$1,780。',
+    base: 'ec-sp-001',
+    items: [{ slug: 'ec-sp-001', qty: 1 }, { slug: 'ec-mt-001', qty: 1 }, { slug: 'ec-rc-002', qty: 1 }],
+  },
+  {
+    id: '11111111-0000-4000-8000-000000000202',
+    slug: 'ec-set-002',
+    name: '雙湯暖心組（黑蒜雞湯＋魚翅羹）',
+    price: 1780,
+    description: '兩道招牌湯品一次帶回家，天冷時輪流上桌。\n\n內含黑蒜頭燉跑山雞湯與招牌魚翅羹各一份，分開單買合計 NT$1,960。',
+    base: 'ec-sp-003',
+    items: [{ slug: 'ec-sp-002', qty: 1 }, { slug: 'ec-sp-003', qty: 1 }],
+  },
+];
+
+export const SEED_ADDONS: { slug: string; addonPrice: number; maxQty: number }[] = [
+  { slug: 'ec-rc-001', addonPrice: 299, maxQty: 2 },
+  { slug: 'ec-rc-003', addonPrice: 249, maxQty: 1 },
+];
+
+/** A bundle's label lists every component; the rest comes from its first dish. */
+function bundleProduct(b: (typeof SEED_BUNDLES)[number]): Product {
+  const parts = b.items.map((i) => BASE_PRODUCTS.find((p) => p.slug === i.slug)!);
+  const base = BASE_PRODUCTS.find((p) => p.slug === b.base)!;
+  return {
+    ...base,
+    id: b.id,
+    slug: b.slug,
+    name: b.name,
+    category: '組合',
+    description: b.description,
+    price: b.price,
+    servings: `${parts.length} 道，約 4 人份`,
+    netWeightG: parts.reduce((n, p) => n + (p.netWeightG ?? 0), 0),
+    ingredients: parts.map((p) => `${p.name}（${p.ingredients.join('、')}）`),
+    allergens: (() => {
+      const all = [...new Set(parts.flatMap((p) => p.allergens).filter((a) => a !== '無'))];
+      return all.length > 0 ? all : ['無'];
+    })(),
+    shelfLifeDays: Math.min(...parts.map((p) => p.shelfLifeDays ?? 0)),
+    nutrition: '各組成商品的營養標示見單品頁。',
+  };
+}
+
+export const SEED_PRODUCTS: Product[] = [...BASE_PRODUCTS, ...SEED_BUNDLES.map(bundleProduct)];
 
 /** Lots per product per location; expiry offsets keep FEFO meaningful in demos. */
 export const SEED_LOTS: (Omit<InventoryLot, 'expiresOn'> & { expiresInDays: number })[] = [

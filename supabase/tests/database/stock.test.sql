@@ -1,6 +1,6 @@
 -- US 31.1, 31.2, 31.3, 31.5, 32.2, 32.3: store stock, transfer confirmation, points and pickup.
 begin;
-select plan(17);
+select plan(20);
 
 create temp table t (k text primary key, v jsonb) on commit drop;
 grant all on t to authenticated, service_role;
@@ -45,7 +45,9 @@ select is((select v ->> 'already' from t where k = 'n3b'), 'true', 'a repeated c
 insert into t values ('bad', public.confirm_payment((select (v ->> 'order_id')::uuid from t where k = 'o1'), 1));
 select is((select v ->> 'reason' from t where k = 'bad'), 'AMOUNT_MISMATCH', 'a confirmation with the wrong amount is rejected');
 reset role;
-select is((select qty from public.inventory_lots where id = 'lot-ec-sp-004-s'), 18, 'store stock deducted exactly once');
+select is((select qty from public.inventory_lots where id = 'lot-ec-sp-004-s'), 20, 'confirming the transfer keeps stock reserved, not deducted');
+select is((select sum(qty)::int from public.stock_reservations where order_id = (select (v ->> 'order_id')::uuid from t where k = 'o3')), 2,
+  'the confirmed order still holds its reservation until pickup');
 
 -- Expired hold is released and stock returns.
 set local role service_role;
@@ -63,7 +65,11 @@ select is(public.redeem_pickup((select v #>> '{}' from t where k = 'tok'), 'st-h
 select is(public.redeem_pickup((select v #>> '{}' from t where k = 'tok'), 'st-hall') ->> 'status', 'already',
   'scanning the same code again is reported, not redeemed twice');
 reset role;
-select is((select qty from public.inventory_lots where id = 'lot-ec-sp-004-s'), 18, 'redeeming does not deduct stock again');
+select is((select qty from public.inventory_lots where id = 'lot-ec-sp-004-s'), 18, 'pickup deducts the reserved stock exactly once');
+select is((select count(*)::int from public.stock_reservations where order_id = (select (v ->> 'order_id')::uuid from t where k = 'o3')), 0,
+  'pickup releases the reservation');
+select is((select sum(qty)::int from public.order_lot_allocations where order_id = (select (v ->> 'order_id')::uuid from t where k = 'o3')), 2,
+  'pickup records which lots left the store');
 
 select * from finish();
 rollback;

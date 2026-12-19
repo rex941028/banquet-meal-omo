@@ -37,12 +37,17 @@ describe('demo data driver mirrors the database functions', () => {
     expect(holdMs).toBe(24 * 60 * 60_000);
   });
 
-  it('[31.3][AC-1] consumes the earliest reserved batch first when the transfer is confirmed', async () => {
+  it('[31.3][AC-1] keeps stock reserved at confirmation and deducts the earliest batch at pickup', async () => {
     const held = await memoryRepo.placeOrder(order({ lines: [{ slug: 'ec-sp-004', qty: 3 }] }));
     if (!held.ok) throw new Error(held.message);
     const paid = await confirm(held.order.id, held.order.total);
     expect(paid).toMatchObject({ ok: true, order: { status: 'ready_for_pickup', expiresAt: null } });
+    expect((await memoryRepo.listLots()).find((lot) => lot.id === 'lot-ec-sp-004-s')?.qty).toBe(20);
+    expect((await memoryRepo.getProduct('ec-sp-004'))?.available).toBe(17);
+    if (!paid.ok) throw new Error('confirm failed');
+    expect((await memoryRepo.redeemPickup(paid.order.pickupToken!, STORE_ID, staff.id)).status).toBe('ok');
     expect((await memoryRepo.listLots()).find((lot) => lot.id === 'lot-ec-sp-004-s')?.qty).toBe(17);
+    expect((await memoryRepo.getProduct('ec-sp-004'))?.available).toBe(17);
   });
 
   it('[32.3][AC-2] confirms a transfer once, then reports duplicates', async () => {

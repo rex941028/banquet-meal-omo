@@ -52,7 +52,7 @@ select is((select count(*)::int from public.payments
   where order_id = (select (outcome ->> 'id')::uuid from results where kind = 'payment_args')),
   0, 'failed confirmation leaves no payment row');
 select is((select qty from public.inventory_lots where id = 'refactor-earlier'),
-  3, 'failed confirmation rolls back the physical deduction');
+  3, 'confirmation never deducts physical stock');
 select is((select qty from public.stock_reservations where lot_id = 'refactor-earlier'
   and order_id = (select (outcome ->> 'id')::uuid from results where kind = 'payment_args')),
   2, 'failed confirmation keeps the original reservation');

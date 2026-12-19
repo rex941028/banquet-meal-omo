@@ -34,3 +34,12 @@ test('[6.1][AC-3] FAQ answers open and close', async ({ page }) => {
   await q.click();
   await expect(answer).toBeHidden();
 });
+
+test('the about and guide pages name the Xinzhuang founding store', async ({ page }) => {
+  await page.goto('/about');
+  await expect(page.getByText('新莊創始店', { exact: true })).toBeVisible();
+  await expect(page.getByText('台北忠孝館', { exact: true })).toBeVisible();
+  await page.goto('/guide');
+  await expect(page.getByRole('main').getByText('喜宴好味 新莊創始店')).toBeVisible();
+  await expect(page.getByRole('main').getByText('捷運新莊線「輔大站」1 號出口', { exact: false })).toBeVisible();
+});

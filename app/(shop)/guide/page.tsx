@@ -28,6 +28,10 @@ export default function GuidePage() {
           <dd>{SITE.hours}</dd>
           <dt className="text-foreground/70">交通</dt>
           <dd>{SITE.transit}</dd>
+          <dt className="text-foreground/70">公車</dt>
+          <dd>{SITE.bus}</dd>
+          <dt className="text-foreground/70">開車</dt>
+          <dd>{SITE.car}</dd>
         </dl>
       </section>
       {intro ? (

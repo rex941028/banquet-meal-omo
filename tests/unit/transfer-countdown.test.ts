@@ -17,7 +17,7 @@ describe('[31.2] transfer page countdown', () => {
   it('[31.2][AC-2] stops at zero and only reports the hold as ended', () => {
     expect(holdLeft(expiresAt, placed + 25 * 3600_000)).toEqual({ expired: true, seconds: 0, clock: '00:00:00', urgent: false });
   });
-  it('copies account numbers as digits only', () => {
+  it('[31.2][AC-1] copies account numbers as digits only', () => {
     expect(digitsOnly('1234-5678 9012')).toBe('123456789012');
   });
 });

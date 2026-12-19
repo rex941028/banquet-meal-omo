@@ -209,14 +209,14 @@ isOneToOne: false
                   ]
                 },"products": {
                   Row: {
-                    "allergens": (string)[],"category": string,"created_at": string,"description": string,"heating": (string)[],"id": string,"image_url": string | null,"ingredients": (string)[],"is_active": boolean,"name": string,"net_weight_g": number | null,"price": number,"servings": string,"shelf_life_days": number | null,"slug": string,"status": string,"storage": string,"tone": string
+                    "allergens": (string)[],"category": string,"created_at": string,"description": string,"heating": (string)[],"id": string,"image_url": string | null,"ingredients": (string)[],"is_active": boolean,"name": string,"net_weight_g": number | null,"nutrition": string,"price": number,"servings": string,"shelf_life_days": number | null,"slug": string,"status": string,"storage": string,"tone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredients"?: (string)[],"is_active"?: boolean,"name": string,"net_weight_g"?: number | null,"price": number,"servings"?: string,"shelf_life_days"?: number | null,"slug": string,"status"?: string,"storage"?: string,"tone"?: string
+                    "allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredients"?: (string)[],"is_active"?: boolean,"name": string,"net_weight_g"?: number | null,"nutrition"?: string,"price": number,"servings"?: string,"shelf_life_days"?: number | null,"slug": string,"status"?: string,"storage"?: string,"tone"?: string
                   }
                   Update: {
-                    "allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredients"?: (string)[],"is_active"?: boolean,"name"?: string,"net_weight_g"?: number | null,"price"?: number,"servings"?: string,"shelf_life_days"?: number | null,"slug"?: string,"status"?: string,"storage"?: string,"tone"?: string
+                    "allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredients"?: (string)[],"is_active"?: boolean,"name"?: string,"net_weight_g"?: number | null,"nutrition"?: string,"price"?: number,"servings"?: string,"shelf_life_days"?: number | null,"slug"?: string,"status"?: string,"storage"?: string,"tone"?: string
                   }
                   Relationships: [
                     

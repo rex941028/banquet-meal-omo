@@ -36,6 +36,7 @@ function toProduct(r: Row): Product {
     storage: r.storage as string,
     shelfLifeDays: (r.shelf_life_days as number | null) ?? null,
     heating: (r.heating as string[]) ?? [],
+    nutrition: (r.nutrition as string | null) ?? '',
     tone: r.tone as string,
     imageUrl: (r.image_url as string | null) ?? null,
     status: r.status as Product['status'],

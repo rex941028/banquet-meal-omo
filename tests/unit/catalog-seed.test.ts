@@ -1,0 +1,37 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { memoryRepo, resetMemoryStore } from '@/lib/data/memory';
+import { VERBUM_LOTS, VERBUM_PRODUCTS } from '@/lib/data/catalog-seed';
+import { isLabelComplete } from '@/lib/products/label';
+
+beforeEach(() => resetMemoryStore());
+
+describe('[US-02.2] Verbum food products in the demo catalog', () => {
+  it('[US-02.2][AC-1] all 15 products are on sale with a complete food label and nutrition facts', () => {
+    expect(VERBUM_PRODUCTS).toHaveLength(15);
+    for (const p of VERBUM_PRODUCTS) {
+      expect(isLabelComplete(p), p.slug).toBe(true);
+      expect(p.status).toBe('ready');
+      expect(p.isActive).toBe(true);
+      expect(p.nutrition, p.slug).toMatch(/^每 100 公克：/);
+      expect(p.heating.length, p.slug).toBeGreaterThan(0);
+      expect(Number.isInteger(p.price) && p.price > 0, p.slug).toBe(true);
+    }
+  });
+
+  it('[US-02.2][AC-1] every product has store stock and slugs and ids are unique', () => {
+    const ids = new Set(VERBUM_PRODUCTS.map((p) => p.id));
+    expect(new Set(VERBUM_PRODUCTS.map((p) => p.slug)).size).toBe(15);
+    expect(ids.size).toBe(15);
+    for (const p of VERBUM_PRODUCTS) {
+      expect(VERBUM_LOTS.some((l) => l.productId === p.id && l.locationId === 'st-hall' && l.qty > 0), p.slug).toBe(true);
+    }
+    expect(VERBUM_LOTS.every((l) => ids.has(l.productId))).toBe(true);
+  });
+
+  it('[US-02.2][AC-1] the product page data carries description, nutrition and stock', async () => {
+    const p = await memoryRepo.getProduct('ec-sp-001');
+    expect(p).toMatchObject({ name: '雪中送炭・溫補花膠雞湯', price: 880, servings: '約 4 人份', netWeightG: 1200, allergens: ['魚類'] });
+    expect(p?.nutrition).toContain('熱量 45 大卡');
+    expect(p?.available).toBe(50);
+  });
+});

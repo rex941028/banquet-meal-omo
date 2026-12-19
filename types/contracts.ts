@@ -39,3 +39,8 @@ export type RedeemResult =
   | { status: 'already'; order: Order }
   | { status: 'not_ready'; order: Order }
   | { status: 'not_found' };
+
+/** A member cancels their own order while the transfer is pending (spec US-04.4 AC-3). */
+export type CancelOrderResult =
+  | { ok: true; alreadyCancelled: boolean }
+  | { ok: false; reason: 'NOT_FOUND' | 'NOT_PENDING' };

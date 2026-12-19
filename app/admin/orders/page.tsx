@@ -5,6 +5,9 @@ import { confirmTransfer } from '@/app/actions/admin';
 import { Badge } from '@/components/ui/badge';
 import { Notice } from '@/components/ui/notice';
 import { SubmitButton } from '@/components/common/submit-button';
+import { Input, Label, Select } from '@/components/ui/field';
+import { buttonClass } from '@/components/ui/button';
+import { filterOrders, filtersQuery, hasFilters, parseOrderFilters } from '@/lib/orders/admin-filter';
 
 const CONFIRM_RESULT: Record<string, { tone: 'success' | 'danger'; text: string }> = {
   ok: { tone: 'success', text: '已確認入帳，顧客會收到取貨 QR。' },
@@ -16,10 +19,14 @@ const CONFIRM_RESULT: Record<string, { tone: 'success' | 'danger'; text: string 
 };
 
 /** Spec 11.5: transfers are checked against the bank by staff, then confirmed here. */
-export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<{ confirm?: string }> }) {
-  const { confirm } = await searchParams;
+export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const params = await searchParams;
+  const confirm = typeof params.confirm === 'string' ? params.confirm : undefined;
   const result = confirm ? CONFIRM_RESULT[confirm] : undefined;
-  const rows = await getRepo().listAllOrders();
+  const filters = parseOrderFilters(params);
+  const all = await getRepo().listAllOrders();
+  const rows = filterOrders(all, filters);
+  const filtered = hasFilters(filters);
   return (
     <>
       <div>
@@ -31,7 +38,53 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
           {result.text}
         </Notice>
       ) : null}
-      {rows.length === 0 ? <p className="text-muted">還沒有訂單。到前台下一筆試試。</p> : null}
+      <form method="get" role="search" aria-label="篩選訂單" className="no-print grid gap-3 rounded-[14px] border border-border bg-card p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
+        <div>
+          <Label htmlFor="f-q">搜尋</Label>
+          <Input id="f-q" name="q" type="search" defaultValue={filters.q} placeholder="訂單編號、會員、商品" className="h-11" />
+        </div>
+        <div>
+          <Label htmlFor="f-status">狀態</Label>
+          <Select id="f-status" name="status" defaultValue={filters.status} className="h-11">
+            <option value="">全部狀態</option>
+            {Object.entries(STATUS_LABEL).map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div>
+          <Label htmlFor="f-from">下單日期（起）</Label>
+          <Input id="f-from" name="from" type="date" defaultValue={filters.from} className="h-11" />
+        </div>
+        <div>
+          <Label htmlFor="f-to">下單日期（迄）</Label>
+          <Input id="f-to" name="to" type="date" defaultValue={filters.to} className="h-11" />
+        </div>
+        <div className="flex gap-2">
+          <button type="submit" className={buttonClass('primary', 'md', 'h-11')}>
+            篩選
+          </button>
+          {filtered ? (
+            <a href="/admin/orders" className={buttonClass('secondary', 'md', 'h-11')}>
+              清除
+            </a>
+          ) : null}
+        </div>
+      </form>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted" aria-live="polite">
+          {filtered ? `符合條件 ${rows.length} 筆／共 ${all.length} 筆` : `共 ${all.length} 筆`}
+        </p>
+        {rows.length ? (
+          <a href={`/admin/orders/export${filtersQuery(filters)}`} className={buttonClass('secondary', 'sm')} download>
+            匯出 CSV（{rows.length} 筆）
+          </a>
+        ) : null}
+      </div>
+      {all.length === 0 ? <p className="text-muted">還沒有訂單。到前台下一筆試試。</p> : null}
+      {all.length > 0 && rows.length === 0 ? <p className="text-muted">沒有符合條件的訂單，請放寬篩選條件。</p> : null}
       <div className="overflow-x-auto rounded-[14px] border border-border bg-card">
         <table className="w-full min-w-[820px] text-[15px]">
           <thead className="bg-[#fcfaf7] text-left text-[13px] text-muted">

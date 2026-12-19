@@ -28,6 +28,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `guests and customers cannot open the store or admin screens` | 目前沒有權限相關 User Story，建議新增一則 |
 | `mobile-ux.spec.ts`（375px、44px 觸控） | 非功能需求（ARCHITECTURE §6），維持現名 |
 | `supabase/tests/database/*.sql`（pgTAP） | 斷言描述尚未標 AC，之後改動時再補 |
+| `back-office order filters`、`order CSV export`（`tests/unit/admin-orders.test.ts`）、`admins filter orders and export the matching ones as CSV`（`tests/e2e/admin-orders.spec.ts`） | 後台訂單查詢目前沒有 User Story，建議新增一則「管理者篩選並匯出訂單」後補上 AC 編號 |
 
 ## 尚無測試的 AC（P0 優先）
 

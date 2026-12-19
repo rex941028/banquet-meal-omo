@@ -20,7 +20,6 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[11.9][AC-1]` `[11.9][AC-2]` 後台訂單依關鍵字、狀態、台北日期篩選；不合法條件忽略 | #55 | `tests/unit/admin-orders.test.ts` |
 | `[11.9][AC-3]` 匯出 CSV 只含篩選結果、BOM、整數金額、防公式 | #55 | `tests/unit/admin-orders.test.ts`、`tests/e2e/admin-orders.spec.ts` |
 | `[11.9][AC-4]` 訪客不能下載訂單匯出 | #55 | `tests/e2e/admin-orders.spec.ts` |
-| `[31.4][AC-1]` 依商品類型退貨：報廢池、合格品回補、記錄處理人與原因、點數依比例調整 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |
 | `[31.4][AC-1]` 依商品類型退貨：報廢池、合格品回補、記錄處理人與原因、點數依比例調整 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql`、`tests/e2e/store-returns.spec.ts` |
 | `[31.4][AC-2]` 冷凍品、已拆封、損壞品不可回補；不可超退、原因必填 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |
 | `[31.4][AC-3]` 重複提交只處理一次、紀錄不可修改或刪除 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |
@@ -34,6 +33,8 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-04.3][AC-3]` 其他會員讀不到點數帳本 | #23 | `supabase/tests/database/points.test.sql` |
 | `[US-04.4][AC-1]` `[US-04.4][AC-2]` 點數折抵上限、不為負、先到期先用、不可超用 | #24 | `tests/unit/money.test.ts`、`tests/unit/points.test.ts`、`supabase/tests/database/points.test.sql` |
 | `[US-04.4][AC-3]` 取消（逾時或會員自行取消）只退回一次點數 | #24 | `tests/unit/points.test.ts`、`tests/unit/memory-repo.test.ts`、`supabase/tests/database/points.test.sql` |
+| `[1.2][AC-2]` 訪客與一般會員不能進入門市與後台畫面 | #56 | `tests/e2e/access.spec.ts` |
+| `[6.1][AC-1]` `[6.1][AC-2]` `[6.1][AC-3]` 品牌首頁導向菜單、內容頁 375px 不橫向捲動、FAQ 可展開收合 | #57 | `tests/e2e/site-pages.spec.ts` |
 
 ## 尚未對應到 AC（需補 AC 或歸類為領域規則）
 
@@ -42,11 +43,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `earns 1 point per NT$100 paid` | 在 #23（US-04.3）補一條累點 AC |
 | `rejects non-integer prices…`、`formatTWD` | 專案憲法「金額為整數」的領域規則測試，維持現名 |
 | `rejects a confirmation whose amount differs from the order`、`only staff can confirm a transfer` | 在 #40（32.3）補「金額不符」「非店員」的異常 AC |
-| `guests and customers cannot open the store or admin screens` | 已新增 #56（1.2），之後改名為 `[1.2][AC-2]` |
 | `mobile-ux.spec.ts`（375px、44px 觸控） | 非功能需求（ARCHITECTURE §6），維持現名 |
 | `checkout stepper position`（結帳步驟條位置） | 介面導覽提示，無對應 AC，維持現名 |
 | `supabase/tests/database/*.sql`（pgTAP） | 斷言描述尚未標 AC，之後改動時再補 |
-| `tests/e2e/site-pages.spec.ts`（品牌首頁、品牌故事、訂購與取貨、常見問題、專欄頁） | 內容頁目前沒有 User Story，屬介面驗收（ARCHITECTURE §6），維持現名 |
 
 ## 尚無測試的 AC（P0 優先）
 

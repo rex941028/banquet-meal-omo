@@ -4,11 +4,11 @@ import { STORE_ID } from '@/lib/data/seed';
 import type { Location } from '@/types/domain';
 
 describe('pickup store resolution', () => {
-  it('resolves the default seed store', () => {
+  it('[31.7][AC-1] resolves the default seed store', () => {
     expect(resolveStoreLocationId()).toBe(STORE_ID);
   });
 
-  it('matches SQL _pickup_location deterministic ID ordering across multiple stores', () => {
+  it('[31.7][AC-1] matches SQL _pickup_location deterministic ID ordering across multiple stores', () => {
     const locations: Location[] = [
       { id: 'wh-south', type: 'warehouse', name: '南區冷凍倉' },
       { id: 'st-north', type: 'store', name: '北區門市' },
@@ -17,7 +17,7 @@ describe('pickup store resolution', () => {
     expect(resolveStoreLocationId(locations)).toBe('st-east');
   });
 
-  it('falls back to the single-venue store when the list has no store', () => {
+  it('[31.7][AC-1] falls back to the single-venue store when the list has no store', () => {
     expect(resolveStoreLocationId([])).toBe(STORE_ID);
     expect(resolveStoreLocationId([{ id: 'wh-main', type: 'warehouse', name: '倉庫' }])).toBe(STORE_ID);
   });

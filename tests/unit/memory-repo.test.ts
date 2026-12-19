@@ -16,28 +16,28 @@ const confirm = (orderId: string, amount: number) => memoryRepo.confirmPayment({
 beforeEach(() => resetMemoryStore());
 
 describe('demo data driver mirrors the database functions', () => {
-  it('does not oversell the last portion (spec 31.5)', async () => {
+  it('[31.5][AC-3] does not oversell the last portion', async () => {
     const first = await memoryRepo.placeOrder(order());
     const second = await memoryRepo.placeOrder(order());
     expect(first.ok).toBe(true);
     expect(second).toMatchObject({ ok: false, code: 'OUT_OF_STOCK', remaining: 0 });
   });
 
-  it('sells only store stock, paid by transfer, with no shipping fee (spec 31.1, 31.2)', async () => {
+  it('[31.2][AC-1] sells only store stock, paid by transfer, with no shipping fee', async () => {
     expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.available).toBe(4);
     const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 1 }] }));
     expect(res.ok && res.order).toMatchObject({ paymentMethod: 'transfer', pickupLocationId: STORE_ID, subtotal: 1280, total: 1280 });
     expect((await memoryRepo.getProduct('fo-tiao-qiang'))?.available).toBe(3);
   });
 
-  it('holds stock for 24 hours while the transfer is pending', async () => {
+  it('[31.2][AC-1] holds stock for 24 hours while the transfer is pending', async () => {
     const res = await memoryRepo.placeOrder(order());
     if (!res.ok) throw new Error(res.message);
     const holdMs = new Date(res.order.expiresAt!).getTime() - new Date(res.order.createdAt).getTime();
     expect(holdMs).toBe(24 * 60 * 60_000);
   });
 
-  it('consumes the earliest reserved batch first when the transfer is confirmed', async () => {
+  it('[31.3][AC-1] consumes the earliest reserved batch first when the transfer is confirmed', async () => {
     const held = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 3 }] }));
     if (!held.ok) throw new Error(held.message);
     const paid = await confirm(held.order.id, held.order.total);
@@ -45,7 +45,7 @@ describe('demo data driver mirrors the database functions', () => {
     expect((await memoryRepo.listLots()).find((lot) => lot.id === 'lot-3')?.qty).toBe(1);
   });
 
-  it('confirms a transfer once, then reports duplicates (spec 32.3)', async () => {
+  it('[32.3][AC-2] confirms a transfer once, then reports duplicates', async () => {
     const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 2 }] }));
     if (!res.ok) throw new Error(res.message);
     const a = await confirm(res.order.id, res.order.total);
@@ -71,7 +71,7 @@ describe('demo data driver mirrors the database functions', () => {
     await expect(memoryRepo.confirmPayment({ orderId: res.order.id, amount: res.order.total, staffId: shopper.id })).rejects.toThrow('forbidden');
   });
 
-  it('releases expired holds and refunds points', async () => {
+  it('[31.2][AC-2] releases expired holds and refunds points', async () => {
     const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'fo-tiao-qiang', qty: 1 }], usePoints: true }));
     if (!res.ok) throw new Error(res.message);
     expect((await memoryRepo.getMember(shopper.id))?.points).toBe(120 - res.order.pointsUsed);
@@ -81,7 +81,7 @@ describe('demo data driver mirrors the database functions', () => {
     expect((await memoryRepo.getMember(shopper.id))?.points).toBe(120);
   });
 
-  it('redeems a pickup once and reports a second scan (spec 31.3, 32.2)', async () => {
+  it('[32.2][AC-3] redeems a pickup once and reports a second scan', async () => {
     const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'yu-chi-geng', qty: 1 }] }));
     if (!res.ok) throw new Error(res.message);
     expect((await memoryRepo.redeemPickup('000000', STORE_ID, staff.id)).status).toBe('not_found');
@@ -92,7 +92,7 @@ describe('demo data driver mirrors the database functions', () => {
     expect((await memoryRepo.redeemPickup(token, STORE_ID, staff.id)).status).toBe('already');
   });
 
-  it('an unconfirmed order cannot be picked up yet', async () => {
+  it('[31.3][AC-2] an unconfirmed order cannot be picked up yet', async () => {
     const res = await memoryRepo.placeOrder(order());
     if (!res.ok) throw new Error(res.message);
     const queue = await memoryRepo.listPickupQueue(STORE_ID);

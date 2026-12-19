@@ -1,0 +1,39 @@
+# 測試與驗收條件對照（Test ↔ AC Traceability）
+
+PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測試名稱一律以 `[章.節][AC-n]` 開頭，章節號與 User Story issue 標題相同（例：`[31.2][AC-1]` 對應 #17 的 AC-1）。新增或修改測試時同步更新本表。
+
+## 已對應
+
+| 測試名稱前綴 | Issue | 檔案 |
+| :--- | :--- | :--- |
+| `[31.2][AC-1]` 轉帳下單、保留 24 小時、等待確認 | #17 | `tests/unit/memory-repo.test.ts`、`tests/e2e/online-purchase.spec.ts` |
+| `[31.2][AC-2]` 逾期解除保留並退回點數 | #17 | `tests/unit/memory-repo.test.ts` |
+| `[31.3][AC-1]` 確認入帳後扣最早批次、門市核銷取貨 | #20 | `tests/unit/memory-repo.test.ts`、`tests/e2e/store-pickup.spec.ts` |
+| `[31.3][AC-2]` 未確認入帳的訂單不能取貨 | #20 | `tests/unit/memory-repo.test.ts` |
+| `[31.5][AC-3]` 最後一份不超賣 | #26 | `tests/unit/memory-repo.test.ts` |
+| `[31.7][AC-1]` 自取運費為零、取貨分店解析 | #18 | `tests/unit/money.test.ts`、`tests/unit/locations.test.ts` |
+| `[31.8][AC-1]` `[31.8][AC-2]` 食品標示完整才可上架 | #38 | `tests/unit/rules.test.ts`、`tests/e2e/access.spec.ts` |
+| `[32.2][AC-3]` 取貨碼只能核銷一次 | #39 | `tests/unit/memory-repo.test.ts` |
+| `[32.3][AC-2]` 重複確認入帳不重複發券 | #40 | `tests/unit/memory-repo.test.ts` |
+| `[US-04.1][AC-1]` 手機號碼正規化與遮罩 | #21 | `tests/unit/rules.test.ts` |
+| `[US-04.4][AC-1]` `[US-04.4][AC-2]` 點數折抵上限、不為負 | #24 | `tests/unit/money.test.ts` |
+
+## 尚未對應到 AC（需補 AC 或歸類為領域規則）
+
+| 測試 | 建議 |
+| :--- | :--- |
+| `earns 1 point per NT$100 paid` | 在 #23（US-04.3）補一條累點 AC |
+| `rejects non-integer prices…`、`formatTWD` | 專案憲法「金額為整數」的領域規則測試，維持現名 |
+| `rejects a confirmation whose amount differs from the order`、`only staff can confirm a transfer` | 在 #40（32.3）補「金額不符」「非店員」的異常 AC |
+| `guests and customers cannot open the store or admin screens` | 目前沒有權限相關 User Story，建議新增一則 |
+| `mobile-ux.spec.ts`（375px、44px 觸控） | 非功能需求（ARCHITECTURE §6），維持現名 |
+| `supabase/tests/database/*.sql`（pgTAP） | 斷言描述尚未標 AC，之後改動時再補 |
+
+## 尚無測試的 AC（P0 優先）
+
+- #14 `[31.1]` AC-1～AC-3（列表與庫存顯示）
+- #16 `[US-02.3]` 購物車 AC-1～AC-3
+- #15 `[US-02.2]` 商品頁食品標示 AC-1、AC-3
+- #26 `[31.5]` AC-1、AC-2（前端禁用與後端二次驗證）
+- #39 `[32.2]` AC-1、AC-2；#40 `[32.3]` AC-1、AC-3
+- #36 `[31.4]`、#37 `[31.6]` 尚未實作

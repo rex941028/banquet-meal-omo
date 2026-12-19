@@ -1,32 +1,32 @@
-# Mirrors docs/TEAM.md. Replace the display names with GitHub usernames
-# (e.g. @rex941028) before enabling "Require review from Code Owners".
+# Mirrors docs/TEAM.md. Enable "Require review from Code Owners" in branch protection
+# so each owned path needs its owner's approval.
 
 # 產品規格與脈絡架構師：楊承穎
-/docs/                          @ARCHITECT
-/.github/copilot-instructions.md @ARCHITECT
-/types/                         @ARCHITECT
-/supabase/migrations/           @ARCHITECT
+/docs/                          @KY0126
+/.github/copilot-instructions.md @KY0126
+/types/                         @KY0126
+/supabase/migrations/           @KY0126
 
 # 領域 A：交易與庫存（黃鳴翌）
-/lib/orders/                    @DOMAIN_A
-/app/(shop)/products/           @DOMAIN_A
-/app/(shop)/cart/               @DOMAIN_A
-/app/(shop)/checkout/           @DOMAIN_A
-/app/api/                       @DOMAIN_A
-/app/admin/products/            @DOMAIN_A
-/app/admin/inventory/           @DOMAIN_A
-/app/admin/orders/              @DOMAIN_A
+/lib/orders/                    @rex941028
+/app/(shop)/products/           @rex941028
+/app/(shop)/cart/               @rex941028
+/app/(shop)/checkout/           @rex941028
+/app/api/                       @rex941028
+/app/admin/products/            @rex941028
+/app/admin/inventory/           @rex941028
+/app/admin/orders/              @rex941028
 
 # 領域 B：會員與現場 OMO（陳宇澔）
-/app/(account)/                 @DOMAIN_B
-/app/(shop)/login/              @DOMAIN_B
-/app/store/                     @DOMAIN_B
-/lib/auth/                      @DOMAIN_B
+/app/(account)/                 @henrychen663
+/app/(shop)/login/              @henrychen663
+/app/store/                     @henrychen663
+/lib/auth/                      @henrychen663
 
 # 系統整合與體驗防禦者：李昆陽
-/tests/e2e/                     @GUARDIAN
-/supabase/tests/                @GUARDIAN
-/.github/workflows/             @GUARDIAN
-/app/globals.css                @GUARDIAN
-/components/ui/                 @GUARDIAN
-/components/common/             @GUARDIAN
+/tests/e2e/                     @leekunyang
+/supabase/tests/                @leekunyang
+/.github/workflows/             @leekunyang
+/app/globals.css                @leekunyang
+/components/ui/                 @leekunyang
+/components/common/             @leekunyang

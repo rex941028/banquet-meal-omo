@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { confirmTransferAsAdmin, placeTransferOrder, signIn, switchAccount } from './helpers';
 
 // Journey 1 (spec 31.1, 31.2, 11.5): browse → cart → checkout → transfer → staff confirm → pickup QR.
-test('online purchase paid by bank transfer', async ({ page }) => {
+test('[31.2][AC-1] online purchase paid by bank transfer', async ({ page }) => {
   await page.goto('/products/hong-xun-mi-gao');
   await expect(page.getByRole('heading', { name: '紅蟳米糕' })).toBeVisible();
   await expect(page.getByText('食品標示')).toBeVisible();
@@ -27,7 +27,7 @@ test('online purchase paid by bank transfer', async ({ page }) => {
   await expect(page.locator('strong.tracking-\\[0\\.2em\\]')).toHaveText(/^\d{6}$/);
 });
 
-test('an unconfirmed order waits for the transfer (spec 31.2)', async ({ page }) => {
+test('[31.2][AC-1] an unconfirmed order waits for the transfer', async ({ page }) => {
   await page.goto('/products/yu-chi-geng');
   await page.getByRole('button', { name: /加入購物車/ }).click();
   await expect(page.getByText('已加入購物車（1 份）', { exact: true })).toBeVisible();

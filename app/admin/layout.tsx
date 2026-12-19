@@ -21,6 +21,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             { href: '/admin/chat', label: 'AI 客服紀錄', desktopOnly: true },
             { href: '/admin/coupons', label: '優惠券', desktopOnly: true },
             { href: '/admin/notifications', label: 'LINE 通知', desktopOnly: true },
+            { href: '/admin/trace', label: '產銷履歷', desktopOnly: true },
           ]}
         />
       </aside>

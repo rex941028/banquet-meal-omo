@@ -190,6 +190,8 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
 通知與 LINE（4.1）：站內通知 `notifications` 仍是唯一來源（每個事件一則，靠既有唯一索引）。觸發器替每則通知排一筆 `notification_deliveries`：會員沒連結 LINE 就記「未發送」與原因。每 5 分鐘的排程用 `claim_notification_deliveries`（skip locked、每次算一次嘗試、租約 10 分鐘）取出、`lib/notifications/line.ts` 呼叫 LINE Messaging API、再用 `record_notification_delivery` 回報；失敗在 5／30／120 分鐘後重試，第 4 次失敗停下，後台 `/admin/notifications` 可按重試。沒設 `LINE_CHANNEL_ACCESS_TOKEN` 時一律記為未發送，不會堆積重試。會員在 `/account/notifications` 看全部通知。
 
+產銷履歷（12.10，供 31.3 查詢）：`trace_records` 每個「商品＋批號」一份，批號必須存在於 `inventory_lots`。證明檔（PDF／JPG／PNG、5 MB，暫定）放私有 bucket `trace-docs`：伺服器先上傳，`save_trace_record` 拒絕就把檔案刪掉，換檔時刪舊檔。只有已發布的紀錄對外可見（RLS），證明檔由 `/api/trace/[id]/document` 產生 10 分鐘簽名連結。包裝 QR 指向 `/trace/<商品>/<批號>`，後台 `/admin/trace` 上傳並顯示 QR。Server Action 上限調到 6 MB（next.config.ts）。
+
 點數到期提醒：每日排程 `remind_expiring_points` 對 30 天內到期、還有餘額的入點各發一次通知。
 
 轉帳期限：下單後保留 24 小時，逾時由 `release_expired` 取消。所有訂單都保留 `st-hall` 門市冷凍櫃的庫存。

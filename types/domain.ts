@@ -206,6 +206,23 @@ export interface NotificationDelivery {
   createdAt: string;
 }
 
+/** 12.10 (#45): the traceability record of one product lot, shown by 31.3. */
+export interface TraceRecord {
+  id: string;
+  productId: string;
+  productSlug: string;
+  productName: string;
+  lotNo: string;
+  origin: string;
+  supplier: string;
+  receivedOn: string;
+  allergens: string[];
+  documentName: string;
+  documentType: string;
+  published: boolean;
+  updatedAt: string;
+}
+
 export type RefundSource = 'return' | 'overdue';
 
 /** Money owed back to a customer (order_refunds). Paid by hand, then marked by staff. */

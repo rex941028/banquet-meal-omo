@@ -8,6 +8,7 @@ import type {
   Member,
   Notification,
   MemberCoupon,
+  TraceRecord,
   NotificationDelivery,
   Order,
   PickupSlot,
@@ -32,6 +33,8 @@ import type {
   RescheduleResult,
   IssueCouponResult,
   ClaimedDelivery,
+  SaveTraceResult,
+  TraceDocument,
   RetryDeliveryResult,
   ReturnableOrder,
 } from '@/types/contracts';
@@ -41,6 +44,7 @@ import { isOverdue, pickupDueFrom, reminderDue } from '@/lib/orders/pickup-deadl
 import { dispositionAllowed, returnPointShare } from '@/lib/returns/rules';
 import { consumeFifo, creditExpiry, creditsToRemind, dueCredits, refundExpiry, type OpenCredit } from '@/lib/points/rules';
 import { checkInvoice } from '@/lib/orders/invoice';
+import { checkTraceDocument, normalizeLot, taipeiToday, type TraceDocType } from '@/lib/trace/rules';
 import { afterFailure, CLAIM_LEASE_MIN, NOT_LINKED } from '@/lib/notifications/delivery';
 import { SLOT_CAPACITY, slotBookable, slotDayEnd, slotTimes } from '@/lib/orders/pickup-slots';
 import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/rules';
@@ -106,6 +110,7 @@ interface Store {
   coupons: Coupon[];
   memberCoupons: CouponRow[];
   deliveries: DeliveryRow[];
+  traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
 }
 
 function createStore(): Store {
@@ -128,6 +133,7 @@ function createStore(): Store {
     chatTurns: [],
     slots: [],
     deliveries: [],
+    traces: [],
     coupons: seedCoupons(),
     memberCoupons: seedCoupons().map((c) => ({
       id: randomUUID(),
@@ -217,6 +223,13 @@ function notify(s: Store, n: Notification): void {
     sentAt: null,
     createdAt: n.createdAt,
   });
+}
+
+function traceView(s: Store, t: Store['traces'][number]): TraceRecord {
+  const { document: _document, ...rest } = t;
+  void _document;
+  const product = s.products.find((p) => p.id === t.productId);
+  return clone({ ...rest, productSlug: product?.slug ?? '', productName: product?.name ?? '' });
 }
 
 /** Mirrors _release_coupon: give back the coupon a cancelled order used. */
@@ -729,6 +742,63 @@ export const memoryRepo: Repo = {
 
   async ensurePickupSlots(now = new Date()) {
     return ensureSlots(db(), now);
+  },
+
+  async saveTraceRecord(input): Promise<SaveTraceResult> {
+    const s = db();
+    const staff = s.members.find((m) => m.id === input.staffId);
+    // Mirrors save_trace_record: admins only.
+    if (!staff || staff.role !== 'admin') throw new Error('forbidden');
+    const product = s.products.find((p) => p.slug === input.productSlug);
+    if (!product) return { ok: false, code: 'PRODUCT_NOT_FOUND', message: '找不到這個商品' };
+    const lotNo = normalizeLot(input.lotNo);
+    if (!s.lots.some((l) => l.productId === product.id && l.lotNo.toUpperCase() === lotNo)) {
+      return { ok: false, code: 'LOT_NOT_FOUND', message: `${product.name}沒有批號 ${lotNo}，請先在庫存建立這個批號` };
+    }
+    if (!input.origin.trim() || !input.supplier.trim()) return { ok: false, code: 'INVALID', message: '請填寫產地與供應商' };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.receivedOn) || input.receivedOn > taipeiToday(new Date())) {
+      return { ok: false, code: 'INVALID', message: '驗收日期要是今天或以前的日期' };
+    }
+    if (input.document) {
+      const bad = checkTraceDocument({ name: input.document.name, type: input.document.type, size: input.document.bytes.byteLength });
+      if (bad) return { ok: false, code: 'UPLOAD_FAILED', message: bad };
+    }
+    const existing = s.traces.find((t) => t.productId === product.id && t.lotNo === lotNo);
+    if (!existing && !input.document) return { ok: false, code: 'DOCUMENT_REQUIRED', message: '請上傳檢驗證明或產銷履歷檔案' };
+    const now = new Date().toISOString();
+    const fields = {
+      origin: input.origin.trim(),
+      supplier: input.supplier.trim(),
+      receivedOn: input.receivedOn,
+      allergens: input.allergens.map((a) => a.trim()).filter(Boolean),
+      published: input.published,
+      updatedAt: now,
+    };
+    if (existing) {
+      Object.assign(existing, fields);
+      if (input.document) Object.assign(existing, { document: input.document, documentName: input.document.name, documentType: input.document.type as TraceDocType });
+      return { ok: true, id: existing.id };
+    }
+    const id = randomUUID();
+    s.traces.push({ id, productId: product.id, lotNo, ...fields, document: input.document!, documentName: input.document!.name, documentType: input.document!.type });
+    return { ok: true, id };
+  },
+
+  async listTraceRecords() {
+    const s = db();
+    return s.traces.map((t) => traceView(s, t)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  },
+
+  async findPublishedTrace(productSlug, lotNo) {
+    const s = db();
+    const product = s.products.find((p) => p.slug === productSlug);
+    const t = product && s.traces.find((x) => x.productId === product.id && x.lotNo === normalizeLot(lotNo) && x.published);
+    return t ? traceView(s, t) : null;
+  },
+
+  async getTraceDocument(recordId): Promise<TraceDocument | null> {
+    const t = db().traces.find((x) => x.id === recordId && x.published);
+    return t ? { kind: 'bytes', name: t.document.name, type: t.document.type, bytes: t.document.bytes } : null;
   },
 
   async listNotificationDeliveries(opts) {

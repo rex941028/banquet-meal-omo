@@ -563,6 +563,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"trace_records": {
+                  Row: {
+                    "allergens": (string)[],"created_at": string,"document_name": string,"document_path": string,"document_type": string,"id": string,"lot_no": string,"origin": string,"product_id": string,"published": boolean,"published_at": string | null,"received_on": string,"supplier": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "allergens"?: (string)[],"created_at"?: string,"document_name": string,"document_path": string,"document_type": string,"id"?: string,"lot_no": string,"origin": string,"product_id": string,"published"?: boolean,"published_at"?: string | null,"received_on": string,"supplier": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "allergens"?: (string)[],"created_at"?: string,"document_name"?: string,"document_path"?: string,"document_type"?: string,"id"?: string,"lot_no"?: string,"origin"?: string,"product_id"?: string,"published"?: boolean,"published_at"?: string | null,"received_on"?: string,"supplier"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "trace_records_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "trace_records_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -718,6 +744,9 @@ isOneToOne: false
                            },
 "retry_notification_delivery":
 { Args: { "p_id": string }; Returns: Json
+                           },
+"save_trace_record":
+{ Args: { "p": Json }; Returns: Json
                            }
           }
           Enums: {

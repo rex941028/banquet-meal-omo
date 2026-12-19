@@ -7,6 +7,7 @@ import type {
   Member,
   Notification,
   MemberCoupon,
+  TraceRecord,
   NotificationDelivery,
   Order,
   PickupSlot,
@@ -28,6 +29,9 @@ import type {
   RescheduleResult,
   IssueCouponInput,
   ClaimedDelivery,
+  SaveTraceInput,
+  SaveTraceResult,
+  TraceDocument,
   RetryDeliveryResult,
   IssueCouponResult,
   RegisterReturnInput,
@@ -96,6 +100,16 @@ export interface Repo {
   reschedulePickup(orderId: string, memberId: string, slotId: string): Promise<RescheduleResult>;
   /** Daily job: keep 14 days of slots available. Returns slots created. */
   ensurePickupSlots(now?: Date): Promise<number>;
+
+  // Traceability (12.10, read by 31.3)
+  /** Admin: create or update the record of one product lot, uploading the certificate first. */
+  saveTraceRecord(input: SaveTraceInput): Promise<SaveTraceResult>;
+  /** Back office: every record, drafts included. */
+  listTraceRecords(): Promise<TraceRecord[]>;
+  /** Package QR: the published record of exactly this product lot, or null. */
+  findPublishedTrace(productSlug: string, lotNo: string): Promise<TraceRecord | null>;
+  /** The certificate of a published record (staff may also open drafts). */
+  getTraceDocument(recordId: string): Promise<TraceDocument | null>;
 
   // Notification delivery (4.1)
   /** Back office: LINE copies of notifications, newest first. */

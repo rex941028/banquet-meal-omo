@@ -8,6 +8,7 @@ import type {
   Member,
   Notification,
   MemberCoupon,
+  TraceRecord,
   NotificationDelivery,
   Order,
   OrderStatus,
@@ -30,6 +31,8 @@ import type {
   RescheduleResult,
   IssueCouponResult,
   ClaimedDelivery,
+  SaveTraceResult,
+  TraceDocument,
   RetryDeliveryResult,
   ReturnableOrder,
 } from '@/types/contracts';
@@ -40,6 +43,9 @@ import type { AnalyticsReturn, AnalyticsSource, TableStat } from '@/types/analyt
 import { STATUS_TABLES } from '@/lib/analytics/tables';
 import { isLabelComplete } from '@/lib/products/label';
 import type { InvoiceType } from '@/lib/orders/invoice';
+import { checkTraceDocument, normalizeLot, traceDocPath, type TraceDocType } from '@/lib/trace/rules';
+
+const TRACE_BUCKET = 'trace-docs';
 
 type Row = Record<string, unknown>;
 
@@ -58,6 +64,25 @@ function toCoupon(r: Row): Coupon {
     startsAt: r.starts_at as string,
     endsAt: r.ends_at as string,
     isActive: r.is_active as boolean,
+  };
+}
+
+function toTrace(r: Row): TraceRecord {
+  const product = (r.products as Row | null) ?? {};
+  return {
+    id: r.id as string,
+    productId: r.product_id as string,
+    productSlug: (product.slug as string | undefined) ?? '',
+    productName: (product.name as string | undefined) ?? '',
+    lotNo: r.lot_no as string,
+    origin: r.origin as string,
+    supplier: r.supplier as string,
+    receivedOn: r.received_on as string,
+    allergens: (r.allergens as string[] | null) ?? [],
+    documentName: r.document_name as string,
+    documentType: r.document_type as string,
+    published: r.published as boolean,
+    updatedAt: r.updated_at as string,
   };
 }
 
@@ -303,6 +328,74 @@ export const supabaseRepo: Repo = {
     const res = must(await sb.rpc('reschedule_pickup', { p_order: orderId, p_slot: slotId })) as Row;
     if (!res.ok) return { ok: false, reason: res.reason as Extract<RescheduleResult, { ok: false }>['reason'] };
     return { ok: true, alreadyThere: Boolean(res.already) };
+  },
+
+  async saveTraceRecord(input): Promise<SaveTraceResult> {
+    // Runs as the signed-in admin: storage policies and save_trace_record both check the role.
+    const sb = await createServerSupabase();
+    let uploaded: { path: string; name: string; type: string } | null = null;
+    if (input.document) {
+      const bad = checkTraceDocument({ name: input.document.name, type: input.document.type, size: input.document.bytes.byteLength });
+      if (bad) return { ok: false, code: 'UPLOAD_FAILED', message: bad };
+      const { data: product } = await sb.from('products').select('id').eq('slug', input.productSlug).maybeSingle();
+      if (!product) return { ok: false, code: 'PRODUCT_NOT_FOUND', message: '找不到這個商品' };
+      const path = traceDocPath(product.id as string, input.lotNo, crypto.randomUUID(), input.document.type as TraceDocType);
+      const { error } = await sb.storage.from(TRACE_BUCKET).upload(path, input.document.bytes, { contentType: input.document.type, upsert: false });
+      if (error) return { ok: false, code: 'UPLOAD_FAILED', message: `檔案上傳失敗：${error.message}` };
+      uploaded = { path, name: input.document.name, type: input.document.type };
+    }
+    const { data, error } = await sb.rpc('save_trace_record', {
+      p: {
+        product_slug: input.productSlug,
+        lot_no: normalizeLot(input.lotNo),
+        origin: input.origin,
+        supplier: input.supplier,
+        received_on: input.receivedOn,
+        allergens: input.allergens,
+        published: input.published,
+        document_path: uploaded?.path ?? null,
+        document_name: uploaded?.name ?? null,
+        document_type: uploaded?.type ?? null,
+      },
+    });
+    const res = (data as Row | null) ?? null;
+    if (error || !res?.ok) {
+      // AC-2: never leave a file without a record.
+      if (uploaded) await sb.storage.from(TRACE_BUCKET).remove([uploaded.path]);
+      if (error) return { ok: false, code: 'INVALID', message: error.message };
+      return { ok: false, code: res!.code as Extract<SaveTraceResult, { ok: false }>['code'], message: res!.message as string };
+    }
+    if (res.replaced_path) await sb.storage.from(TRACE_BUCKET).remove([res.replaced_path as string]);
+    return { ok: true, id: res.id as string };
+  },
+
+  async listTraceRecords() {
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('trace_records').select('*, products(slug, name)').order('updated_at', { ascending: false })) as Row[];
+    return rows.map(toTrace);
+  },
+
+  async findPublishedTrace(productSlug, lotNo) {
+    const sb = await createServerSupabase();
+    const { data: product } = await sb.from('products').select('id').eq('slug', productSlug).maybeSingle();
+    if (!product) return null;
+    const { data } = await sb
+      .from('trace_records')
+      .select('*, products(slug, name)')
+      .eq('product_id', product.id as string)
+      .eq('lot_no', normalizeLot(lotNo))
+      .eq('published', true)
+      .maybeSingle();
+    return data ? toTrace(data as Row) : null;
+  },
+
+  async getTraceDocument(recordId): Promise<TraceDocument | null> {
+    // RLS: anyone sees published records and their files; staff also see drafts.
+    const sb = await createServerSupabase();
+    const { data } = await sb.from('trace_records').select('document_path').eq('id', recordId).maybeSingle();
+    if (!data) return null;
+    const { data: signed } = await sb.storage.from(TRACE_BUCKET).createSignedUrl(data.document_path as string, 60 * 10);
+    return signed ? { kind: 'url', url: signed.signedUrl } : null;
   },
 
   async listNotificationDeliveries(opts) {

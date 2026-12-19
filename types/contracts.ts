@@ -148,3 +148,23 @@ export interface ClaimedDelivery {
 }
 
 export type RetryDeliveryResult = { ok: true; already: boolean } | { ok: false; reason: 'NOT_FOUND' | 'ALREADY_SENT' };
+
+/** 12.10: an admin saves the record of one product lot; the file is required the first time. */
+export interface SaveTraceInput {
+  productSlug: string;
+  lotNo: string;
+  origin: string;
+  supplier: string;
+  receivedOn: string;
+  allergens: string[];
+  published: boolean;
+  document: { name: string; type: string; bytes: Uint8Array } | null;
+  staffId: string;
+}
+
+export type SaveTraceResult =
+  | { ok: true; id: string }
+  | { ok: false; code: 'PRODUCT_NOT_FOUND' | 'LOT_NOT_FOUND' | 'INVALID' | 'DOCUMENT_REQUIRED' | 'UPLOAD_FAILED'; message: string };
+
+/** The certificate of a published record: bytes in demo mode, a short-lived link with Supabase. */
+export type TraceDocument = { kind: 'bytes'; name: string; type: string; bytes: Uint8Array } | { kind: 'url'; url: string };

@@ -163,6 +163,13 @@ export default async function OrderPage({
         </Card>
       ) : null}
 
+      {order.preorder ? (
+        <Card className="gap-1" aria-label="預購取貨日">
+          <CardTitle className="mb-1">預購・{order.preorder.title}</CardTitle>
+          <p className="text-[15px]">取貨日 {formatDate(`${order.preorder.pickupOn}T12:00:00+08:00`)}，取貨期限從這天起算。</p>
+        </Card>
+      ) : null}
+
       <Card className="gap-1.5">
         <CardTitle className="mb-1">商品與金額</CardTitle>
         {order.items.map((i) => (

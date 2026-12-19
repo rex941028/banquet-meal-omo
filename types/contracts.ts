@@ -125,6 +125,32 @@ export type RescheduleResult =
   | { ok: true; alreadyThere: boolean }
   | { ok: false; reason: 'NOT_FOUND' | 'NOT_CHANGEABLE' | 'SLOT_INVALID' | 'SLOT_FULL' };
 
+/** US-12.1: a member places a preorder. */
+export interface PlacePreorderInput {
+  memberId: string;
+  campaignId: string;
+  lines: CartLine[];
+  pickupOn: string;
+  invoice?: InvoiceInput;
+  termsVersion?: string;
+}
+
+export type PlacePreorderResult =
+  | { ok: true; order: Order }
+  | { ok: false; code: 'PREORDER_CLOSED' | 'PREORDER_FULL' | 'PICKUP_DATE_INVALID' | 'PRODUCT_UNAVAILABLE' | 'INVALID_INVOICE' | 'EMPTY_CART'; message: string; slug?: string; remaining?: number };
+
+/** US-12.1: an admin creates a preorder campaign. */
+export interface SavePreorderInput {
+  title: string;
+  opensAt: string;
+  closesAt: string;
+  earlyUntil: string | null;
+  pickupFrom: string;
+  pickupTo: string;
+  items: { slug: string; earlyPrice: number | null; quota: number }[];
+  staffId: string;
+}
+
 /** Spec 6.3: an admin creates a promotion. */
 export interface SavePromotionInput {
   title: string;

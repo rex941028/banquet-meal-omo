@@ -5,6 +5,7 @@ import type {
   Coupon,
   Promotion,
   AddonOffer,
+  PreorderCampaign,
   InventoryLot,
   Location,
   Member,
@@ -25,6 +26,7 @@ import type {
   StockAdjustment,
 } from '@/types/domain';
 import type {
+  PlacePreorderResult,
   CancelOrderResult,
   CommitResult,
   CreateOrderResult,
@@ -55,7 +57,7 @@ const TRACE_BUCKET = 'trace-docs';
 
 type Row = Record<string, unknown>;
 
-const ORDER_SELECT = '*, order_items(product_id, name, qty, unit_price, components, addon_qty), order_gifts(product_id, name, qty), pickup_slots(id, starts_at, ends_at)';
+const ORDER_SELECT = '*, order_items(product_id, name, qty, unit_price, components, addon_qty), order_gifts(product_id, name, qty), pickup_slots(id, starts_at, ends_at), preorder_campaigns(title)';
 
 function toCoupon(r: Row): Coupon {
   return {
@@ -72,6 +74,33 @@ function toCoupon(r: Row): Coupon {
     isActive: r.is_active as boolean,
   };
 }
+
+function toCampaign(r: Row): PreorderCampaign {
+  return {
+    id: r.id as string,
+    title: r.title as string,
+    opensAt: r.opens_at as string,
+    closesAt: r.closes_at as string,
+    earlyUntil: (r.early_until as string | null) ?? null,
+    pickupFrom: r.pickup_from as string,
+    pickupTo: r.pickup_to as string,
+    isActive: r.is_active as boolean,
+    items: ((r.preorder_items as Row[] | undefined) ?? []).map((i) => {
+      const p = (i.products as Row | null) ?? {};
+      return {
+        productId: i.product_id as string,
+        slug: p.slug as string,
+        name: p.name as string,
+        price: p.price as number,
+        earlyPrice: (i.early_price as number | null) ?? null,
+        quota: i.quota as number,
+        sold: i.sold as number,
+      };
+    }),
+  };
+}
+
+const CAMPAIGN_SELECT = '*, preorder_items(product_id, early_price, quota, sold, products(slug, name, price))';
 
 function toPromotion(r: Row): Promotion {
   const gift = (r.products as Row | null | undefined) ?? null;
@@ -184,6 +213,13 @@ function toOrder(r: Row): Order {
     promotionTitle: (r.promotion_title as string | null) ?? null,
     promotionDiscount: (r.promotion_discount as number | null) ?? 0,
     addonDiscount: (r.addon_discount as number | null) ?? 0,
+    preorder: r.preorder_campaign_id
+      ? {
+          campaignId: r.preorder_campaign_id as string,
+          title: ((r.preorder_campaigns as Row | null)?.title as string | undefined) ?? '',
+          pickupOn: r.preorder_pickup_on as string,
+        }
+      : null,
     gifts: ((r.order_gifts as Row[] | undefined) ?? []).map((g) => ({ productId: g.product_id as string, name: g.name as string, qty: g.qty as number })),
     discount: (r.discount as number | null) ?? 0,
     total: r.total as number,
@@ -247,6 +283,8 @@ function must<T>(res: { data: T | null; error: { message: string } | null }): T 
 async function withStock(sb: SupabaseClient, products: Product[]): Promise<ProductWithStock[]> {
   const avail = must(await sb.rpc('product_availability')) as Row[];
   const parts = must(await sb.from('bundle_items').select('bundle_id, product_id, qty, products!bundle_items_product_id_fkey(slug, name)')) as Row[];
+  const now = new Date().toISOString();
+  const open = (must(await sb.from('preorder_campaigns').select(CAMPAIGN_SELECT).eq('is_active', true).lte('opens_at', now).gt('closes_at', now)) as Row[]).map(toCampaign);
   const storeId = resolveStoreLocationId();
   return products.map((p) => {
     const byLoc: Record<string, number> = {};
@@ -259,7 +297,10 @@ async function withStock(sb: SupabaseClient, products: Product[]): Promise<Produ
         })
       : undefined;
     // Shoppers can only buy what sits in the pickup store.
-    return { ...p, availableByLocation: byLoc, available: byLoc[storeId] ?? 0, ...(bundleItems ? { bundleItems } : {}) };
+    const c = open.find((x) => x.items.some((i) => i.productId === p.id));
+    const item = c?.items.find((i) => i.productId === p.id);
+    const preorder = c && item ? { campaignId: c.id, title: c.title, closesAt: c.closesAt, remaining: Math.max(item.quota - item.sold, 0) } : undefined;
+    return { ...p, availableByLocation: byLoc, available: byLoc[storeId] ?? 0, ...(bundleItems ? { bundleItems } : {}), ...(preorder ? { preorder } : {}) };
   });
 }
 
@@ -682,6 +723,70 @@ export const supabaseRepo: Repo = {
       const mine = held.filter((h) => h.coupon_id === r.id);
       return { coupon: toCoupon(r), issued: mine.length, used: mine.filter((h) => h.status === 'used').length };
     });
+  },
+
+  async listPreorderCampaigns(opts) {
+    const sb = await createServerSupabase();
+    let q = sb.from('preorder_campaigns').select(CAMPAIGN_SELECT).order('closes_at', { ascending: false });
+    if (!opts?.all) q = q.eq('is_active', true);
+    return (must(await q) as Row[]).map(toCampaign);
+  },
+
+  async getPreorderCampaign(id) {
+    const sb = await createServerSupabase();
+    const { data } = await sb.from('preorder_campaigns').select(CAMPAIGN_SELECT).eq('id', id).eq('is_active', true).maybeSingle();
+    return data ? toCampaign(data as Row) : null;
+  },
+
+  async placePreorder(input) {
+    const sb = await createServerSupabase();
+    const res = must(
+      await sb.rpc('place_preorder', {
+        p_campaign: input.campaignId,
+        p_lines: input.lines,
+        p_pickup_on: input.pickupOn,
+        p_options: { invoice: input.invoice ?? { type: 'member' } },
+      }),
+    ) as Row;
+    if (!res.ok) {
+      return {
+        ok: false,
+        code: res.code as Extract<PlacePreorderResult, { ok: false }>['code'],
+        message: res.message as string,
+        slug: (res.slug as string | undefined) ?? undefined,
+        remaining: (res.remaining as number | undefined) ?? undefined,
+      };
+    }
+    if (input.termsVersion) {
+      must(await sb.rpc('record_terms_consent', { p_order: res.order_id, p_version: input.termsVersion }));
+    }
+    const order = await orderById(sb, res.order_id as string);
+    if (!order) throw new Error('Order created but not readable');
+    return { ok: true, order };
+  },
+
+  async savePreorderCampaign(input) {
+    const sb = await createServerSupabase();
+    const res = must(
+      await sb.rpc('save_preorder_campaign', {
+        p: {
+          title: input.title,
+          opens_at: input.opensAt,
+          closes_at: input.closesAt,
+          early_until: input.earlyUntil ?? '',
+          pickup_from: input.pickupFrom,
+          pickup_to: input.pickupTo,
+          items: input.items.map((i) => ({ slug: i.slug, early_price: i.earlyPrice ?? '', quota: i.quota })),
+        },
+      }),
+    ) as Row;
+    return res.ok ? { ok: true, id: res.id as string } : { ok: false, message: res.message as string };
+  },
+
+  async setPreorderActive(id, active) {
+    const sb = await createServerSupabase();
+    const res = must(await sb.rpc('save_preorder_campaign', { p: { id, is_active: active } })) as Row;
+    return res.ok ? { ok: true } : { ok: false, message: res.message as string };
   },
 
   async listAddonOffers(opts) {

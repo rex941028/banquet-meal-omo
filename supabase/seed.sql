@@ -350,6 +350,19 @@ insert into public.addon_offers (product_id, addon_price, max_qty)
   select id, case slug when 'ec-rc-001' then 299 else 249 end, case slug when 'ec-rc-001' then 2 else 1 end
   from public.products where slug in ('ec-rc-001', 'ec-rc-003');
 
+-- US-12.1: demo preorder campaigns; keep in sync with lib/data/seed.ts seedPreorders.
+insert into public.preorder_campaigns (id, title, opens_at, closes_at, early_until, pickup_from, pickup_to) values
+  ('55555555-0000-4000-8000-000000000001', '2027 春節年菜預購', now() - interval '1 day', now() + interval '30 days', now() + interval '10 days',
+   (now() at time zone 'Asia/Taipei')::date + 35, (now() at time zone 'Asia/Taipei')::date + 40),
+  ('55555555-0000-4000-8000-000000000002', '2026 中秋禮盒預購（已截止）', now() - interval '90 days', now() - interval '60 days', null,
+   (now() at time zone 'Asia/Taipei')::date - 55, (now() at time zone 'Asia/Taipei')::date - 50);
+insert into public.preorder_items (campaign_id, product_id, early_price, quota)
+  select '55555555-0000-4000-8000-000000000001'::uuid, id, case slug when 'ec-hotpot-001' then 1080 when 'ec-hotpot-002' then 620 else 799 end,
+    case slug when 'ec-hotpot-001' then 50 when 'ec-hotpot-002' then 30 else 2 end
+  from public.products where slug in ('ec-hotpot-001', 'ec-hotpot-002', 'ec-bakery-002')
+  union all
+  select '55555555-0000-4000-8000-000000000002'::uuid, id, null, 100 from public.products where slug = 'ec-bakery-001';
+
 -- 12.19 法定食品資訊（示意資料，跟 lib/data/legal-label-seed.ts 一致）。
 -- 虛構店家：廠商資料、產品責任險字號、食品業者登錄字號都不是真的，正式販售前要換成會館提供的資料。
 -- 只補還沒填的商品，所以之後新增的商品也會拿到同一組示意值。

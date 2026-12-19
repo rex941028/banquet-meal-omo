@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { closesIn } from '@/lib/preorders/rules';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getRepo } from '@/lib/data';
@@ -48,6 +49,18 @@ export default async function ProductPage({ params }: Props) {
             <StockBadge available={product.available} />
           </p>
         </div>
+
+        {product.preorder ? (
+          <Card aria-label="預購">
+            <CardTitle>{product.preorder.title}</CardTitle>
+            <p className="text-[15px]">
+              {closesIn(product.preorder.closesAt, new Date())}・{product.preorder.remaining > 0 ? `預購剩 ${product.preorder.remaining} 份` : '預購已額滿'}
+            </p>
+            <Link href={`/preorder/${product.preorder.campaignId}`} className="font-bold">
+              {product.preorder.remaining > 0 ? '選取貨日預購' : '看預購檔期'}
+            </Link>
+          </Card>
+        ) : null}
 
         {product.bundleItems ? (
           <Card aria-label="組合內容">

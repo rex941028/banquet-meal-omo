@@ -4,6 +4,7 @@ import type {
   ChatTurn,
   Coupon,
   Promotion,
+  PreorderCampaign,
   InventoryLot,
   Location,
   Member,
@@ -51,11 +52,12 @@ import { checkInvoice } from '@/lib/orders/invoice';
 import { checkTraceDocument, normalizeLot, taipeiToday, type TraceDocType } from '@/lib/trace/rules';
 import { bestPromotion, type PromoLine } from '@/lib/promotions/rules';
 import { addonSplit, bundleAvailable } from '@/lib/bundles/rules';
+import { campaignState, preorderPrice, remaining as preorderLeft, validPickupDate } from '@/lib/preorders/rules';
 import { DEFAULT_SAFETY_STOCK, daysUntil, lotExpired, lotLevel, stockLevel, type StockAlert } from '@/lib/inventory/alerts';
 import { afterFailure, CLAIM_LEASE_MIN, NOT_LINKED } from '@/lib/notifications/delivery';
 import { SLOT_CAPACITY, slotBookable, slotDayEnd, slotTimes } from '@/lib/orders/pickup-slots';
 import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/rules';
-import { DEMO_MEMBERS, SEED_GIFT_SETTINGS, SEED_LOCATIONS, SEED_PRODUCTS, SEED_ADDONS, SEED_BUNDLES, seedCoupons, seedLots, seedPromotions } from './seed';
+import { DEMO_MEMBERS, SEED_GIFT_SETTINGS, SEED_LOCATIONS, SEED_PRODUCTS, SEED_ADDONS, SEED_BUNDLES, seedCoupons, seedLots, seedPreorders, seedPromotions } from './seed';
 import { checkGiftContact, checkGiftDate, checkGiftQty, giftOrderable, taipeiDate } from '@/lib/gifts/rules';
 import { couponBlock, couponDiscount, eligibleAmount, COUPON_BLOCK_LABEL } from '@/lib/coupons/rules';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
@@ -118,6 +120,7 @@ interface Store {
   coupons: Coupon[];
   memberCoupons: CouponRow[];
   promotions: Promotion[];
+  preorders: (Omit<PreorderCampaign, 'items'> & { items: { productId: string; earlyPrice: number | null; quota: number; sold: number }[] })[];
   bundles: { bundleId: string; productId: string; qty: number }[];
   addons: { productId: string; addonPrice: number; maxQty: number; isActive: boolean }[];
   deliveries: DeliveryRow[];
@@ -157,6 +160,10 @@ function createStore(): Store {
     giftRequests: [],
     traces: [],
     coupons: seedCoupons(),
+    preorders: seedPreorders().map((c) => ({
+      ...c,
+      items: c.items.map((i) => ({ productId: SEED_PRODUCTS.find((p) => p.slug === i.slug)!.id, earlyPrice: i.earlyPrice, quota: i.quota, sold: 0 })),
+    })),
     bundles: SEED_BUNDLES.flatMap((b) =>
       b.items.map((i) => ({ bundleId: b.id, productId: SEED_PRODUCTS.find((p) => p.slug === i.slug)!.id, qty: i.qty })),
     ),
@@ -359,6 +366,36 @@ function unreservedQty(s: Store, lot: InventoryLot): number {
   return lot.qty - reservedQty(s, lot.id);
 }
 
+/** US-12.1: the open campaign selling this product, for the menu badge. */
+function preorderBadge(s: Store, productId: string): { preorder?: NonNullable<ProductWithStock['preorder']> } {
+  const now = new Date();
+  for (const c of s.preorders) {
+    const item = c.items.find((i) => i.productId === productId);
+    if (item && campaignState(c, now) === 'open') return { preorder: { campaignId: c.id, title: c.title, closesAt: c.closesAt, remaining: preorderLeft(item) } };
+  }
+  return {};
+}
+
+function toCampaign(s: Store, c: Store['preorders'][number]): PreorderCampaign {
+  return clone({
+    ...c,
+    items: c.items.map((i) => {
+      const p = s.products.find((x) => x.id === i.productId)!;
+      return { productId: p.id, slug: p.slug, name: p.name, price: p.price, earlyPrice: i.earlyPrice, quota: i.quota, sold: i.sold };
+    }),
+  });
+}
+
+/** Mirrors _release_preorder_quota. */
+function releasePreorder(s: Store, order: Order): void {
+  if (!order.preorder) return;
+  const c = s.preorders.find((x) => x.id === order.preorder!.campaignId);
+  for (const i of order.items) {
+    const item = c?.items.find((x) => x.productId === i.productId);
+    if (item) item.sold = Math.max(item.sold - i.qty, 0);
+  }
+}
+
 function bundleParts(s: Store, productId: string) {
   return s.bundles.filter((b) => b.bundleId === productId);
 }
@@ -384,6 +421,7 @@ function withStock(s: Store, p: Product): ProductWithStock {
     available: byLoc[resolveStoreLocationId(s.locations)] ?? 0,
     availableByLocation: byLoc,
     ...(bundleItems.length ? { bundleItems } : {}),
+    ...preorderBadge(s, p.id),
   };
 }
 
@@ -596,6 +634,7 @@ function release(s: Store, order: Order, now: Date): void {
   order.status = 'cancelled';
   releaseSlot(s, order);
   releaseCoupon(s, order);
+  releasePreorder(s, order);
   refundOrderPoints(s, order, order.pointsUsed, `訂單 ${order.number} 未付款，退回折抵點數`, now);
 }
 
@@ -637,7 +676,9 @@ function fulfillPaidOrder(s: Store, order: Order): void {
   order.expiresAt = null;
   const rule = pickupDueFrom(new Date());
   const slotEnd = order.pickupSlot ? slotDayEnd(order.pickupSlot.endsAt) : rule;
-  order.pickupDueAt = new Date(Math.max(rule.getTime(), slotEnd.getTime())).toISOString();
+  // US-12.1: a preorder's window starts on its pickup date.
+  const preorderDue = order.preorder ? pickupDueFrom(new Date(`${order.preorder.pickupOn}T00:00:00+08:00`)) : rule;
+  order.pickupDueAt = new Date(Math.max(rule.getTime(), slotEnd.getTime(), preorderDue.getTime())).toISOString();
   order.status = 'ready_for_pickup';
   order.pickupToken = uniquePickupToken(s);
   if (order.memberId) {
@@ -863,6 +904,7 @@ export const memoryRepo: Repo = {
     order.status = 'cancelled';
     releaseSlot(s, order);
     releaseCoupon(s, order);
+    releasePreorder(s, order);
     refundOrderPoints(s, order, order.pointsUsed, `訂單 ${order.number} 取消，退回折抵點數`, new Date());
     return { ok: true, alreadyCancelled: false };
   },
@@ -1201,6 +1243,117 @@ export const memoryRepo: Repo = {
       const held = s.memberCoupons.filter((x) => x.couponId === coupon.id);
       return { coupon: clone(coupon), issued: held.length, used: held.filter((x) => x.status === 'used').length };
     });
+  },
+
+  async listPreorderCampaigns(opts) {
+    const s = db();
+    return s.preorders.filter((c) => opts?.all || c.isActive).map((c) => toCampaign(s, c));
+  },
+
+  async getPreorderCampaign(id) {
+    const s = db();
+    const c = s.preorders.find((x) => x.id === id && x.isActive);
+    return c ? toCampaign(s, c) : null;
+  },
+
+  async placePreorder(input) {
+    const s = db();
+    sweepExpired(s);
+    const member = s.members.find((m) => m.id === input.memberId);
+    if (!member) return { ok: false, code: 'PRODUCT_UNAVAILABLE', message: '請先登入' };
+    const c = s.preorders.find((x) => x.id === input.campaignId);
+    const now = new Date();
+    const state = c ? campaignState(c, now) : 'upcoming';
+    if (!c || state !== 'open') return { ok: false, code: 'PREORDER_CLOSED', message: state === 'closed' ? '這個預購檔期已截止' : '這個預購檔期還沒開放' };
+    if (!validPickupDate(c, input.pickupOn, now)) {
+      return { ok: false, code: 'PICKUP_DATE_INVALID', message: `取貨日要在 ${c.pickupFrom.slice(5).replace('-', '/')} 到 ${c.pickupTo.slice(5).replace('-', '/')} 之間` };
+    }
+    const invoice = checkInvoice(input.invoice ?? { type: 'member' });
+    if (!invoice.ok) return { ok: false, code: 'INVALID_INVOICE', message: invoice.message };
+    const lines: { product: Product; item: Store['preorders'][number]['items'][number]; qty: number; price: number }[] = [];
+    for (const line of input.lines.filter((l) => l.qty > 0)) {
+      const product = s.products.find((p) => p.slug === line.slug);
+      const item = product ? c.items.find((i) => i.productId === product.id) : undefined;
+      if (!product || !item || !product.isActive || product.status !== 'ready') {
+        return { ok: false, code: 'PRODUCT_UNAVAILABLE', message: '這項商品不在這個預購檔期', slug: line.slug };
+      }
+      const left = preorderLeft(item) - lines.filter((l) => l.item === item).reduce((n, l) => n + l.qty, 0);
+      if (line.qty > left) {
+        return { ok: false, code: 'PREORDER_FULL', message: `${product.name}${left <= 0 ? '預購已額滿' : `預購只剩 ${left} 份`}`, slug: product.slug, remaining: left };
+      }
+      lines.push({ product, item, qty: line.qty, price: preorderPrice({ price: product.price, earlyPrice: item.earlyPrice }, c, now) });
+    }
+    if (lines.length === 0) return { ok: false, code: 'EMPTY_CART', message: '請至少選一項預購商品' };
+    for (const l of lines) l.item.sold += l.qty;
+    const subtotal = lines.reduce((n, l) => n + l.price * l.qty, 0);
+    const order: Order = {
+      id: randomUUID(),
+      number: nextOrderNumber(s),
+      memberId: member.id,
+      status: 'pending_payment',
+      paymentMethod: 'transfer',
+      subtotal,
+      pointsUsed: 0,
+      promotionTitle: null,
+      promotionDiscount: 0,
+      gifts: [],
+      addonDiscount: 0,
+      discount: 0,
+      total: subtotal,
+      pickupLocationId: resolveStoreLocationId(s.locations),
+      pickupToken: null,
+      pickedUpAt: null,
+      pickupDueAt: null,
+      pickupSlot: null,
+      invoice: invoice.invoice,
+      createdAt: now.toISOString(),
+      expiresAt: new Date(now.getTime() + PAYMENT_HOLD_MINUTES * 60_000).toISOString(),
+      termsVersion: input.termsVersion ?? null,
+      termsAcceptedAt: input.termsVersion ? now.toISOString() : null,
+      preorder: { campaignId: c.id, title: c.title, pickupOn: input.pickupOn },
+      items: lines.map((l) => ({ productId: l.product.id, name: l.product.name, qty: l.qty, unitPrice: l.price, components: null, addonQty: 0 })),
+    };
+    s.orders.unshift(order);
+    return { ok: true, order: clone(order) };
+  },
+
+  async savePreorderCampaign(input) {
+    const s = db();
+    const staff = s.members.find((m) => m.id === input.staffId);
+    // Mirrors save_preorder_campaign: admins only.
+    if (!staff || staff.role !== 'admin') throw new Error('forbidden');
+    if (input.items.length === 0) return { ok: false as const, message: '請至少加入一項預購商品' };
+    const bad = '檔期資料不正確：截止要晚於開放、早鳥在檔期內、取貨日在截止日之後、份數為正整數，同一商品只能列一次';
+    const closesDay = new Date(new Date(input.closesAt).getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
+    if (
+      !input.title.trim() || input.title.trim().length > 60 ||
+      new Date(input.closesAt) <= new Date(input.opensAt) ||
+      (input.earlyUntil && (new Date(input.earlyUntil) <= new Date(input.opensAt) || new Date(input.earlyUntil) > new Date(input.closesAt))) ||
+      input.pickupTo < input.pickupFrom || input.pickupFrom < closesDay ||
+      new Set(input.items.map((i) => i.slug)).size !== input.items.length ||
+      input.items.some((i) => !Number.isInteger(i.quota) || i.quota < 1 || i.quota > 9999 || (i.earlyPrice !== null && (!Number.isInteger(i.earlyPrice) || i.earlyPrice <= 0)))
+    ) {
+      return { ok: false as const, message: bad };
+    }
+    const items = [];
+    for (const i of input.items) {
+      const p = s.products.find((x) => x.slug === i.slug && x.isActive && x.status === 'ready');
+      if (!p) return { ok: false as const, message: '請選擇上架中的商品' };
+      items.push({ productId: p.id, earlyPrice: i.earlyPrice, quota: i.quota, sold: 0 });
+    }
+    const id = randomUUID();
+    s.preorders.push({ id, title: input.title.trim(), opensAt: input.opensAt, closesAt: input.closesAt, earlyUntil: input.earlyUntil, pickupFrom: input.pickupFrom, pickupTo: input.pickupTo, isActive: true, items });
+    return { ok: true as const, id };
+  },
+
+  async setPreorderActive(id, active, staffId) {
+    const s = db();
+    const staff = s.members.find((m) => m.id === staffId);
+    if (!staff || staff.role !== 'admin') throw new Error('forbidden');
+    const c = s.preorders.find((x) => x.id === id);
+    if (!c) return { ok: false as const, message: '找不到這個檔期' };
+    c.isActive = active;
+    return { ok: true as const };
   },
 
   async listAddonOffers(opts) {

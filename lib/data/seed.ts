@@ -171,6 +171,40 @@ export function seedCoupons(now = new Date()): Coupon[] {
   ];
 }
 
+/** US-12.1: demo preorder campaigns; keep in sync with supabase/seed.sql. */
+export function seedPreorders(now = new Date()) {
+  const at = (days: number) => new Date(now.getTime() + days * DAY).toISOString();
+  const day = (days: number) => new Date(now.getTime() + 8 * 3_600_000 + days * DAY).toISOString().slice(0, 10);
+  return [
+    {
+      id: '55555555-0000-4000-8000-000000000001',
+      title: '2027 春節年菜預購',
+      opensAt: at(-1),
+      closesAt: at(30),
+      earlyUntil: at(10),
+      pickupFrom: day(35),
+      pickupTo: day(40),
+      isActive: true,
+      items: [
+        { slug: 'ec-hotpot-001', earlyPrice: 1080, quota: 50 },
+        { slug: 'ec-hotpot-002', earlyPrice: 620, quota: 30 },
+        { slug: 'ec-bakery-002', earlyPrice: 799, quota: 2 },
+      ],
+    },
+    {
+      id: '55555555-0000-4000-8000-000000000002',
+      title: '2026 中秋禮盒預購（已截止）',
+      opensAt: at(-90),
+      closesAt: at(-60),
+      earlyUntil: null,
+      pickupFrom: day(-55),
+      pickupTo: day(-50),
+      isActive: true,
+      items: [{ slug: 'ec-bakery-001', earlyPrice: null, quota: 100 }],
+    },
+  ];
+}
+
 /** 6.3: demo promotions; keep in sync with supabase/seed.sql. The gift is resolved by slug. */
 export function seedPromotions(now = new Date()): (Omit<Promotion, 'giftProductId' | 'giftName'> & { giftSlug: string | null })[] {
   const at = (days: number) => new Date(now.getTime() + days * DAY).toISOString();

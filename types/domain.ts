@@ -62,6 +62,33 @@ export interface ProductWithStock extends Product {
   availableByLocation: Record<string, number>;
   /** US-12.2: set for a bundle; its stock comes from these components. */
   bundleItems?: BundleItem[];
+  /** US-12.1: an open preorder campaign that sells this product. */
+  preorder?: { campaignId: string; title: string; closesAt: string; remaining: number };
+}
+
+/** US-12.1: one product of a preorder campaign. */
+export interface PreorderItem {
+  productId: string;
+  slug: string;
+  name: string;
+  price: number;
+  earlyPrice: number | null;
+  quota: number;
+  sold: number;
+}
+
+/** US-12.1: a preorder campaign (年節預購). */
+export interface PreorderCampaign {
+  id: string;
+  title: string;
+  opensAt: string;
+  closesAt: string;
+  earlyUntil: string | null;
+  /** YYYY-MM-DD, Taipei. */
+  pickupFrom: string;
+  pickupTo: string;
+  isActive: boolean;
+  items: PreorderItem[];
 }
 
 /** US-12.2: one component of a bundle. */
@@ -197,6 +224,8 @@ export interface Order {
   gifts: OrderGift[];
   /** US-12.2: what the add-on prices saved. */
   addonDiscount: number;
+  /** US-12.1: set for a preorder; pickupOn is YYYY-MM-DD (Taipei). */
+  preorder?: { campaignId: string; title: string; pickupOn: string } | null;
   /** Spec 21.15: coupon discount, applied before points. */
   discount: number;
   total: number;

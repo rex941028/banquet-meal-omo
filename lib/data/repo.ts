@@ -3,6 +3,7 @@ import type {
   Coupon,
   Promotion,
   AddonOffer,
+  PreorderCampaign,
   NewChatTurn,
   InventoryLot,
   Location,
@@ -33,6 +34,9 @@ import type {
   RescheduleResult,
   IssueCouponInput,
   SavePromotionInput,
+  PlacePreorderInput,
+  PlacePreorderResult,
+  SavePreorderInput,
   SavePromotionResult,
   ClaimedDelivery,
   GiftRequestInput,
@@ -173,6 +177,15 @@ export interface Repo {
   issueCoupon(input: IssueCouponInput): Promise<IssueCouponResult>;
   /** Admin overview: every coupon with how many were handed out and used. */
   listCoupons(): Promise<{ coupon: Coupon; issued: number; used: number }[]>;
+
+  // Preorders (US-12.1)
+  /** Campaigns shoppers can see (active ones); `all` (admins) includes paused ones. */
+  listPreorderCampaigns(opts?: { all?: boolean }): Promise<PreorderCampaign[]>;
+  getPreorderCampaign(id: string): Promise<PreorderCampaign | null>;
+  placePreorder(input: PlacePreorderInput): Promise<PlacePreorderResult>;
+  /** Admins only. */
+  savePreorderCampaign(input: SavePreorderInput): Promise<{ ok: true; id: string } | { ok: false; message: string }>;
+  setPreorderActive(id: string, active: boolean, staffId: string): Promise<{ ok: true } | { ok: false; message: string }>;
 
   // Bundles and add-ons (US-12.2)
   /** Active offers for checkout; `all` (admins) includes paused ones. */

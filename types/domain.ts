@@ -92,6 +92,16 @@ export interface OrderItem {
   unitPrice: number;
 }
 
+/** Spec 31.7: a pickup time slot with a quota at one store. */
+export interface PickupSlot {
+  id: string;
+  locationId: string;
+  startsAt: string;
+  endsAt: string;
+  capacity: number;
+  booked: number;
+}
+
 export interface Order {
   id: string;
   number: string;
@@ -106,6 +116,8 @@ export interface Order {
   pickedUpAt: string | null;
   /** Set when the transfer is confirmed: the customer must pick up before this moment (spec 31.6). */
   pickupDueAt: string | null;
+  /** Spec 31.7: the chosen pickup slot, if any. */
+  pickupSlot: { id: string; startsAt: string; endsAt: string } | null;
   /** Spec 11.10: e-invoice choice; only the field of the chosen type is set. */
   invoice: InvoiceInfo;
   createdAt: string;

@@ -11,6 +11,7 @@ import { Notice } from '@/components/ui/notice';
 import { SubmitButton } from '@/components/common/submit-button';
 import { StickyActionBar } from '@/components/common/sticky-action-bar';
 import { InvoiceFields } from './invoice-fields';
+import { SlotPicker, type SlotOption } from './slot-picker';
 
 export interface CheckoutLine {
   slug: string;
@@ -26,7 +27,17 @@ export interface CheckoutLine {
  * and paid by bank transfer. The totals here are a preview using the same rules
  * as the server; the server recomputes everything when the order is placed.
  */
-export function CheckoutForm({ lines, signedIn, points }: { lines: CheckoutLine[]; signedIn: boolean; points: number }) {
+export function CheckoutForm({
+  lines,
+  signedIn,
+  points,
+  slots,
+}: {
+  lines: CheckoutLine[];
+  signedIn: boolean;
+  points: number;
+  slots: SlotOption[];
+}) {
   const [state, action] = useActionState<CheckoutState, FormData>(createOrder, null);
   const [usePoints, setUsePoints] = useState(true);
 
@@ -51,7 +62,8 @@ export function CheckoutForm({ lines, signedIn, points }: { lines: CheckoutLine[
             <option value="st-hall">{SITE.storeName}</option>
           </Select>
         </div>
-        <p className="text-[13px] text-muted">確認入帳後會發出取貨 QR，調理包會在門市冷凍櫃為你保留。</p>
+        <SlotPicker slots={slots} />
+        <p className="text-[13px] text-muted">自取免運費。確認入帳後會發出取貨 QR，調理包會在門市冷凍櫃為你保留；期限內可在訂單頁改時段。</p>
         {shortages.length > 0 ? (
           <Notice tone="danger" title="庫存不足">
             {shortages.map((l) => `${l.name}門市目前剩 ${l.available} 份`).join('；')}。<Link href="/cart">回購物車調整數量</Link>。
@@ -149,7 +161,7 @@ export function CheckoutForm({ lines, signedIn, points }: { lines: CheckoutLine[
           <span className="font-bold">應付</span>
           <strong className="text-2xl text-primary-hover">{formatTWD(quote.total)}</strong>
         </div>
-        <SubmitButton className="w-full" disabled={!signedIn || shortages.length > 0} pendingText="建立訂單中…">
+        <SubmitButton className="w-full" disabled={!signedIn || shortages.length > 0 || !slots.some((s) => !s.full)} pendingText="建立訂單中…">
           {signedIn ? '確認訂單並取得轉帳資訊' : '請先完成手機驗證'}
         </SubmitButton>
       </StickyActionBar>

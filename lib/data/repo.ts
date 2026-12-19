@@ -6,6 +6,7 @@ import type {
   Member,
   Notification,
   Order,
+  PickupSlot,
   PointEntry,
   Product,
   Refund,
@@ -21,6 +22,7 @@ import type {
   RedeemResult,
   MarkRefundResult,
   PickupDeadlineRun,
+  RescheduleResult,
   RegisterReturnInput,
   RegisterReturnResult,
   ReturnableOrder,
@@ -80,6 +82,12 @@ export interface Repo {
   releaseExpired(now?: Date): Promise<number>;
   /** The member cancels their own pending order: releases the hold and returns points once. */
   cancelOrder(orderId: string, memberId: string): Promise<CancelOrderResult>;
+  /** Spec 31.7: slots from now to 14 days ahead at a store, with their bookings. */
+  listPickupSlots(locationId: string): Promise<PickupSlot[]>;
+  /** Spec 31.7 AC-3: move the member's own order to another slot that has room, before the pickup deadline. */
+  reschedulePickup(orderId: string, memberId: string, slotId: string): Promise<RescheduleResult>;
+  /** Daily job: keep 14 days of slots available. Returns slots created. */
+  ensurePickupSlots(now?: Date): Promise<number>;
 
   // Members & points (package B1)
   findMemberByPhone(phone: string): Promise<Member | null>;

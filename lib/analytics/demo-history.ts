@@ -100,6 +100,7 @@ export function demoHistory(products: Product[], now = new Date()): DemoHistory 
         pickupDueAt: status === 'pending_payment' || status === 'cancelled' ? null : new Date(created + 5 * DAY_MS).toISOString(),
         createdAt,
         invoice: MEMBER_INVOICE,
+        pickupSlot: null,
         expiresAt: status === 'pending_payment' ? new Date(created + DAY_MS).toISOString() : null,
         items: [...items.values()],
       });

@@ -7,6 +7,10 @@ import { formatDate, formatDateTime, formatTWD } from '@/lib/utils';
 import { lastPickupDay } from '@/lib/orders/pickup-deadline';
 import { REFUND_DAYS } from '@/lib/refunds/rules';
 import { describeInvoice } from '@/lib/orders/invoice';
+import { formatSlot, slotsForReschedule } from '@/lib/orders/pickup-slots';
+import { reschedulePickup } from '@/app/actions/orders';
+import { SlotPicker } from '@/components/features/checkout/slot-picker';
+import { SubmitButton } from '@/components/common/submit-button';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/orders/status';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
@@ -21,20 +25,38 @@ import { SITE } from '@/lib/content/site';
 
 export const metadata: Metadata = { title: '訂單明細' };
 
+const SLOT_NOTICE: Record<string, { tone: 'success' | 'danger'; text: string }> = {
+  ok: { tone: 'success', text: '已改好取貨時段，取貨碼不變。' },
+  already: { tone: 'success', text: '這已經是你目前的取貨時段。' },
+  SLOT_FULL: { tone: 'danger', text: '這個時段剛好額滿了，請改選其他時段。' },
+  SLOT_INVALID: { tone: 'danger', text: '這個時段無法選擇（已開始或超過取貨期限），請改選其他時段。' },
+  NOT_CHANGEABLE: { tone: 'danger', text: '這筆訂單已無法改時段。' },
+  NOT_FOUND: { tone: 'danger', text: '找不到這筆訂單。' },
+};
+
 export default async function OrderPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ cancel?: string }>;
+  searchParams: Promise<{ cancel?: string; slot?: string }>;
 }) {
   const { id } = await params;
-  const { cancel } = await searchParams;
+  const { cancel, slot: slotResult } = await searchParams;
   const member = await requireRole(['customer', 'staff', 'admin'], `/account/orders/${id}`);
   const order = await getRepo().getOrder(id);
   // RLS already hides other members' orders; this check keeps demo mode equally strict.
   if (!order || order.memberId !== member.id) notFound();
   const refunds = await getRepo().listRefunds({ orderId: order.id });
+  const now = new Date();
+  const changeable =
+    (order.status === 'pending_payment' || order.status === 'ready_for_pickup') &&
+    (!order.pickupDueAt || new Date(order.pickupDueAt) > now) &&
+    order.pickupLocationId !== null;
+  const moveTo = changeable
+    ? slotsForReschedule(await getRepo().listPickupSlots(order.pickupLocationId!), order.pickupDueAt, now).filter((s) => s.id !== order.pickupSlot?.id)
+    : [];
+  const slotNotice = slotResult ? SLOT_NOTICE[slotResult] : undefined;
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
@@ -94,6 +116,28 @@ export default async function OrderPage({
           <p className="text-sm text-muted">
             冷凍調理包已依食安規定報廢，不退款。常溫禮盒與小物已回到門市，會在 {REFUND_DAYS} 天內退款到你的轉帳帳戶。
           </p>
+        </Card>
+      ) : null}
+
+      {slotNotice ? <Notice tone={slotNotice.tone}>{slotNotice.text}</Notice> : null}
+
+      {order.pickupSlot || moveTo.length > 0 ? (
+        <Card className="gap-2">
+          <CardTitle>取貨時段</CardTitle>
+          <p>{order.pickupSlot ? formatSlot(order.pickupSlot) : '尚未選擇時段'}・[會館名稱] 一樓櫃檯</p>
+          {moveTo.length > 0 ? (
+            <form action={reschedulePickup} className="flex flex-col gap-2">
+              <input type="hidden" name="orderId" value={order.id} />
+              <SlotPicker
+                name="slotId"
+                slots={moveTo.map((s) => ({ id: s.id, label: formatSlot(s), full: false, left: s.capacity - s.booked }))}
+              />
+              <SubmitButton variant="secondary" pendingText="更改中…">
+                改到這個時段
+              </SubmitButton>
+              <p className="text-[13px] text-muted">只能改到取貨期限內、還有名額的時段；取貨碼不變。</p>
+            </form>
+          ) : null}
         </Card>
       ) : null}
 

@@ -184,6 +184,8 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
 電子發票（11.10）：結帳選會員載具（預設）、手機條碼、自然人憑證、公司統編或捐贈碼，只保存所選類型的欄位；格式與統編檢查碼在 `lib/orders/invoice.ts` 與 SQL `_order_invoice`、`invoice_shape` 同時檢查。`place_order` 改為 `(p_lines, p_use_points, p_options)`，發票、取貨時段、優惠券都放在 `p_options`。
 
+取貨時段（31.7）：`pickup_slots` 每家門市每天 11–14、14–17、17–20 三個時段、各 20 名，往後開 14 天（每日排程呼叫 `ensure_pickup_slots`，可重跑）。下單時 `p_options.slot_id` 在同一交易鎖定時段並加一；額滿回 `SLOT_FULL`。會員可在取貨期限前用 `reschedule_pickup` 改到有名額的時段，兩個時段依 id 順序鎖定後轉移；取消與 24 小時逾期由 `_release_slot` 回補一次。確認入帳時取貨期限取「5 天規則」與「所選時段當天結束」較晚者。取貨碼跟訂單走，改時段不換碼，所以永遠只有一張有效憑證。規則在 `lib/orders/pickup-slots.ts` 與 SQL 兩邊同步。
+
 點數到期提醒：每日排程 `remind_expiring_points` 對 30 天內到期、還有餘額的入點各發一次通知。
 
 轉帳期限：下單後保留 24 小時，逾時由 `release_expired` 取消。所有訂單都保留 `st-hall` 門市冷凍櫃的庫存。

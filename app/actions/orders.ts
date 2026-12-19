@@ -16,6 +16,7 @@ const schema = z.object({
   acceptTerms: z.enum(['on'], { message: '請先勾選同意服務條款與退換貨政策' }),
   invoiceType: z.enum(['member', 'mobile', 'citizen', 'company', 'donation']).default('member'),
   invoiceValue: z.string().max(32).optional(),
+  slotId: z.string().uuid({ message: '請選擇取貨時段' }),
 });
 
 /**
@@ -47,6 +48,7 @@ export async function createOrder(_prev: CheckoutState, formData: FormData): Pro
     lines,
     usePoints: v.usePoints === 'on',
     termsVersion: POLICY_VERSION,
+    slotId: v.slotId,
     invoice,
   });
 
@@ -70,4 +72,22 @@ export async function cancelOrder(formData: FormData): Promise<void> {
   const res = await getRepo().cancelOrder(orderId, member.id);
   revalidatePath('/', 'layout');
   redirect(`/account/orders/${orderId}?cancel=${res.ok ? (res.alreadyCancelled ? 'already' : 'ok') : res.reason}`);
+}
+
+const rescheduleSchema = z.object({ orderId: z.string().uuid(), slotId: z.string().uuid() });
+
+/**
+ * 31.7 AC-3: the member moves their own order to another slot that has room,
+ * before the pickup deadline. The pickup code stays the same, so there is only
+ * ever one valid code. Redirects with ?slot=ok | already | NOT_FOUND |
+ * NOT_CHANGEABLE | SLOT_INVALID | SLOT_FULL.
+ */
+export async function reschedulePickup(formData: FormData): Promise<void> {
+  const parsed = rescheduleSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect('/account');
+  const { orderId, slotId } = parsed.data;
+  const member = await requireRole(['customer', 'staff', 'admin'], `/account/orders/${orderId}`);
+  const res = await getRepo().reschedulePickup(orderId, member.id, slotId);
+  revalidatePath('/', 'layout');
+  redirect(`/account/orders/${orderId}?slot=${res.ok ? (res.alreadyThere ? 'already' : 'ok') : res.reason}`);
 }

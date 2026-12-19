@@ -8,6 +8,7 @@ import type {
   Notification,
   Order,
   OrderStatus,
+  PickupSlot,
   PointEntry,
   Product,
   Refund,
@@ -23,6 +24,7 @@ import type {
   PickupDeadlineRun,
   RedeemResult,
   RegisterReturnResult,
+  RescheduleResult,
   ReturnableOrder,
 } from '@/types/contracts';
 import { createServerSupabase, createServiceSupabase } from '@/lib/data/supabase/server';
@@ -35,7 +37,18 @@ import type { InvoiceType } from '@/lib/orders/invoice';
 
 type Row = Record<string, unknown>;
 
-const ORDER_SELECT = '*, order_items(product_id, name, qty, unit_price)';
+const ORDER_SELECT = '*, order_items(product_id, name, qty, unit_price), pickup_slots(id, starts_at, ends_at)';
+
+function toSlot(r: Row): PickupSlot {
+  return {
+    id: r.id as string,
+    locationId: r.location_id as string,
+    startsAt: r.starts_at as string,
+    endsAt: r.ends_at as string,
+    capacity: r.capacity as number,
+    booked: r.booked as number,
+  };
+}
 
 function toProduct(r: Row): Product {
   return {
@@ -88,6 +101,7 @@ function toChatTurn(r: Row): ChatTurn {
 
 function toOrder(r: Row): Order {
   const items = (r.order_items as Row[] | undefined) ?? [];
+  const slot = (r.pickup_slots as Row | null | undefined) ?? null;
   return {
     id: r.id as string,
     number: r.number as string,
@@ -101,6 +115,7 @@ function toOrder(r: Row): Order {
     pickupToken: (r.pickup_token as string | null) ?? null,
     pickedUpAt: (r.picked_up_at as string | null) ?? null,
     pickupDueAt: (r.pickup_due_at as string | null) ?? null,
+    pickupSlot: slot ? { id: slot.id as string, startsAt: slot.starts_at as string, endsAt: slot.ends_at as string } : null,
     invoice: {
       type: ((r.invoice_type as InvoiceType | null) ?? 'member'),
       carrier: (r.invoice_carrier as string | null) ?? null,
@@ -191,7 +206,7 @@ export const supabaseRepo: Repo = {
       await sb.rpc('place_order', {
         p_lines: input.lines,
         p_use_points: input.usePoints,
-        p_options: { invoice: input.invoice ?? { type: 'member' } },
+        p_options: { invoice: input.invoice ?? { type: 'member' }, ...(input.slotId ? { slot_id: input.slotId } : {}) },
       }),
     ) as Row;
     if (!res.ok) {
@@ -236,6 +251,34 @@ export const supabaseRepo: Repo = {
     const res = must(await sb.rpc('cancel_order', { p_order: orderId })) as Row;
     if (!res.ok) return { ok: false, reason: res.reason as 'NOT_FOUND' | 'NOT_PENDING' };
     return { ok: true, alreadyCancelled: Boolean(res.already) };
+  },
+
+  async listPickupSlots(locationId) {
+    const sb = await createServerSupabase();
+    const now = new Date();
+    const until = new Date(now.getTime() + 14 * 24 * 60 * 60_000);
+    const rows = must(
+      await sb
+        .from('pickup_slots')
+        .select('*')
+        .eq('location_id', locationId)
+        .gt('starts_at', now.toISOString())
+        .lte('starts_at', until.toISOString())
+        .order('starts_at'),
+    ) as Row[];
+    return rows.map(toSlot);
+  },
+
+  async reschedulePickup(orderId, _memberId, slotId): Promise<RescheduleResult> {
+    // Runs as the signed-in member; reschedule_pickup only finds the caller's own orders.
+    const sb = await createServerSupabase();
+    const res = must(await sb.rpc('reschedule_pickup', { p_order: orderId, p_slot: slotId })) as Row;
+    if (!res.ok) return { ok: false, reason: res.reason as Extract<RescheduleResult, { ok: false }>['reason'] };
+    return { ok: true, alreadyThere: Boolean(res.already) };
+  },
+
+  async ensurePickupSlots(now = new Date()) {
+    return must(await createServiceSupabase().rpc('ensure_pickup_slots', { p_now: now.toISOString() })) as number;
   },
 
   async findMemberByPhone(phone) {

@@ -285,14 +285,14 @@ isOneToOne: false
                   ]
                 },"orders": {
                   Row: {
-                    "created_at": string,"expires_at": string | null,"id": string,"invoice_carrier": string | null,"invoice_donation_code": string | null,"invoice_tax_id": string | null,"invoice_type": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_due_at": string | null,"pickup_location_id": string | null,"pickup_token": string | null,"points_used": number,"status": string,"subtotal": number,"terms_accepted_at": string | null,"terms_version": string | null,"total": number
+                    "created_at": string,"expires_at": string | null,"id": string,"invoice_carrier": string | null,"invoice_donation_code": string | null,"invoice_tax_id": string | null,"invoice_type": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_due_at": string | null,"pickup_location_id": string | null,"pickup_slot_id": string | null,"pickup_token": string | null,"points_used": number,"status": string,"subtotal": number,"terms_accepted_at": string | null,"terms_version": string | null,"total": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"invoice_carrier"?: string | null,"invoice_donation_code"?: string | null,"invoice_tax_id"?: string | null,"invoice_type"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status": string,"subtotal": number,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"total": number
+                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"invoice_carrier"?: string | null,"invoice_donation_code"?: string | null,"invoice_tax_id"?: string | null,"invoice_type"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_slot_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status": string,"subtotal": number,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"total": number
                   }
                   Update: {
-                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"invoice_carrier"?: string | null,"invoice_donation_code"?: string | null,"invoice_tax_id"?: string | null,"invoice_type"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status"?: string,"subtotal"?: number,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"total"?: number
+                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"invoice_carrier"?: string | null,"invoice_donation_code"?: string | null,"invoice_tax_id"?: string | null,"invoice_type"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_slot_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status"?: string,"subtotal"?: number,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"total"?: number
                   }
                   Relationships: [
                     {
@@ -306,6 +306,12 @@ isOneToOne: false
       columns: ["pickup_location_id"]
 isOneToOne: false
       referencedRelation: "locations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "orders_pickup_slot_id_fkey"
+      columns: ["pickup_slot_id"]
+isOneToOne: false
+      referencedRelation: "pickup_slots"
       referencedColumns: ["id"]
     }
                   ]
@@ -332,6 +338,26 @@ isOneToOne: false
       columns: ["order_id"]
 isOneToOne: false
       referencedRelation: "orders"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"pickup_slots": {
+                  Row: {
+                    "booked": number,"capacity": number,"ends_at": string,"id": string,"location_id": string,"starts_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "booked"?: number,"capacity": number,"ends_at": string,"id"?: string,"location_id": string,"starts_at": string
+                  }
+                  Update: {
+                    "booked"?: number,"capacity"?: number,"ends_at"?: string,"id"?: string,"location_id"?: string,"starts_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pickup_slots_location_id_fkey"
+      columns: ["location_id"]
+isOneToOne: false
+      referencedRelation: "locations"
       referencedColumns: ["id"]
     }
                   ]
@@ -530,8 +556,14 @@ isOneToOne: false
 "_refund_order_points":
 { Args: { "p_order": string,"p_points": number,"p_reason": string }; Returns: undefined
                            },
+"_release_slot":
+{ Args: { "p_order": string }; Returns: undefined
+                           },
 "_return_disposition_allowed":
 { Args: { "p_condition": string,"p_disposition": string,"p_storage_type": string }; Returns: boolean
+                           },
+"_slot_bookable":
+{ Args: { "p_now": string,"p_starts_at": string }; Returns: boolean
                            },
 "_tax_id_valid":
 { Args: { "p_id": string }; Returns: boolean
@@ -547,6 +579,9 @@ isOneToOne: false
                            },
 "current_role_name":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"ensure_pickup_slots":
+{ Args: { "p_days"?: number,"p_now"?: string }; Returns: number
                            },
 "expire_points":
 { Args: { "p_now"?: string }; Returns: number
@@ -594,6 +629,9 @@ isOneToOne: false
                            },
 "remind_expiring_points":
 { Args: { "p_now"?: string }; Returns: number
+                           },
+"reschedule_pickup":
+{ Args: { "p_order": string,"p_slot": string }; Returns: Json
                            }
           }
           Enums: {

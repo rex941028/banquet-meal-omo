@@ -14,12 +14,16 @@ export interface CreateOrderInput {
   usePoints: boolean;
   /** US-11.1 AC-3: the terms version the customer ticked at checkout (lib/content/policies.ts). */
   termsVersion?: string;
+  /** Spec 31.7: the pickup slot to book; optional for orders placed without one. */
+  slotId?: string;
   /** Spec 11.10: defaults to the member carrier when omitted. */
   invoice?: InvoiceInput;
 }
 
 export type CreateOrderErrorCode =
   | 'INVALID_INVOICE'
+  | 'SLOT_FULL'
+  | 'SLOT_INVALID'
   | 'EMPTY_CART'
   | 'OUT_OF_STOCK'
   | 'PRODUCT_UNAVAILABLE'
@@ -108,3 +112,8 @@ export interface PickupDeadlineRun {
 }
 
 export type MarkRefundResult = { ok: true; alreadyPaid: boolean } | { ok: false; reason: 'NOT_FOUND' };
+
+/** Spec 31.7 AC-3: moving an order to another pickup slot. */
+export type RescheduleResult =
+  | { ok: true; alreadyThere: boolean }
+  | { ok: false; reason: 'NOT_FOUND' | 'NOT_CHANGEABLE' | 'SLOT_INVALID' | 'SLOT_FULL' };

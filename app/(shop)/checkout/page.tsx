@@ -6,6 +6,8 @@ import { isDemo } from '@/lib/env';
 import { maskPhone } from '@/lib/utils';
 import { PICKUP_DAYS } from '@/lib/orders/pickup-deadline';
 import { REFUND_DAYS } from '@/lib/refunds/rules';
+import { resolveStoreLocationId } from '@/lib/locations/resolve';
+import { formatSlot, slotState } from '@/lib/orders/pickup-slots';
 import { Card, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/common/empty-state';
 import { IconCheck } from '@/components/common/icons';
@@ -17,7 +19,10 @@ import { CheckoutForm, type CheckoutLine } from '@/components/features/checkout/
 export const metadata: Metadata = { title: '結帳' };
 
 export default async function CheckoutPage() {
-  const [member, cart, products] = await Promise.all([getSession(), readCart(), getRepo().listProducts()]);
+  const repo = getRepo();
+  const [member, cart, products, slots] = await Promise.all([getSession(), readCart(), repo.listProducts(), repo.listPickupSlots(resolveStoreLocationId())]);
+  const now = new Date();
+  const slotOptions = slots.map((s) => ({ id: s.id, label: formatSlot(s), full: slotState(s, now) !== 'open', left: Math.max(s.capacity - s.booked, 0) }));
   const lines: CheckoutLine[] = cart.flatMap((l) => {
     const p = products.find((x) => x.slug === l.slug);
     return p ? [{ slug: p.slug, name: p.name, qty: l.qty, unitPrice: p.price, available: p.available }] : [];
@@ -55,7 +60,7 @@ export default async function CheckoutPage() {
           {hasOther ? <li>常溫禮盒與小物享 7 天鑑賞期；退貨或逾期未取時，會在 {REFUND_DAYS} 天內退款到你的轉帳帳戶。</li> : null}
         </ul>
       </Card>
-      <CheckoutForm lines={lines} signedIn={Boolean(member)} points={member?.points ?? 0} />
+      <CheckoutForm lines={lines} signedIn={Boolean(member)} points={member?.points ?? 0} slots={slotOptions} />
     </>
   );
 }

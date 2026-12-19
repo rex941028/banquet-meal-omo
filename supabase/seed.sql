@@ -316,3 +316,5 @@ update public.products set
   liability_insurance_no = '示意 0000-000000（非真實字號）',
   food_business_reg_no = '示意 F-000000000-00000-0（非真實字號）'
 where diet_type = '';
+-- 31.7 (#18): open 14 days of pickup slots for the seeded stores.
+select public.ensure_pickup_slots();

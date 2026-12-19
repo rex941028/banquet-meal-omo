@@ -7,6 +7,7 @@ import { getRepo } from '@/lib/data';
  * - US-04.3: remind once per credit that expires within 30 days.
  * - #37 / 31.6: remind the day before the pickup deadline, then handle overdue orders
  *   (ambient items and small items get a refund record).
+ * - #18 / 31.7: keep 14 days of pickup slots open.
  * Every step is idempotent, so a retried or repeated run changes nothing more.
  */
 export async function GET(req: Request) {
@@ -18,5 +19,6 @@ export async function GET(req: Request) {
   const pointsExpired = await repo.expirePoints();
   const pointsReminded = await repo.remindExpiringPoints();
   const pickup = await repo.processPickupDeadlines();
-  return NextResponse.json({ pointsExpired, pointsReminded, ...pickup });
+  const slotsAdded = await repo.ensurePickupSlots();
+  return NextResponse.json({ pointsExpired, pointsReminded, ...pickup, slotsAdded });
 }

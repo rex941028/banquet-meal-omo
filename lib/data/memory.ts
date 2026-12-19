@@ -7,6 +7,7 @@ import type {
   Member,
   Notification,
   Order,
+  PickupSlot,
   PointEntry,
   PointKind,
   Product,
@@ -25,6 +26,7 @@ import type {
   PickupDeadlineRun,
   RedeemResult,
   RegisterReturnResult,
+  RescheduleResult,
   ReturnableOrder,
 } from '@/types/contracts';
 import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
@@ -33,6 +35,7 @@ import { isOverdue, pickupDueFrom, reminderDue } from '@/lib/orders/pickup-deadl
 import { dispositionAllowed, returnPointShare } from '@/lib/returns/rules';
 import { consumeFifo, creditExpiry, creditsToRemind, dueCredits, refundExpiry, type OpenCredit } from '@/lib/points/rules';
 import { checkInvoice } from '@/lib/orders/invoice';
+import { SLOT_CAPACITY, slotBookable, slotDayEnd, slotTimes } from '@/lib/orders/pickup-slots';
 import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/rules';
 import { DEMO_MEMBERS, SEED_LOCATIONS, SEED_PRODUCTS, seedLots } from './seed';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
@@ -85,6 +88,7 @@ interface Store {
   payments: Set<string>;
   orderSeq: number;
   chatTurns: ChatTurn[];
+  slots: PickupSlot[];
 }
 
 function createStore(): Store {
@@ -105,6 +109,7 @@ function createStore(): Store {
     payments: new Set(),
     orderSeq: 0,
     chatTurns: [],
+    slots: [],
   };
 }
 
@@ -147,6 +152,28 @@ export function resetMemoryStore(): void {
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
+
+/** Mirrors ensure_pickup_slots: keep 14 days of slots at every store. */
+function ensureSlots(s: Store, now: Date): number {
+  let added = 0;
+  for (const loc of s.locations.filter((l) => l.type === 'store')) {
+    for (const t of slotTimes(now)) {
+      if (s.slots.some((x) => x.locationId === loc.id && x.startsAt === t.startsAt)) continue;
+      s.slots.push({ id: randomUUID(), locationId: loc.id, ...t, capacity: SLOT_CAPACITY, booked: 0 });
+      added += 1;
+    }
+  }
+  s.slots.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  return added;
+}
+
+/** Mirrors _release_slot: give the place back. */
+function releaseSlot(s: Store, order: Order): void {
+  const slot = order.pickupSlot && s.slots.find((x) => x.id === order.pickupSlot!.id);
+  if (slot && slot.booked > 0) slot.booked -= 1;
+}
+
+const slotRef = (slot: PickupSlot) => ({ id: slot.id, startsAt: slot.startsAt, endsAt: slot.endsAt });
 
 function reservedQty(s: Store, lotId: string): number {
   return s.reservations.filter((r) => r.lotId === lotId).reduce((sum, r) => sum + r.qty, 0);
@@ -378,6 +405,7 @@ function applyReturnItem(
 function release(s: Store, order: Order, now: Date): void {
   s.reservations = s.reservations.filter((r) => r.orderId !== order.id);
   order.status = 'cancelled';
+  releaseSlot(s, order);
   refundOrderPoints(s, order, order.pointsUsed, `訂單 ${order.number} 未付款，退回折抵點數`, now);
 }
 
@@ -417,7 +445,9 @@ function consumeOrderReservations(s: Store, orderId: string): void {
 
 function fulfillPaidOrder(s: Store, order: Order): void {
   order.expiresAt = null;
-  order.pickupDueAt = pickupDueFrom(new Date()).toISOString();
+  const rule = pickupDueFrom(new Date());
+  const slotEnd = order.pickupSlot ? slotDayEnd(order.pickupSlot.endsAt) : rule;
+  order.pickupDueAt = new Date(Math.max(rule.getTime(), slotEnd.getTime())).toISOString();
   order.status = 'ready_for_pickup';
   order.pickupToken = uniquePickupToken(s);
   if (order.memberId) {
@@ -471,6 +501,15 @@ export const memoryRepo: Repo = {
 
     expireMember(s, member.id, new Date());
     const locationId = resolveStoreLocationId(s.locations);
+    let slot: PickupSlot | undefined;
+    if (input.slotId) {
+      ensureSlots(s, new Date());
+      slot = s.slots.find((x) => x.id === input.slotId);
+      if (!slot || slot.locationId !== locationId || !slotBookable(slot.startsAt, new Date())) {
+        return { ok: false, code: 'SLOT_INVALID', message: '這個取貨時段已無法選擇，請重新選一個' };
+      }
+      if (slot.booked >= slot.capacity) return { ok: false, code: 'SLOT_FULL', message: '這個取貨時段已額滿，請改選其他時段' };
+    }
     const priced: { product: Product; qty: number }[] = [];
     for (const line of lines) {
       const product = s.products.find((p) => p.slug === line.slug);
@@ -497,6 +536,7 @@ export const memoryRepo: Repo = {
     });
 
     const id = randomUUID();
+    if (slot) slot.booked += 1;
     for (const { product, qty } of priced) {
       for (const allocation of allocateStock(s, product.id, locationId, qty)) {
         s.reservations.push({ orderId: id, lotId: allocation.lot.id, qty: allocation.qty });
@@ -517,6 +557,7 @@ export const memoryRepo: Repo = {
       pickupToken: null,
       pickedUpAt: null,
       pickupDueAt: null,
+      pickupSlot: slot ? slotRef(slot) : null,
       invoice: invoice.invoice,
       createdAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + PAYMENT_HOLD_MINUTES * 60_000).toISOString(),
@@ -560,8 +601,50 @@ export const memoryRepo: Repo = {
     if (order.status !== 'pending_payment') return { ok: false, reason: 'NOT_PENDING' };
     s.reservations = s.reservations.filter((r) => r.orderId !== order.id);
     order.status = 'cancelled';
+    releaseSlot(s, order);
     refundOrderPoints(s, order, order.pointsUsed, `訂單 ${order.number} 取消，退回折抵點數`, new Date());
     return { ok: true, alreadyCancelled: false };
+  },
+
+  async listPickupSlots(locationId) {
+    const s = db();
+    const now = new Date();
+    sweepExpired(s, now);
+    ensureSlots(s, now);
+    return clone(s.slots.filter((x) => x.locationId === locationId && slotBookable(x.startsAt, now)));
+  },
+
+  async reschedulePickup(orderId, memberId, slotId): Promise<RescheduleResult> {
+    const s = db();
+    const now = new Date();
+    sweepExpired(s, now);
+    const order = s.orders.find((o) => o.id === orderId && o.memberId === memberId);
+    if (!order) return { ok: false, reason: 'NOT_FOUND' };
+    if (
+      (order.status !== 'pending_payment' && order.status !== 'ready_for_pickup') ||
+      (order.pickupDueAt && new Date(order.pickupDueAt) <= now)
+    ) {
+      return { ok: false, reason: 'NOT_CHANGEABLE' };
+    }
+    if (order.pickupSlot?.id === slotId) return { ok: true, alreadyThere: true };
+    const target = s.slots.find((x) => x.id === slotId);
+    if (
+      !target ||
+      target.locationId !== order.pickupLocationId ||
+      !slotBookable(target.startsAt, now) ||
+      (order.pickupDueAt && new Date(target.endsAt) > new Date(order.pickupDueAt))
+    ) {
+      return { ok: false, reason: 'SLOT_INVALID' };
+    }
+    if (target.booked >= target.capacity) return { ok: false, reason: 'SLOT_FULL' };
+    releaseSlot(s, order);
+    target.booked += 1;
+    order.pickupSlot = slotRef(target);
+    return { ok: true, alreadyThere: false };
+  },
+
+  async ensurePickupSlots(now = new Date()) {
+    return ensureSlots(db(), now);
   },
 
   async findMemberByPhone(phone) {

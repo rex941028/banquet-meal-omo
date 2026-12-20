@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN_PHONE, placeTransferOrder, signIn } from './helpers';
+import { ADMIN_PHONE, placeTransferOrder, signIn, signInTo } from './helpers';
 
 // Spec 6.3: the cart applies the promotion by itself and says what is missing.
 test('[6.3][AC-1] the cart shows what is missing, then applies the promotion through checkout', async ({ page }) => {
@@ -26,10 +26,7 @@ test('[6.3][AC-1] the cart shows what is missing, then applies the promotion thr
 });
 
 test('[6.3][AC-2] an admin pauses a promotion and the cart stops applying it', async ({ page }) => {
-  await page.goto('/login?next=/admin/promotions');
-  await signIn(page, ADMIN_PHONE);
-  await expect(page).toHaveURL(/\/admin/);
-  await page.goto('/admin/promotions');
+  await signInTo(page, ADMIN_PHONE, '/admin/promotions');
   const row = page.getByRole('listitem').filter({ hasText: '火鍋任選 2 件折 NT$150' });
   await expect(row.getByText('進行中')).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: '已結束' })).toHaveCount(1);

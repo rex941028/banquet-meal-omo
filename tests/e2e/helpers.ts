@@ -10,6 +10,17 @@ export async function signIn(page: Page, phone: string) {
   await page.getByRole('button', { name: '驗證', exact: true }).click();
 }
 
+/**
+ * Sign in from the login page and wait until the browser has landed on `path`.
+ * Going to another page before the sign-in redirect finishes races with it, so
+ * tests that need a signed-in back-office page start here.
+ */
+export async function signInTo(page: Page, phone: string, path: string) {
+  await page.goto(`/login?next=${encodeURIComponent(path)}`);
+  await signIn(page, phone);
+  await page.waitForURL((u) => u.pathname === path);
+}
+
 /** Switch to another account, then land on `next`. */
 export async function switchAccount(page: Page, phone: string, next: string) {
   await page.goto(`/login?denied=1&next=${encodeURIComponent(next)}`);

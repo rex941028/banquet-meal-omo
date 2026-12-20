@@ -15,7 +15,7 @@ import { STATUS_LABEL, STATUS_TONE } from '@/lib/orders/status';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
 import { buttonClass } from '@/components/ui/button';
-import { QrCode } from '@/components/common/qr-code';
+import { passHref } from '@/lib/wallet/wallet';
 import { OrderProgress } from '@/components/common/order-progress';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { Notice } from '@/components/ui/notice';
@@ -100,11 +100,12 @@ export default async function OrderPage({
 
       {order.status === 'ready_for_pickup' && order.pickupToken ? (
         <Card className="items-center p-5 text-center">
-          <CardTitle>取貨 QR</CardTitle>
-          <QrCode value={order.pickupToken} label={`取貨 QR code，取貨碼 ${order.pickupToken}`} />
-          <p className="text-[15px]">
-            掃不到時，請門市輸入取貨碼 <strong className="tracking-[0.2em]">{order.pickupToken}</strong>
-          </p>
+          <CardTitle>取貨憑證</CardTitle>
+          {/* 32.1 AC-3: the QR lives only in the wallet; this page links there. */}
+          <p className="text-[15px]">取貨 QR 放在票夾，到門市時打開出示就可以取貨。</p>
+          <Link href={passHref(order.id)} className={buttonClass('primary', 'md', 'w-full')}>
+            到票夾出示取貨 QR
+          </Link>
           <p className="text-[13px] text-muted">{SITE.storeName}・調理包已在門市冷凍櫃為你保留</p>
           {order.pickupDueAt ? <p className="text-[15px] font-bold">請在 {formatDate(lastPickupDay(order.pickupDueAt))} 前取貨</p> : null}
         </Card>

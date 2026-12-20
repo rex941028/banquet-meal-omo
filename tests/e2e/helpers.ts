@@ -49,3 +49,12 @@ export async function confirmTransferAsAdmin(page: Page, orderNumber: string) {
   await row.getByRole('button', { name: '確認入帳' }).click();
   await expect(page.getByText('已確認入帳，顧客會收到取貨 QR。')).toBeVisible();
 }
+
+/** From the order page, open the pickup pass in the wallet (32.1) and read its 6-digit code. */
+export async function readPickupCode(page: Page) {
+  await page.getByRole('link', { name: '到票夾出示取貨 QR' }).click();
+  await expect(page).toHaveURL(/\/account\/wallet\?tab=pass&show=/);
+  const code = (await page.locator('strong.tracking-\\[0\\.2em\\]').textContent())!.trim();
+  expect(code).toMatch(/^\d{6}$/);
+  return code;
+}

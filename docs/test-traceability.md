@@ -66,6 +66,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[補充][US-08.2][AC-1]` 搜尋結果切換分類時同時套用菜名與分類並保留搜尋字；分類標籤顯示各分類符合數 | #34 | `tests/unit/product-search.test.ts`、`tests/e2e/product-search.spec.ts` |
 | `[補充][US-08.2][AC-2]` 指定分類沒有符合時說明其他分類有幾項，提供「看全部分類」與「清除搜尋」；不存在的分類忽略 | #34 | `tests/unit/product-search.test.ts`、`tests/e2e/product-search.spec.ts` |
 | `[補充][US-08.2][AC-3]` 網址保存搜尋字與分類，重新整理結果一致；清除搜尋回到該分類的完整列表 | #34 | `tests/unit/product-search.test.ts`、`tests/e2e/product-search.spec.ts` |
+| `[32.1][AC-1]` 票夾從會員中心進入，分憑證／兌換券／優惠券三頁，依即將到期（48 小時內）→可使用→已使用→已失效排序；憑證詳情顯示該訂單唯一的取貨 QR、有效期限、可用地點與使用規則 | #19 | `tests/unit/wallet.test.ts`、`tests/e2e/wallet.spec.ts` |
+| `[32.1][AC-2]` 已使用的憑證標示使用時間、逾期或退款的標示失效原因，都不再顯示 QR 與取貨碼；過期、停用的優惠券不標可使用；兌換券沒有資料時顯示空狀態 | #19 | `tests/unit/wallet.test.ts`、`tests/e2e/wallet.spec.ts` |
+| `[32.1][AC-3]` 他人的票夾看不到這張憑證；訂單頁與結帳完成頁只連到票夾，不自己產生 QR | #19 | `tests/unit/wallet.test.ts`、`tests/e2e/wallet.spec.ts`、`tests/e2e/store-pickup.spec.ts` |
 | `[30.3][AC-1]` 門市可售量低於安全庫存（預設 3、0 為不提醒）或批號 30 天內到期時，後台列出商品、批號、剩餘量與到期日；只有管理者能改安全庫存 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql`、`tests/e2e/stock-alerts.spec.ts` |
 | `[30.3][AC-2]` 過期批號（台北日期隔天起）不計入可售量，標為已過期並建議報廢 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |
 | `[30.3][AC-3]` 每日排程重跑不重複通知，同一品項同一級別只記一次；沒有警示時顯示一切正常 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |

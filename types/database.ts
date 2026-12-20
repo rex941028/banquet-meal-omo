@@ -623,6 +623,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"product_reviews": {
+                  Row: {
+                    "author_label": string,"body": string,"created_at": string,"hidden_reason": string | null,"id": string,"is_hidden": boolean,"member_id": string,"order_id": string,"product_id": string,"rating": number,"replied_at": string | null,"reply": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_label"?: string,"body"?: string,"created_at"?: string,"hidden_reason"?: string | null,"id"?: string,"is_hidden"?: boolean,"member_id": string,"order_id": string,"product_id": string,"rating": number,"replied_at"?: string | null,"reply"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "author_label"?: string,"body"?: string,"created_at"?: string,"hidden_reason"?: string | null,"id"?: string,"is_hidden"?: boolean,"member_id"?: string,"order_id"?: string,"product_id"?: string,"rating"?: number,"replied_at"?: string | null,"reply"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "product_reviews_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "product_reviews_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "product_reviews_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"product_stock_settings": {
                   Row: {
                     "product_id": string,"safety_stock": number,"updated_at": string
@@ -907,6 +939,9 @@ isOneToOne: false
 "_return_disposition_allowed":
 { Args: { "p_condition": string,"p_disposition": string,"p_storage_type": string }; Returns: boolean
                            },
+"_review_author_label":
+{ Args: { "p_name": string }; Returns: string
+                           },
 "_slot_bookable":
 { Args: { "p_now": string,"p_starts_at": string }; Returns: boolean
                            },
@@ -958,6 +993,9 @@ isOneToOne: false
                            },
 "mark_refund_paid":
 { Args: { "p_refund": string }; Returns: Json
+                           },
+"moderate_review":
+{ Args: { "p_hidden": boolean,"p_id": string,"p_reason"?: string,"p_reply"?: string }; Returns: Json
                            },
 "place_order":
 { Args: { "p_lines": Json,"p_options"?: Json,"p_use_points": boolean }; Returns: Json
@@ -1028,6 +1066,9 @@ isOneToOne: false
                            },
 "submit_gift_request":
 { Args: { "p": Json }; Returns: Json
+                           },
+"submit_review":
+{ Args: { "p_body": string,"p_order": string,"p_product": string,"p_rating": number }; Returns: Json
                            }
           }
           Enums: {

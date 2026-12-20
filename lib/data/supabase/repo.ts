@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
+  ProductReview,
   ChatTurn,
   Coupon,
   Promotion,
@@ -26,6 +27,7 @@ import type {
   StockAdjustment,
 } from '@/types/domain';
 import type {
+  SubmitReviewResult,
   PlacePreorderResult,
   CancelOrderResult,
   CommitResult,
@@ -58,6 +60,27 @@ const TRACE_BUCKET = 'trace-docs';
 type Row = Record<string, unknown>;
 
 const ORDER_SELECT = '*, order_items(product_id, name, qty, unit_price, components, addon_qty), order_gifts(product_id, name, qty), pickup_slots(id, starts_at, ends_at), preorder_campaigns(title)';
+
+function toReview(r: Row): ProductReview {
+  const p = (r.products as Row | null) ?? null;
+  return {
+    id: r.id as string,
+    orderId: r.order_id as string,
+    productId: r.product_id as string,
+    productSlug: (p?.slug as string | undefined) ?? '',
+    productName: (p?.name as string | undefined) ?? '',
+    memberId: r.member_id as string,
+    authorLabel: r.author_label as string,
+    rating: r.rating as number,
+    body: r.body as string,
+    isHidden: r.is_hidden as boolean,
+    hiddenReason: (r.hidden_reason as string | null) ?? null,
+    reply: (r.reply as string | null) ?? null,
+    repliedAt: (r.replied_at as string | null) ?? null,
+    createdAt: r.created_at as string,
+    updatedAt: r.updated_at as string,
+  };
+}
 
 function toCoupon(r: Row): Coupon {
   return {
@@ -673,6 +696,34 @@ export const supabaseRepo: Repo = {
       p_now: now.toISOString(),
     });
     return must(res) as NotificationDelivery['status'] | 'not_found';
+  },
+
+  async listReviews(filter = {}) {
+    // RLS: everyone reads visible reviews; the author and staff also read hidden ones.
+    const sb = await createServerSupabase();
+    let q = sb.from('product_reviews').select('*, products(slug, name)').order('created_at', { ascending: false }).limit(filter.limit ?? 200);
+    if (!filter.includeHidden) q = q.eq('is_hidden', false);
+    if (filter.productId) q = q.eq('product_id', filter.productId);
+    if (filter.orderId) q = q.eq('order_id', filter.orderId);
+    if (filter.memberId) q = q.eq('member_id', filter.memberId);
+    return (must(await q) as Row[]).map(toReview);
+  },
+
+  async submitReview(input): Promise<SubmitReviewResult> {
+    // Runs as the signed-in member; submit_review takes the member from auth.uid(), not from input.
+    const sb = await createServerSupabase();
+    const res = must(
+      await sb.rpc('submit_review', { p_order: input.orderId, p_product: input.productId, p_rating: input.rating, p_body: input.body }),
+    ) as Row;
+    if (!res.ok) return { ok: false, code: res.code as Extract<SubmitReviewResult, { ok: false }>['code'], message: res.message as string };
+    return { ok: true, id: res.id as string, created: res.created as boolean };
+  },
+
+  async moderateReview(input) {
+    // Runs as the signed-in staff member; moderate_review checks the role itself.
+    const sb = await createServerSupabase();
+    const res = must(await sb.rpc('moderate_review', { p_id: input.id, p_hidden: input.hidden, p_reason: input.reason, p_reply: input.reply })) as Row;
+    return res.ok ? { ok: true } : { ok: false, message: res.message as string };
   },
 
   async listMemberCoupons(memberId) {

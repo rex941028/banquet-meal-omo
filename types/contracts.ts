@@ -230,3 +230,34 @@ export interface GiftRequestInput {
 export type GiftRequestResult =
   | { ok: true; already: boolean; number: string; wantedOn: string; qty: number; subtotal: number }
   | { ok: false; code: 'NOT_AVAILABLE' | 'LABEL_INCOMPLETE' | 'QTY_TOO_LOW' | 'QTY_TOO_HIGH' | 'DATE_INVALID' | 'CONTACT_REQUIRED' | 'INVALID'; message: string; supply?: number };
+
+/** 21.3: the member's id comes from the verified session, never from the form. */
+export interface SubmitReviewInput {
+  memberId: string;
+  orderId: string;
+  productId: string;
+  rating: number;
+  body: string;
+}
+
+export type SubmitReviewResult =
+  | { ok: true; id: string; created: boolean }
+  | { ok: false; code: 'NOT_FOUND' | 'NOT_PICKED_UP' | 'NOT_IN_ORDER' | 'INVALID' | 'TOO_LONG'; message: string };
+
+/** 21.8: staff hide or show a review and set or clear the reply (empty clears it). */
+export interface ModerateReviewInput {
+  id: string;
+  hidden: boolean;
+  reason: string;
+  reply: string;
+  staffId: string;
+}
+
+export interface ReviewFilter {
+  productId?: string;
+  orderId?: string;
+  memberId?: string;
+  /** Staff, and the author on their own order; shoppers never get hidden ones. */
+  includeHidden?: boolean;
+  limit?: number;
+}

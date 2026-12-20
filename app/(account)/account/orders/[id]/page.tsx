@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
 import { buttonClass } from '@/components/ui/button';
 import { passHref } from '@/lib/wallet/wallet';
+import { OrderReviews } from '@/components/features/reviews/order-reviews';
 import { OrderProgress } from '@/components/common/order-progress';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { Notice } from '@/components/ui/notice';
@@ -39,15 +40,18 @@ export default async function OrderPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ cancel?: string; slot?: string }>;
+  searchParams: Promise<{ cancel?: string; slot?: string; review?: string; item?: string }>;
 }) {
   const { id } = await params;
-  const { cancel, slot: slotResult } = await searchParams;
+  const { cancel, slot: slotResult, review, item } = await searchParams;
   const member = await requireRole(['customer', 'staff', 'admin'], `/account/orders/${id}`);
   const order = await getRepo().getOrder(id);
   // RLS already hides other members' orders; this check keeps demo mode equally strict.
   if (!order || order.memberId !== member.id) notFound();
-  const refunds = await getRepo().listRefunds({ orderId: order.id });
+  const [refunds, reviews] = await Promise.all([
+    getRepo().listRefunds({ orderId: order.id }),
+    getRepo().listReviews({ orderId: order.id, memberId: member.id, includeHidden: true }),
+  ]);
   const now = new Date();
   const changeable =
     (order.status === 'pending_payment' || order.status === 'ready_for_pickup') &&
@@ -230,6 +234,7 @@ export default async function OrderPage({
         ) : null}
         <p className="text-[13px] text-muted">電子發票：{describeInvoice(order.invoice)}</p>
       </Card>
+      <OrderReviews order={order} reviews={reviews} result={review} resultItem={item} />
       {order.items.length > 0 && order.status !== 'pending_payment' ? (
         <form action={reorder}>
           <input type="hidden" name="orderId" value={order.id} />

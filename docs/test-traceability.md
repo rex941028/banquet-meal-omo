@@ -69,6 +69,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[32.1][AC-1]` 票夾從會員中心進入，分憑證／兌換券／優惠券三頁，依即將到期（48 小時內）→可使用→已使用→已失效排序；憑證詳情顯示該訂單唯一的取貨 QR、有效期限、可用地點與使用規則 | #19 | `tests/unit/wallet.test.ts`、`tests/e2e/wallet.spec.ts` |
 | `[32.1][AC-2]` 已使用的憑證標示使用時間、逾期或退款的標示失效原因，都不再顯示 QR 與取貨碼；過期、停用的優惠券不標可使用；兌換券沒有資料時顯示空狀態 | #19 | `tests/unit/wallet.test.ts`、`tests/e2e/wallet.spec.ts` |
 | `[32.1][AC-3]` 他人的票夾看不到這張憑證；訂單頁與結帳完成頁只連到票夾，不自己產生 QR | #19 | `tests/unit/wallet.test.ts`、`tests/e2e/wallet.spec.ts`、`tests/e2e/store-pickup.spec.ts` |
+| `[21.3][AC-1]` 已取貨（含取貨後退貨）的會員在訂單頁送出 1～5 星與文字，評價出現在商品頁與評價看板，平均星等更新；顯示遮罩後的名字 | #87 | `tests/unit/reviews.test.ts`、`supabase/tests/database/product-reviews.test.sql`、`tests/e2e/reviews.spec.ts` |
+| `[21.3][AC-2]` 沒買過、尚未取貨、或商品不在訂單中時拒絕並說明取貨後才能評價；不能繞過 submit_review 直接寫入 | #87 | `tests/unit/reviews.test.ts`、`supabase/tests/database/product-reviews.test.sql`、`tests/e2e/reviews.spec.ts` |
+| `[21.3][AC-3]` 同訂單同商品只保留一則（再送出就是修改）；超過 300 字或星等不在 1～5 拒絕；後台隱藏（21.8）後不顯示也不算平均，作者修改也不會解除隱藏；只有管理者能隱藏與回覆 | #87 | `tests/unit/reviews.test.ts`、`supabase/tests/database/product-reviews.test.sql`、`tests/e2e/reviews.spec.ts` |
 | `[30.3][AC-1]` 門市可售量低於安全庫存（預設 3、0 為不提醒）或批號 30 天內到期時，後台列出商品、批號、剩餘量與到期日；只有管理者能改安全庫存 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql`、`tests/e2e/stock-alerts.spec.ts` |
 | `[30.3][AC-2]` 過期批號（台北日期隔天起）不計入可售量，標為已過期並建議報廢 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |
 | `[30.3][AC-3]` 每日排程重跑不重複通知，同一品項同一級別只記一次；沒有警示時顯示一切正常 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |

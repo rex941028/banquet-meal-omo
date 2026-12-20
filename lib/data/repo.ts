@@ -21,6 +21,7 @@ import type {
   Refund,
   ProductWithStock,
   StockAdjustment,
+  ProductReview,
 } from '@/types/domain';
 import type {
   CancelOrderResult,
@@ -49,6 +50,10 @@ import type {
   RegisterReturnInput,
   RegisterReturnResult,
   ReturnableOrder,
+  SubmitReviewInput,
+  SubmitReviewResult,
+  ModerateReviewInput,
+  ReviewFilter,
 } from '@/types/contracts';
 import type { AnalyticsSource, TableStat } from '@/types/analytics';
 import type { SendOutcome } from '@/lib/notifications/delivery';
@@ -169,6 +174,14 @@ export interface Repo {
   claimNotificationDeliveries(limit: number, now?: Date): Promise<ClaimedDelivery[]>;
   /** Sender job: report one attempt; returns the delivery's new status. */
   recordNotificationDelivery(id: string, outcome: SendOutcome, now?: Date): Promise<NotificationDelivery['status'] | 'not_found'>;
+
+  // Reviews (21.3, 21.8)
+  /** Newest first. Hidden reviews only with includeHidden (staff, or the author's own order). */
+  listReviews(filter?: ReviewFilter): Promise<ProductReview[]>;
+  /** The member reviews a dish of an order they picked up; sending again edits it. */
+  submitReview(input: SubmitReviewInput): Promise<SubmitReviewResult>;
+  /** Staff only. */
+  moderateReview(input: ModerateReviewInput): Promise<{ ok: true } | { ok: false; message: string }>;
 
   // Coupons (21.2, 21.15)
   /** The member's own wallet, newest first. */

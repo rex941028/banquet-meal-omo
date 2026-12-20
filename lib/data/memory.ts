@@ -23,6 +23,7 @@ import type {
   Refund,
   ReturnRecord,
   StockAdjustment,
+  ProductReview,
 } from '@/types/domain';
 import type {
   CancelOrderResult,
@@ -42,6 +43,7 @@ import type {
   TraceDocument,
   RetryDeliveryResult,
   ReturnableOrder,
+  SubmitReviewResult,
 } from '@/types/contracts';
 import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
 import { isLabelComplete } from '@/lib/products/label';
@@ -61,6 +63,7 @@ import { DEMO_MEMBERS, SEED_GIFT_SETTINGS, SEED_LOCATIONS, SEED_PRODUCTS, SEED_A
 import { checkGiftContact, checkGiftDate, checkGiftQty, giftOrderable, taipeiDate } from '@/lib/gifts/rules';
 import { couponBlock, couponDiscount, eligibleAmount, COUPON_BLOCK_LABEL } from '@/lib/coupons/rules';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
+import { authorLabel, canReview, checkReviewInput, HIDE_REASON_MAX_LENGTH, REPLY_MAX_LENGTH, REVIEW_ERROR } from '@/lib/reviews/rules';
 import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo, StockAlertLogEntry } from './repo';
 import type { AnalyticsSource, TableStat } from '@/types/analytics';
 import { demoHistory } from '@/lib/analytics/demo-history';
@@ -128,6 +131,7 @@ interface Store {
   alertLog: (StockAlertLogEntry & { key: string })[];
   giftSettings: { productId: string; minOrderQty: number; leadDays: number }[];
   giftRequests: (GiftRequest & { requestKey: string; productId: string; memberId: string | null })[];
+  reviews: Omit<ProductReview, 'productSlug' | 'productName'>[];
   traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
 }
 
@@ -159,6 +163,7 @@ function createStore(): Store {
     }),
     giftRequests: [],
     traces: [],
+    reviews: [],
     coupons: seedCoupons(),
     preorders: seedPreorders().map((c) => ({
       ...c,
@@ -1194,6 +1199,80 @@ export const memoryRepo: Repo = {
         : { lastError: outcome.error, nextAttemptAt: next.nextAttemptAt.toISOString() });
     }
     return d.status;
+  },
+
+  async listReviews(filter = {}) {
+    const s = db();
+    const rows = s.reviews
+      .filter(
+        (r) =>
+          (filter.includeHidden || !r.isHidden) &&
+          (!filter.productId || r.productId === filter.productId) &&
+          (!filter.orderId || r.orderId === filter.orderId) &&
+          (!filter.memberId || r.memberId === filter.memberId),
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, filter.limit ?? 200);
+    return rows.map((r) => {
+      const p = s.products.find((x) => x.id === r.productId);
+      return { ...structuredClone(r), productSlug: p?.slug ?? '', productName: p?.name ?? '' };
+    });
+  },
+
+  async submitReview(input): Promise<SubmitReviewResult> {
+    const s = db();
+    const fail = (code: Extract<SubmitReviewResult, { ok: false }>['code']): SubmitReviewResult => ({ ok: false, code, message: REVIEW_ERROR[code] });
+    // Mirrors submit_review: someone else's order looks like a missing one.
+    const order = s.orders.find((o) => o.id === input.orderId);
+    if (!order || order.memberId !== input.memberId) return fail('NOT_FOUND');
+    if (!canReview(order.status)) return fail('NOT_PICKED_UP');
+    if (!order.items.some((i) => i.productId === input.productId)) return fail('NOT_IN_ORDER');
+    const checked = checkReviewInput(input.rating, input.body);
+    if (!checked.ok) return fail(checked.code);
+    const now = new Date().toISOString();
+    const existing = s.reviews.find((r) => r.orderId === input.orderId && r.productId === input.productId);
+    if (existing) {
+      // Editing never un-hides a review staff hid.
+      Object.assign(existing, { rating: checked.rating, body: checked.body, updatedAt: now });
+      return { ok: true, id: existing.id, created: false };
+    }
+    const member = s.members.find((m) => m.id === input.memberId);
+    const id = randomUUID();
+    s.reviews.push({
+      id,
+      orderId: input.orderId,
+      productId: input.productId,
+      memberId: input.memberId,
+      authorLabel: authorLabel(member?.displayName),
+      rating: checked.rating,
+      body: checked.body,
+      isHidden: false,
+      hiddenReason: null,
+      reply: null,
+      repliedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { ok: true, id, created: true };
+  },
+
+  async moderateReview(input) {
+    const s = db();
+    const staff = s.members.find((m) => m.id === input.staffId);
+    // Mirrors moderate_review: store staff and admins only.
+    if (!staff || staff.role === 'customer') throw new Error('forbidden');
+    const reply = input.reply.trim() || null;
+    const reason = input.reason.trim() || null;
+    if ((reply && [...reply].length > REPLY_MAX_LENGTH) || (reason && [...reason].length > HIDE_REASON_MAX_LENGTH)) {
+      return { ok: false, message: '回覆最多 300 字、隱藏原因最多 100 字' };
+    }
+    const r = s.reviews.find((x) => x.id === input.id);
+    if (!r) return { ok: false, message: '找不到這則評價' };
+    r.isHidden = input.hidden;
+    r.hiddenReason = input.hidden ? reason : null;
+    r.repliedAt = reply === null ? null : reply !== r.reply ? new Date().toISOString() : r.repliedAt;
+    r.reply = reply;
+    return { ok: true };
   },
 
   async listMemberCoupons(memberId) {

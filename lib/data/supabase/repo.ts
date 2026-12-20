@@ -275,6 +275,23 @@ function toMember(r: Row): Member {
   };
 }
 
+/** One row of stock_alert_snapshot / _stock_alerts (30.3). */
+function toStockAlert(r: Row): StockAlert {
+  return {
+    kind: r.kind as StockAlert['kind'],
+    level: r.level as StockAlert['level'],
+    productId: r.product_id as string,
+    productName: r.product_name as string,
+    lotId: (r.lot_id as string | null) ?? null,
+    lotNo: (r.lot_no as string | null) ?? null,
+    locationId: (r.location_id as string | null) ?? null,
+    qty: r.qty as number,
+    safetyStock: (r.safety_stock as number | null) ?? null,
+    expiresOn: (r.expires_on as string | null) ?? null,
+    daysLeft: (r.days_left as number | null) ?? null,
+  };
+}
+
 function must<T>(res: { data: T | null; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
   return res.data as T;
@@ -413,22 +430,7 @@ export const supabaseRepo: Repo = {
   async listStockAlerts(now = new Date()) {
     // Runs as the signed-in staff member; stock_alert_snapshot checks the role.
     const sb = await createServerSupabase();
-    const rows = must(await sb.rpc('stock_alert_snapshot', { p_now: now.toISOString() })) as Row[];
-    return rows.map(
-      (r): StockAlert => ({
-        kind: r.kind as StockAlert['kind'],
-        level: r.level as StockAlert['level'],
-        productId: r.product_id as string,
-        productName: r.product_name as string,
-        lotId: (r.lot_id as string | null) ?? null,
-        lotNo: (r.lot_no as string | null) ?? null,
-        locationId: (r.location_id as string | null) ?? null,
-        qty: r.qty as number,
-        safetyStock: (r.safety_stock as number | null) ?? null,
-        expiresOn: (r.expires_on as string | null) ?? null,
-        daysLeft: (r.days_left as number | null) ?? null,
-      }),
-    );
+    return (must(await sb.rpc('stock_alert_snapshot', { p_now: now.toISOString() })) as Row[]).map(toStockAlert);
   },
 
   async raiseStockAlerts(now = new Date()) {
@@ -1167,6 +1169,9 @@ export const supabaseRepo: Repo = {
       sb.from('order_returns').select('id, order_id, created_at, order_return_items(product_id, qty)').gte('created_at', sinceIso).limit(LIMIT),
       sb.from('order_refunds').select('*, orders(number)').is('refunded_at', null),
     ]);
+    // 30.3 alerts: staff go through stock_alert_snapshot (checks the role); the
+    // token-protected API has no signed-in user, so the service role reads _stock_alerts.
+    const alerts = await sb.rpc(opts.asService ? '_stock_alerts' : 'stock_alert_snapshot', { p_now: new Date().toISOString() });
     // chat_turns arrives with #76's migration; a missing table just means no follow-ups.
     const chat = await sb.from('chat_turns').select('id', { count: 'exact', head: true }).eq('needs_followup', true).is('followed_up_at', null);
     return {
@@ -1203,6 +1208,7 @@ export const supabaseRepo: Repo = {
         createdAt: r.created_at as string,
       })),
       openChatFollowups: chat.error ? 0 : (chat.count ?? 0),
+      stockAlerts: (must(alerts) as Row[]).map(toStockAlert),
     };
   },
 

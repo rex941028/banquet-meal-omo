@@ -14,6 +14,9 @@ import { CheckoutStepper } from '@/components/common/checkout-stepper';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { PromotionNotice } from '@/components/features/cart/promotion-notice';
 import { cartPromotion } from '@/lib/promotions/cart';
+import { cookies } from 'next/headers';
+import { parseReorderNotice, REORDER_COOKIE } from '@/lib/orders/reorder';
+import { ReorderNotice } from '@/components/features/cart/reorder-notice';
 
 export const metadata: Metadata = { title: '購物車' };
 
@@ -29,14 +32,27 @@ function QtyForm({ slug, qty, label, children, disabled }: { slug: string; qty: 
   );
 }
 
-export default async function CartPage() {
-  const [cart, products, promotions] = await Promise.all([readCart(), getRepo().listProducts(), getRepo().listPromotions()]);
+export default async function CartPage({ searchParams }: { searchParams: Promise<{ reorder?: string }> }) {
+  const [cart, products, promotions, params, jar] = await Promise.all([
+    readCart(),
+    getRepo().listProducts(),
+    getRepo().listPromotions(),
+    searchParams,
+    cookies(),
+  ]);
+  // US-12.5: only right after "再買一次" (the action redirects here with ?reorder=1).
+  const reorder = params.reorder ? parseReorderNotice(jar.get(REORDER_COOKIE)?.value) : null;
   const lines = cart.flatMap((l) => {
     const p = products.find((x) => x.slug === l.slug);
     return p ? [{ product: p, qty: l.qty }] : [];
   });
   if (lines.length === 0) {
-    return <EmptyState title="購物車是空的" body="回到商品列表，把喜歡的菜帶回家。" actionHref="/" actionLabel="回到首頁" />;
+    return (
+      <>
+        {reorder ? <ReorderNotice notice={reorder} /> : null}
+        <EmptyState title="購物車是空的" body="回到商品列表，把喜歡的菜帶回家。" actionHref="/" actionLabel="回到首頁" />
+      </>
+    );
   }
   const subtotal = lines.reduce((s, l) => s + l.product.price * l.qty, 0);
   const promo = cartPromotion(promotions, lines, products, new Date());
@@ -46,6 +62,7 @@ export default async function CartPage() {
       <Breadcrumbs trail={[{ label: '購物車' }]} />
       <CheckoutStepper current={1} />
       <h1 className="text-xl font-bold">購物車</h1>
+      {reorder ? <ReorderNotice notice={reorder} /> : null}
       <ul className="flex flex-col gap-3">
         {lines.map(({ product, qty }) => {
           const over = qty > product.available;

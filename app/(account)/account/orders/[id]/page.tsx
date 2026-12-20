@@ -19,7 +19,7 @@ import { QrCode } from '@/components/common/qr-code';
 import { OrderProgress } from '@/components/common/order-progress';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { Notice } from '@/components/ui/notice';
-import { cancelOrder } from '@/app/actions/orders';
+import { cancelOrder, reorder } from '@/app/actions/orders';
 import { cancelNotice } from '@/lib/orders/cancel-notice';
 import { SITE } from '@/lib/content/site';
 
@@ -229,6 +229,15 @@ export default async function OrderPage({
         ) : null}
         <p className="text-[13px] text-muted">電子發票：{describeInvoice(order.invoice)}</p>
       </Card>
+      {order.items.length > 0 && order.status !== 'pending_payment' ? (
+        <form action={reorder}>
+          <input type="hidden" name="orderId" value={order.id} />
+          <SubmitButton pendingText="放進購物車中…" className="w-full">
+            再買一次
+          </SubmitButton>
+          <p className="mt-1.5 text-center text-[13px] text-muted">照這筆訂單的數量放進購物車；售完或下架的商品會在購物車告訴你。</p>
+        </form>
+      ) : null}
       <Link href="/account" className={buttonClass('secondary', 'md')}>
         回會員中心
       </Link>

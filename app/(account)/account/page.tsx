@@ -9,11 +9,13 @@ import { signOut } from '@/app/actions/auth';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { SubmitButton } from '@/components/common/submit-button';
+import { Notice } from '@/components/ui/notice';
 
 export const metadata: Metadata = { title: '會員中心' };
 
 
-export default async function AccountPage() {
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ reorder?: string }> }) {
+  const { reorder } = await searchParams;
   const member = await requireRole(['customer', 'staff', 'admin'], '/account');
   const repo = getRepo();
   const [orders, notes] = await Promise.all([repo.listMemberOrders(member.id), repo.listNotifications(member.id)]);
@@ -21,6 +23,11 @@ export default async function AccountPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+      {reorder === 'NOT_FOUND' ? (
+        <Notice tone="danger" title="找不到這筆訂單">
+          只能再買一次自己的訂單，請從下方「我的訂單」重新開啟。
+        </Notice>
+      ) : null}
       <Card className="flex-row items-center justify-between">
         <div>
           <p className="text-sm text-muted">

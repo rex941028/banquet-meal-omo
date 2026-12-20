@@ -67,9 +67,13 @@ test('[US-11.2][AC-2] details not provided yet read 「待確認」', async ({ p
 
 test('[US-11.2][AC-3] at 375px the footer is not covered by the bottom tab bar', async ({ page }) => {
   await page.goto('/products');
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.waitForLoadState('networkidle');
   const line = page.getByRole('contentinfo').getByRole('link', { name: '@609gshdb' });
-  await expect(line).toBeInViewport();
+  // The product grid can still grow after load, so scroll again until the footer link is on screen.
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(line).toBeInViewport({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
   const tabBar = page.getByRole('navigation', { name: '主要導覽' });
   const lineBox = (await line.boundingBox())!;
   const policyBox = (await page.getByRole('contentinfo').getByRole('link', { name: '退換貨政策' }).boundingBox())!;
@@ -82,6 +86,32 @@ test('[US-11.2][AC-3] at 375px the footer is not covered by the bottom tab bar',
   const chat = page.getByRole('button', { name: '開啟小約客服' });
   if (await chat.isVisible()) {
     const chatBox = (await chat.boundingBox())!;
-    expect(policyBox.y + policyBox.height).toBeLessThanOrEqual(chatBox.y);
+    const overlaps = (a: typeof chatBox, b: typeof chatBox) =>
+      a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    for (const name of ['隱私權政策', '服務條款', '退換貨政策']) {
+      const box = (await page.getByRole('contentinfo').getByRole('link', { name }).boundingBox())!;
+      expect(overlaps(box, chatBox), name).toBe(false);
+    }
+    expect(overlaps(lineBox, chatBox)).toBe(false);
+  }
+});
+
+test('[US-11.2][AC-3] on a product page the 「問小約」 button drops back down and does not cover the footer', async ({ page }) => {
+  await page.goto('/products/ec-sp-001');
+  // Wait for hydration so the footer observer is attached, then bring the footer's last row into view.
+  await page.waitForLoadState('networkidle');
+  const chat = page.getByRole('button', { name: '開啟小約客服' });
+  await expect(chat).toBeVisible();
+  const lastRow = page.getByRole('contentinfo').getByRole('link', { name: '退換貨政策' });
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(lastRow).toBeInViewport();
+    await expect(chat.getByText('問小約')).toBeHidden({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
+  const chatBox = (await chat.boundingBox())!;
+  for (const name of ['@609gshdb', '隱私權政策', '服務條款', '退換貨政策']) {
+    const box = (await page.getByRole('contentinfo').getByRole('link', { name }).boundingBox())!;
+    const overlap = box.x < chatBox.x + chatBox.width && chatBox.x < box.x + box.width && box.y < chatBox.y + chatBox.height && chatBox.y < box.y + box.height;
+    expect(overlap, name).toBe(false);
   }
 });

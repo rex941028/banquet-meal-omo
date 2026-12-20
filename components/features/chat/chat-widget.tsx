@@ -85,6 +85,29 @@ export function ChatWidget() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
+  // At the bottom of the page the button shrinks to the avatar, so it does not cover the footer links.
+  const [atFooter, setAtFooter] = useState(false);
+  useEffect(() => {
+    const footer = document.querySelector('[data-site-footer]');
+    if (!footer) return;
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      setAtFooter(footer.getBoundingClientRect().top < window.innerHeight - 40);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(check);
+    };
+    check();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [pathname]);
+
   // Checkout pages keep their pay button free; product pages lift the button above the add-to-cart bar.
   if (pathname.startsWith('/checkout') || pathname.startsWith('/cart')) return null;
   const lifted = pathname.startsWith('/products/');
@@ -234,12 +257,13 @@ export function ChatWidget() {
           onClick={() => setOpen(true)}
           aria-label="開啟小約客服"
           className={cn(
-            'fixed right-4 z-40 flex items-center gap-2 rounded-full bg-card py-1.5 pr-4 pl-1.5 shadow-lg ring-1 ring-border hover:ring-primary md:right-6 md:bottom-6',
-            lifted ? 'bottom-[calc(150px+env(safe-area-inset-bottom))]' : 'bottom-[calc(72px+env(safe-area-inset-bottom))]',
+            'fixed right-4 z-40 flex items-center gap-2 rounded-full bg-card py-1.5 pl-1.5 shadow-lg ring-1 ring-border hover:ring-primary md:right-6 md:bottom-6',
+            atFooter ? 'pr-1.5' : 'pr-4',
+            lifted && !atFooter ? 'bottom-[calc(150px+env(safe-area-inset-bottom))]' : 'bottom-[calc(72px+env(safe-area-inset-bottom))]',
           )}
         >
           <Image src="/brand/cupid-avatar-sm-128.png" alt="" width={44} height={44} className="rounded-full" priority={false} />
-          <span className="font-serif text-primary">問小約</span>
+          {atFooter ? null : <span className="font-serif text-primary">問小約</span>}
         </button>
       ) : null}
     </div>

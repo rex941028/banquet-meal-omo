@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card';
 import { Notice } from '@/components/ui/notice';
 import { OtpForm } from '@/components/features/account/otp-form';
 import { DEMO_MEMBERS } from '@/lib/data/seed';
+import { BrandPhoto } from '@/components/common/brand-photo';
 
 export const metadata: Metadata = { title: '登入' };
 
@@ -24,8 +25,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (member && !denied) redirect(target);
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col gap-4">
-      <h1 className="text-xl font-bold">登入或加入會員</h1>
+    <div className="mx-auto grid w-full max-w-md gap-6 md:max-w-4xl md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:items-start">
+      <BrandPhoto photo="giftBox" fill className="order-last aspect-[3/1] rounded-3xl md:order-first md:aspect-[4/5]" sizes="(min-width: 768px) 400px, 100vw" />
+      <div className="flex flex-col gap-4">
+        <h1 className="text-xl font-bold">登入或加入會員</h1>
       {denied ? (
         <Notice tone="danger" title="這個頁面需要其他權限">
           {member ? `目前登入的是${ROLE_LABEL[member.role]}帳號，請改用有權限的帳號登入。` : '請先登入。'}
@@ -58,6 +61,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p className="text-xs text-muted">驗證碼輸入任意 6 位數。其他手機號碼會建立新的一般會員。</p>
         </Card>
       ) : null}
+      </div>
     </div>
   );
 }

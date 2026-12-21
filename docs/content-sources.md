@@ -11,6 +11,8 @@
 | 專欄文章 | `lib/content/columns.ts` | 專欄文章草稿 |
 | 新莊創始店店面照片 | `public/stores/xinzhuang.jpg`、`components/common/store-photo.tsx` | 使用者以 Gemini 生成（2026-12-21），虛構店面；網站上標「示意圖」 |
 | 品牌故事插圖（首頁品牌卡、/about 第 1–3 段） | `public/brand/{family-table,courtyard-wedding,banquet-hall,kitchen-packing}.jpg`、`components/common/brand-photo.tsx` | 使用者以 Gemini 生成（2026-12-21），虛構場景；網站上標「示意圖」 |
+| 頁面插圖（首頁三步驟、年節預購、顧客評價、登入） | `public/brand/{step-browse,step-pay,step-pickup,preorder-table,family-meal,gift-box}.jpg`、`components/common/brand-photo.tsx` | 使用者以 Gemini 生成（2026-12-21），虛構場景；網站上標「示意圖」 |
+| 八寶丸商品照 | `public/products/ec-mt-006.jpg` | 使用者以 Gemini 生成（2026-12-21），取代原本誤用的雞捲圖 |
 
 ## 注意
 - 聖言之約 VERBUM 與新莊創始店是課程專題虛構的店，營業時間沿用其他兩館，網站上標「示意」。

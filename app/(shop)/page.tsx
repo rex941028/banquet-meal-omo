@@ -7,12 +7,12 @@ import { ProductGrid } from '@/components/features/catalog/product-card';
 import { ProductVisual } from '@/components/common/product-visual';
 import { buttonClass } from '@/components/ui/button';
 import { StorePhoto } from '@/components/common/store-photo';
-import { BrandPhoto } from '@/components/common/brand-photo';
+import { BrandPhoto, type BrandPhotoKey } from '@/components/common/brand-photo';
 
-const STEPS = [
-  { title: '線上挑菜', body: '加入購物車、送出訂單，商品先為你保留 24 小時。' },
-  { title: '轉帳付款', body: '照付款頁的帳號轉帳，一鍵就能複製帳號和金額。' },
-  { title: '門市自取', body: '門市確認入帳後，出示會員中心的取貨 QR 就能帶回家。' },
+const STEPS: { title: string; body: string; photo: BrandPhotoKey }[] = [
+  { title: '線上挑菜', body: '加入購物車、送出訂單，商品先為你保留 24 小時。', photo: 'stepBrowse' },
+  { title: '轉帳付款', body: '照付款頁的帳號轉帳，一鍵就能複製帳號和金額。', photo: 'stepPay' },
+  { title: '門市自取', body: '門市確認入帳後，出示會員中心的取貨 QR 就能帶回家。', photo: 'stepPickup' },
 ];
 
 /** Brand front door: hero, picks, how to buy, story, store and column. The full menu lives at /products. */
@@ -62,13 +62,16 @@ export default async function HomePage() {
         <h2 id="how" className="text-2xl">怎麼買？三步驟帶回家</h2>
         <ol className="mt-4 grid gap-3 md:grid-cols-3">
           {STEPS.map((s, i) => (
-            <li key={s.title} className="flex gap-3 rounded-3xl bg-background p-4">
-              <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary font-serif text-lg text-white">
-                {i + 1}
-              </span>
-              <div>
-                <p className="font-serif text-lg">{s.title}</p>
-                <p className="text-[15px] leading-6 text-muted">{s.body}</p>
+            <li key={s.title} className="flex flex-col gap-3 rounded-3xl bg-background p-4">
+              <BrandPhoto photo={s.photo} fill className="aspect-[4/3] rounded-2xl" sizes="(min-width: 768px) 320px, 100vw" />
+              <div className="flex gap-3">
+                <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary font-serif text-lg text-white">
+                  {i + 1}
+                </span>
+                <div>
+                  <p className="font-serif text-lg">{s.title}</p>
+                  <p className="text-[15px] leading-6 text-muted">{s.body}</p>
+                </div>
               </div>
             </li>
           ))}

@@ -1,5 +1,6 @@
 'use server';
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import type { CreateOrderErrorCode } from '@/types/contracts';
@@ -8,6 +9,7 @@ import { getSession, requireRole } from '@/lib/auth/session';
 import { readCart, writeCart } from '@/lib/cart/cookie';
 import { POLICY_VERSION } from '@/lib/content/policies';
 import { checkInvoice } from '@/lib/orders/invoice';
+import { planReorder, reorderNotice, REORDER_COOKIE } from '@/lib/orders/reorder';
 
 export type CheckoutState = { error: string; code?: CreateOrderErrorCode | 'AUTH' | 'INVALID' | 'TERMS'; slug?: string } | null;
 
@@ -17,6 +19,7 @@ const schema = z.object({
   invoiceType: z.enum(['member', 'mobile', 'citizen', 'company', 'donation']).default('member'),
   invoiceValue: z.string().max(32).optional(),
   slotId: z.string().uuid({ message: '請選擇取貨時段' }),
+  memberCouponId: z.union([z.literal(''), z.string().uuid()]).optional(),
 });
 
 /**
@@ -43,12 +46,19 @@ export async function createOrder(_prev: CheckoutState, formData: FormData): Pro
   if (!invoiceCheck.ok) return { error: invoiceCheck.message, code: 'INVALID_INVOICE' };
 
   const lines = await readCart();
+  // US-12.2: add-ons come as addon_<slug> = qty; the database checks the offer and the limit.
+  const addons = [...formData.entries()].flatMap(([k, val]) => {
+    const qty = Number(val);
+    return k.startsWith('addon_') && Number.isInteger(qty) && qty > 0 && qty <= 99 ? [{ slug: k.slice(6), qty }] : [];
+  });
   const result = await getRepo().placeOrder({
     memberId: member.id,
     lines,
+    addons,
     usePoints: v.usePoints === 'on',
     termsVersion: POLICY_VERSION,
     slotId: v.slotId,
+    memberCouponId: v.memberCouponId || undefined,
     invoice,
   });
 
@@ -90,4 +100,35 @@ export async function reschedulePickup(formData: FormData): Promise<void> {
   const res = await getRepo().reschedulePickup(orderId, member.id, slotId);
   revalidatePath('/', 'layout');
   redirect(`/account/orders/${orderId}?slot=${res.ok ? (res.alreadyThere ? 'already' : 'ok') : res.reason}`);
+}
+
+const reorderSchema = z.object({ orderId: z.string().uuid() });
+
+/**
+ * US-12.5: put a past order's items back into the cart and go to the cart.
+ * Only the member's own order (AC-3): someone else's order, or one that does
+ * not exist, gives the same "not found" so nothing about it leaks. Quantities
+ * are capped by what can be sold now (AC-2); what was left out goes to the
+ * cart page in a short-lived cookie.
+ */
+export async function reorder(formData: FormData): Promise<void> {
+  const parsed = reorderSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect('/account?reorder=NOT_FOUND');
+  const { orderId } = parsed.data;
+  const member = await requireRole(['customer', 'staff', 'admin'], `/account/orders/${orderId}`);
+  const repo = getRepo();
+  const order = await repo.getOrder(orderId);
+  if (!order || order.memberId !== member.id) redirect('/account?reorder=NOT_FOUND');
+
+  const [products, cart] = await Promise.all([repo.listProducts(), readCart()]);
+  const plan = planReorder(order.items, products, cart);
+  await writeCart(plan.cart);
+  (await cookies()).set(REORDER_COOKIE, JSON.stringify(reorderNotice(plan, products)), {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/cart',
+    maxAge: 120,
+  });
+  revalidatePath('/', 'layout');
+  redirect('/cart?reorder=1');
 }

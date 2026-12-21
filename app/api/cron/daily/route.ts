@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getRepo } from '@/lib/data';
+import { deliverDueNotifications } from '@/lib/notifications/deliver';
 
 /**
  * Daily housekeeping, called by Vercel Cron at 09:00 Taipei (01:00 UTC).
@@ -8,6 +9,8 @@ import { getRepo } from '@/lib/data';
  * - #37 / 31.6: remind the day before the pickup deadline, then handle overdue orders
  *   (ambient items and small items get a refund record).
  * - #18 / 31.7: keep 14 days of pickup slots open.
+ * - #44 / 4.1: send the LINE copies of the reminders created above.
+ * - 30.3: log new low-stock and lot-expiry alerts (once per item and level).
  * Every step is idempotent, so a retried or repeated run changes nothing more.
  */
 export async function GET(req: Request) {
@@ -20,5 +23,7 @@ export async function GET(req: Request) {
   const pointsReminded = await repo.remindExpiringPoints();
   const pickup = await repo.processPickupDeadlines();
   const slotsAdded = await repo.ensurePickupSlots();
-  return NextResponse.json({ pointsExpired, pointsReminded, ...pickup, slotsAdded });
+  const line = await deliverDueNotifications(repo);
+  const stockAlerts = await repo.raiseStockAlerts();
+  return NextResponse.json({ pointsExpired, pointsReminded, ...pickup, slotsAdded, line, stockAlerts });
 }

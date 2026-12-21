@@ -23,7 +23,139 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "inventory_lots": {
+            "addon_offers": {
+                  Row: {
+                    "addon_price": number,"is_active": boolean,"max_qty": number,"product_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "addon_price": number,"is_active"?: boolean,"max_qty": number,"product_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "addon_price"?: number,"is_active"?: boolean,"max_qty"?: number,"product_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "addon_offers_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: true
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"bundle_items": {
+                  Row: {
+                    "bundle_id": string,"product_id": string,"qty": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "bundle_id": string,"product_id": string,"qty": number
+                  }
+                  Update: {
+                    "bundle_id"?: string,"product_id"?: string,"qty"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "bundle_items_bundle_id_fkey"
+      columns: ["bundle_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "bundle_items_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"chat_turns": {
+                  Row: {
+                    "answer": string,"created_at": string,"followed_up_at": string | null,"followed_up_by": string | null,"id": string,"intent": string,"latency_ms": number | null,"member_id": string | null,"needs_followup": boolean,"question": string,"session_id": string,"tier": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer": string,"created_at"?: string,"followed_up_at"?: string | null,"followed_up_by"?: string | null,"id"?: string,"intent": string,"latency_ms"?: number | null,"member_id"?: string | null,"needs_followup"?: boolean,"question": string,"session_id": string,"tier": number
+                  }
+                  Update: {
+                    "answer"?: string,"created_at"?: string,"followed_up_at"?: string | null,"followed_up_by"?: string | null,"id"?: string,"intent"?: string,"latency_ms"?: number | null,"member_id"?: string | null,"needs_followup"?: boolean,"question"?: string,"session_id"?: string,"tier"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chat_turns_followed_up_by_fkey"
+      columns: ["followed_up_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "chat_turns_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"coupons": {
+                  Row: {
+                    "category": string | null,"code": string,"created_at": string,"ends_at": string,"id": string,"is_active": boolean,"kind": string,"max_discount": number | null,"min_subtotal": number,"starts_at": string,"title": string,"value": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "category"?: string | null,"code": string,"created_at"?: string,"ends_at": string,"id"?: string,"is_active"?: boolean,"kind": string,"max_discount"?: number | null,"min_subtotal"?: number,"starts_at"?: string,"title": string,"value": number
+                  }
+                  Update: {
+                    "category"?: string | null,"code"?: string,"created_at"?: string,"ends_at"?: string,"id"?: string,"is_active"?: boolean,"kind"?: string,"max_discount"?: number | null,"min_subtotal"?: number,"starts_at"?: string,"title"?: string,"value"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"gift_box_settings": {
+                  Row: {
+                    "lead_days": number,"min_order_qty": number,"product_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "lead_days"?: number,"min_order_qty": number,"product_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "lead_days"?: number,"min_order_qty"?: number,"product_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "gift_box_settings_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: true
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"gift_requests": {
+                  Row: {
+                    "contact_name": string,"contact_phone": string,"created_at": string,"id": string,"member_id": string | null,"note": string,"number": string,"product_id": string,"qty": number,"request_key": string,"status": string,"subtotal": number,"unit_price": number,"wanted_on": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "contact_name": string,"contact_phone": string,"created_at"?: string,"id"?: string,"member_id"?: string | null,"note"?: string,"number": string,"product_id": string,"qty": number,"request_key": string,"status"?: string,"subtotal": number,"unit_price": number,"wanted_on": string
+                  }
+                  Update: {
+                    "contact_name"?: string,"contact_phone"?: string,"created_at"?: string,"id"?: string,"member_id"?: string | null,"note"?: string,"number"?: string,"product_id"?: string,"qty"?: number,"request_key"?: string,"status"?: string,"subtotal"?: number,"unit_price"?: number,"wanted_on"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "gift_requests_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "gift_requests_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"inventory_lots": {
                   Row: {
                     "expires_on": string,"id": string,"location_id": string,"lot_no": string,"product_id": string,"qty": number
                   }
@@ -63,6 +195,38 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"member_coupons": {
+                  Row: {
+                    "coupon_id": string,"granted_at": string,"id": string,"member_id": string,"order_id": string | null,"status": string,"used_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "coupon_id": string,"granted_at"?: string,"id"?: string,"member_id": string,"order_id"?: string | null,"status"?: string,"used_at"?: string | null
+                  }
+                  Update: {
+                    "coupon_id"?: string,"granted_at"?: string,"id"?: string,"member_id"?: string,"order_id"?: string | null,"status"?: string,"used_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "member_coupons_coupon_id_fkey"
+      columns: ["coupon_id"]
+isOneToOne: false
+      referencedRelation: "coupons"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "member_coupons_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "member_coupons_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"members": {
                   Row: {
                     "created_at": string,"display_name": string,"id": string,"line_user_id": string | null,"phone": string | null,"points": number,"role": string
@@ -76,6 +240,26 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"notification_deliveries": {
+                  Row: {
+                    "attempts": number,"channel": string,"created_at": string,"id": string,"last_error": string | null,"next_attempt_at": string | null,"notification_id": string,"sent_at": string | null,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts"?: number,"channel"?: string,"created_at"?: string,"id"?: string,"last_error"?: string | null,"next_attempt_at"?: string | null,"notification_id": string,"sent_at"?: string | null,"status"?: string
+                  }
+                  Update: {
+                    "attempts"?: number,"channel"?: string,"created_at"?: string,"id"?: string,"last_error"?: string | null,"next_attempt_at"?: string | null,"notification_id"?: string,"sent_at"?: string | null,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notification_deliveries_notification_id_fkey"
+      columns: ["notification_id"]
+isOneToOne: false
+      referencedRelation: "notifications"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"notifications": {
                   Row: {
@@ -109,16 +293,42 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"order_items": {
+                },"order_gifts": {
                   Row: {
-                    "name": string,"order_id": string,"product_id": string,"qty": number,"unit_price": number
+                    "name": string,"order_id": string,"product_id": string,"qty": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "name": string,"order_id": string,"product_id": string,"qty": number,"unit_price": number
+                    "name": string,"order_id": string,"product_id": string,"qty": number
                   }
                   Update: {
-                    "name"?: string,"order_id"?: string,"product_id"?: string,"qty"?: number,"unit_price"?: number
+                    "name"?: string,"order_id"?: string,"product_id"?: string,"qty"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "order_gifts_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_gifts_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"order_items": {
+                  Row: {
+                    "addon_qty": number,"components": Json | null,"name": string,"order_id": string,"product_id": string,"qty": number,"unit_price": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "addon_qty"?: number,"components"?: Json | null,"name": string,"order_id": string,"product_id": string,"qty": number,"unit_price": number
+                  }
+                  Update: {
+                    "addon_qty"?: number,"components"?: Json | null,"name"?: string,"order_id"?: string,"product_id"?: string,"qty"?: number,"unit_price"?: number
                   }
                   Relationships: [
                     {
@@ -259,14 +469,14 @@ isOneToOne: false
                   ]
                 },"orders": {
                   Row: {
-                    "created_at": string,"expires_at": string | null,"id": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_due_at": string | null,"pickup_location_id": string | null,"pickup_token": string | null,"points_used": number,"status": string,"subtotal": number,"total": number
+                    "addon_discount": number,"created_at": string,"discount": number,"expires_at": string | null,"id": string,"invoice_carrier": string | null,"invoice_donation_code": string | null,"invoice_tax_id": string | null,"invoice_type": string,"member_id": string | null,"number": string,"payment_method": string | null,"picked_up_at": string | null,"pickup_due_at": string | null,"pickup_location_id": string | null,"pickup_slot_id": string | null,"pickup_token": string | null,"points_used": number,"preorder_campaign_id": string | null,"preorder_pickup_on": string | null,"promotion_discount": number,"promotion_id": string | null,"promotion_title": string | null,"status": string,"subtotal": number,"terms_accepted_at": string | null,"terms_version": string | null,"total": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status": string,"subtotal": number,"total": number
+                    "addon_discount"?: number,"created_at"?: string,"discount"?: number,"expires_at"?: string | null,"id"?: string,"invoice_carrier"?: string | null,"invoice_donation_code"?: string | null,"invoice_tax_id"?: string | null,"invoice_type"?: string,"member_id"?: string | null,"number": string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_slot_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"preorder_campaign_id"?: string | null,"preorder_pickup_on"?: string | null,"promotion_discount"?: number,"promotion_id"?: string | null,"promotion_title"?: string | null,"status": string,"subtotal": number,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"total": number
                   }
                   Update: {
-                    "created_at"?: string,"expires_at"?: string | null,"id"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"status"?: string,"subtotal"?: number,"total"?: number
+                    "addon_discount"?: number,"created_at"?: string,"discount"?: number,"expires_at"?: string | null,"id"?: string,"invoice_carrier"?: string | null,"invoice_donation_code"?: string | null,"invoice_tax_id"?: string | null,"invoice_type"?: string,"member_id"?: string | null,"number"?: string,"payment_method"?: string | null,"picked_up_at"?: string | null,"pickup_due_at"?: string | null,"pickup_location_id"?: string | null,"pickup_slot_id"?: string | null,"pickup_token"?: string | null,"points_used"?: number,"preorder_campaign_id"?: string | null,"preorder_pickup_on"?: string | null,"promotion_discount"?: number,"promotion_id"?: string | null,"promotion_title"?: string | null,"status"?: string,"subtotal"?: number,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"total"?: number
                   }
                   Relationships: [
                     {
@@ -280,6 +490,24 @@ isOneToOne: false
       columns: ["pickup_location_id"]
 isOneToOne: false
       referencedRelation: "locations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "orders_pickup_slot_id_fkey"
+      columns: ["pickup_slot_id"]
+isOneToOne: false
+      referencedRelation: "pickup_slots"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "orders_preorder_campaign_id_fkey"
+      columns: ["preorder_campaign_id"]
+isOneToOne: false
+      referencedRelation: "preorder_campaigns"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "orders_promotion_id_fkey"
+      columns: ["promotion_id"]
+isOneToOne: false
+      referencedRelation: "promotions"
       referencedColumns: ["id"]
     }
                   ]
@@ -309,6 +537,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"pickup_slots": {
+                  Row: {
+                    "booked": number,"capacity": number,"ends_at": string,"id": string,"location_id": string,"starts_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "booked"?: number,"capacity": number,"ends_at": string,"id"?: string,"location_id": string,"starts_at": string
+                  }
+                  Update: {
+                    "booked"?: number,"capacity"?: number,"ends_at"?: string,"id"?: string,"location_id"?: string,"starts_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pickup_slots_location_id_fkey"
+      columns: ["location_id"]
+isOneToOne: false
+      referencedRelation: "locations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"point_ledger": {
                   Row: {
                     "created_at": string,"delta": number,"expires_at": string | null,"id": string,"kind": string,"member_id": string,"order_id": string | null,"reason": string,"remaining": number | null,"source_expires_at": string | null
@@ -335,19 +583,157 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"products": {
+                },"preorder_campaigns": {
                   Row: {
-                    "allergens": (string)[],"category": string,"created_at": string,"description": string,"heating": (string)[],"id": string,"image_url": string | null,"ingredients": (string)[],"is_active": boolean,"name": string,"net_weight_g": number | null,"nutrition": string,"price": number,"servings": string,"shelf_life_days": number | null,"slug": string,"status": string,"storage": string,"storage_type": string,"tone": string
+                    "closes_at": string,"created_at": string,"early_until": string | null,"id": string,"is_active": boolean,"opens_at": string,"pickup_from": string,"pickup_to": string,"title": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredients"?: (string)[],"is_active"?: boolean,"name": string,"net_weight_g"?: number | null,"nutrition"?: string,"price": number,"servings"?: string,"shelf_life_days"?: number | null,"slug": string,"status"?: string,"storage"?: string,"storage_type"?: string,"tone"?: string
+                    "closes_at": string,"created_at"?: string,"early_until"?: string | null,"id"?: string,"is_active"?: boolean,"opens_at": string,"pickup_from": string,"pickup_to": string,"title": string
                   }
                   Update: {
-                    "allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredients"?: (string)[],"is_active"?: boolean,"name"?: string,"net_weight_g"?: number | null,"nutrition"?: string,"price"?: number,"servings"?: string,"shelf_life_days"?: number | null,"slug"?: string,"status"?: string,"storage"?: string,"storage_type"?: string,"tone"?: string
+                    "closes_at"?: string,"created_at"?: string,"early_until"?: string | null,"id"?: string,"is_active"?: boolean,"opens_at"?: string,"pickup_from"?: string,"pickup_to"?: string,"title"?: string
                   }
                   Relationships: [
                     
+                  ]
+                },"preorder_items": {
+                  Row: {
+                    "campaign_id": string,"early_price": number | null,"product_id": string,"quota": number,"sold": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "campaign_id": string,"early_price"?: number | null,"product_id": string,"quota": number,"sold"?: number
+                  }
+                  Update: {
+                    "campaign_id"?: string,"early_price"?: number | null,"product_id"?: string,"quota"?: number,"sold"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "preorder_items_campaign_id_fkey"
+      columns: ["campaign_id"]
+isOneToOne: false
+      referencedRelation: "preorder_campaigns"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "preorder_items_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"product_reviews": {
+                  Row: {
+                    "author_label": string,"body": string,"created_at": string,"hidden_reason": string | null,"id": string,"is_hidden": boolean,"member_id": string,"order_id": string,"product_id": string,"rating": number,"replied_at": string | null,"reply": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_label"?: string,"body"?: string,"created_at"?: string,"hidden_reason"?: string | null,"id"?: string,"is_hidden"?: boolean,"member_id": string,"order_id": string,"product_id": string,"rating": number,"replied_at"?: string | null,"reply"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "author_label"?: string,"body"?: string,"created_at"?: string,"hidden_reason"?: string | null,"id"?: string,"is_hidden"?: boolean,"member_id"?: string,"order_id"?: string,"product_id"?: string,"rating"?: number,"replied_at"?: string | null,"reply"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "product_reviews_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "product_reviews_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "product_reviews_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"product_stock_settings": {
+                  Row: {
+                    "product_id": string,"safety_stock": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "product_id": string,"safety_stock"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "product_id"?: string,"safety_stock"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "product_stock_settings_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: true
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"products": {
+                  Row: {
+                    "additives": (string)[],"allergens": (string)[],"category": string,"created_at": string,"description": string,"diet_type": string,"food_business_reg_no": string,"heating": (string)[],"id": string,"image_url": string | null,"ingredient_origin": string,"ingredients": (string)[],"is_active": boolean,"liability_insurance_no": string,"made_in": string,"maker_address": string,"maker_name": string,"maker_phone": string,"name": string,"net_weight_g": number | null,"nutrition": string,"price": number,"servings": string,"shelf_life_days": number | null,"slug": string,"status": string,"storage": string,"storage_type": string,"tone": string,"product_label_missing": (string)[] | null
+                  }
+                  ComputedFields: "product_label_missing"
+                  Insert: {
+                    "additives"?: (string)[],"allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"diet_type"?: string,"food_business_reg_no"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredient_origin"?: string,"ingredients"?: (string)[],"is_active"?: boolean,"liability_insurance_no"?: string,"made_in"?: string,"maker_address"?: string,"maker_name"?: string,"maker_phone"?: string,"name": string,"net_weight_g"?: number | null,"nutrition"?: string,"price": number,"servings"?: string,"shelf_life_days"?: number | null,"slug": string,"status"?: string,"storage"?: string,"storage_type"?: string,"tone"?: string
+                  }
+                  Update: {
+                    "additives"?: (string)[],"allergens"?: (string)[],"category"?: string,"created_at"?: string,"description"?: string,"diet_type"?: string,"food_business_reg_no"?: string,"heating"?: (string)[],"id"?: string,"image_url"?: string | null,"ingredient_origin"?: string,"ingredients"?: (string)[],"is_active"?: boolean,"liability_insurance_no"?: string,"made_in"?: string,"maker_address"?: string,"maker_name"?: string,"maker_phone"?: string,"name"?: string,"net_weight_g"?: number | null,"nutrition"?: string,"price"?: number,"servings"?: string,"shelf_life_days"?: number | null,"slug"?: string,"status"?: string,"storage"?: string,"storage_type"?: string,"tone"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"promotions": {
+                  Row: {
+                    "category": string | null,"created_at": string,"ends_at": string,"gift_product_id": string | null,"gift_qty": number,"id": string,"is_active": boolean,"kind": string,"starts_at": string,"threshold": number,"title": string,"value": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "category"?: string | null,"created_at"?: string,"ends_at": string,"gift_product_id"?: string | null,"gift_qty"?: number,"id"?: string,"is_active"?: boolean,"kind": string,"starts_at"?: string,"threshold": number,"title": string,"value"?: number
+                  }
+                  Update: {
+                    "category"?: string | null,"created_at"?: string,"ends_at"?: string,"gift_product_id"?: string | null,"gift_qty"?: number,"id"?: string,"is_active"?: boolean,"kind"?: string,"starts_at"?: string,"threshold"?: number,"title"?: string,"value"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "promotions_gift_product_id_fkey"
+      columns: ["gift_product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"redemption_tickets": {
+                  Row: {
+                    "code": string,"created_at": string,"description": string,"ends_at": string,"id": string,"member_id": string,"starts_at": string,"status": string,"title": string,"used_at": string | null,"used_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"created_at"?: string,"description"?: string,"ends_at": string,"id"?: string,"member_id": string,"starts_at"?: string,"status"?: string,"title": string,"used_at"?: string | null,"used_by"?: string | null
+                  }
+                  Update: {
+                    "code"?: string,"created_at"?: string,"description"?: string,"ends_at"?: string,"id"?: string,"member_id"?: string,"starts_at"?: string,"status"?: string,"title"?: string,"used_at"?: string | null,"used_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "redemption_tickets_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "redemption_tickets_used_by_fkey"
+      columns: ["used_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"stock_adjustments": {
                   Row: {
@@ -372,6 +758,32 @@ isOneToOne: false
       columns: ["lot_id"]
 isOneToOne: false
       referencedRelation: "inventory_lots"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"stock_alerts": {
+                  Row: {
+                    "created_at": string,"expires_on": string | null,"id": string,"kind": string,"level": string,"lot_id": string | null,"lot_key": string,"product_id": string,"qty": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"expires_on"?: string | null,"id"?: string,"kind": string,"level": string,"lot_id"?: string | null,"lot_key"?: string,"product_id": string,"qty": number
+                  }
+                  Update: {
+                    "created_at"?: string,"expires_on"?: string | null,"id"?: string,"kind"?: string,"level"?: string,"lot_id"?: string | null,"lot_key"?: string,"product_id"?: string,"qty"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_alerts_lot_id_fkey"
+      columns: ["lot_id"]
+isOneToOne: false
+      referencedRelation: "inventory_lots"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_alerts_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
       referencedColumns: ["id"]
     }
                   ]
@@ -445,6 +857,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"trace_records": {
+                  Row: {
+                    "allergens": (string)[],"created_at": string,"document_name": string,"document_path": string,"document_type": string,"id": string,"lot_no": string,"origin": string,"product_id": string,"published": boolean,"published_at": string | null,"received_on": string,"supplier": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "allergens"?: (string)[],"created_at"?: string,"document_name": string,"document_path": string,"document_type": string,"id"?: string,"lot_no": string,"origin": string,"product_id": string,"published"?: boolean,"published_at"?: string | null,"received_on": string,"supplier": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "allergens"?: (string)[],"created_at"?: string,"document_name"?: string,"document_path"?: string,"document_type"?: string,"id"?: string,"lot_no"?: string,"origin"?: string,"product_id"?: string,"published"?: boolean,"published_at"?: string | null,"received_on"?: string,"supplier"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "trace_records_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "trace_records_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -462,10 +900,18 @@ isOneToOne: false
 "_apply_return_item":
 { Args: { "p_condition": string,"p_disposition": string,"p_lot": string,"p_order": Omit<Database["public"]['Tables']["orders"]['Row'], Database["public"]['Tables']["orders"]['ComputedFields']>,"p_product": string,"p_qty": number,"p_reason": string,"p_return": string }; Returns: undefined
                            },
+"_best_promotion":
+{ Args: { "p_items": Json,"p_location": string,"p_now": string }; Returns: {
+              "discount": number,"gift_product_id": string,"gift_qty": number,"promotion_id": string,"title": string
+            }[]
+                           },
 "_compute_order_quote":
 { Args: { "p_member_points": number,"p_subtotal": number,"p_use_points": boolean }; Returns: {
               "points_used": number,"total": number
             }[]
+                           },
+"_coupon_discount":
+{ Args: { "p_eligible": number,"p_kind": string,"p_max": number,"p_value": number }; Returns: number
                            },
 "_deduct_order_reservations":
 { Args: { "p_order_id": string }; Returns: undefined
@@ -473,8 +919,14 @@ isOneToOne: false
 "_expire_member_points":
 { Args: { "p_member": string,"p_now"?: string }; Returns: number
                            },
+"_free_at":
+{ Args: { "p_location": string,"p_product": string }; Returns: number
+                           },
 "_fulfill_paid_order":
 { Args: { "p_order_id": string }; Returns: undefined
+                           },
+"_gift_supply":
+{ Args: { "p_product": string }; Returns: number
                            },
 "_inventory_lot_availability":
 { Args: { "p_location": string,"p_product": string }; Returns: {
@@ -484,8 +936,16 @@ isOneToOne: false
 "_money_share":
 { Args: { "p_subtotal": number,"p_total": number,"p_value": number }; Returns: number
                            },
+"_new_ticket_code":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "_next_order_number":
 { Args: { "p_prefix"?: string }; Returns: string
+                           },
+"_order_invoice":
+{ Args: { "p_invoice": Json }; Returns: {
+              "carrier": string,"donation_code": string,"error": string,"invoice_type": string,"tax_id": string
+            }[]
                            },
 "_pickup_due_from":
 { Args: { "p_from": string }; Returns: string
@@ -499,8 +959,28 @@ isOneToOne: false
 "_refund_order_points":
 { Args: { "p_order": string,"p_points": number,"p_reason": string }; Returns: undefined
                            },
+"_release_coupon":
+{ Args: { "p_order": string }; Returns: undefined
+                           },
+"_release_slot":
+{ Args: { "p_order": string }; Returns: undefined
+                           },
 "_return_disposition_allowed":
 { Args: { "p_condition": string,"p_disposition": string,"p_storage_type": string }; Returns: boolean
+                           },
+"_review_author_label":
+{ Args: { "p_name": string }; Returns: string
+                           },
+"_slot_bookable":
+{ Args: { "p_now": string,"p_starts_at": string }; Returns: boolean
+                           },
+"_stock_alerts":
+{ Args: { "p_now": string }; Returns: {
+              "days_left": number,"expires_on": string,"kind": string,"level": string,"location_id": string,"lot_id": string,"lot_no": string,"product_id": string,"product_name": string,"qty": number,"safety_stock": number
+            }[]
+                           },
+"_tax_id_valid":
+{ Args: { "p_id": string }; Returns: boolean
                            },
 "adjust_stock":
 { Args: { "p_delta": number,"p_lot": string,"p_reason": string }; Returns: Json
@@ -508,11 +988,19 @@ isOneToOne: false
 "cancel_order":
 { Args: { "p_order": string }; Returns: Json
                            },
+"claim_notification_deliveries":
+{ Args: { "p_limit"?: number,"p_now"?: string }; Returns: {
+              "attempts": number,"id": string,"kind": string,"line_user_id": string,"order_id": string,"order_number": string
+            }[]
+                           },
 "confirm_payment":
 { Args: { "p_amount": number,"p_order": string }; Returns: Json
                            },
 "current_role_name":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"ensure_pickup_slots":
+{ Args: { "p_days"?: number,"p_now"?: string }; Returns: number
                            },
 "expire_points":
 { Args: { "p_now"?: string }; Returns: number
@@ -523,11 +1011,29 @@ isOneToOne: false
 "is_staff":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"issue_coupon":
+{ Args: { "p_coupon": Json,"p_phone"?: string }; Returns: Json
+                           },
+"issue_ticket":
+{ Args: { "p": Json,"p_phone"?: string }; Returns: Json
+                           },
+"log_chat_turn":
+{ Args: { "p_answer": string,"p_intent": string,"p_latency_ms": number,"p_member": string,"p_needs_followup": boolean,"p_question": string,"p_session": string,"p_tier": number }; Returns: string
+                           },
+"mark_chat_followed_up":
+{ Args: { "p_turn": string }; Returns: boolean
+                           },
 "mark_refund_paid":
 { Args: { "p_refund": string }; Returns: Json
                            },
+"moderate_review":
+{ Args: { "p_hidden": boolean,"p_id": string,"p_reason"?: string,"p_reply"?: string }; Returns: Json
+                           },
 "place_order":
-{ Args: { "p_lines": Json,"p_use_points": boolean }; Returns: Json
+{ Args: { "p_lines": Json,"p_options"?: Json,"p_use_points": boolean }; Returns: Json
+                           },
+"place_preorder":
+{ Args: { "p_campaign": string,"p_lines": Json,"p_options"?: Json,"p_pickup_on": string }; Returns: Json
                            },
 "process_pickup_deadlines":
 { Args: { "p_now"?: string }; Returns: Json
@@ -537,8 +1043,23 @@ isOneToOne: false
               "available": number,"location_id": string,"product_id": string
             }[]
                            },
+"product_label_missing":
+{ Args: { "p": Omit<Database["public"]['Tables']["products"]['Row'], Database["public"]['Tables']["products"]['ComputedFields']> }; Returns: (string)[]
+                           },
+"raise_stock_alerts":
+{ Args: { "p_now"?: string }; Returns: number
+                           },
+"record_notification_delivery":
+{ Args: { "p_error"?: string,"p_id": string,"p_now"?: string,"p_status": string }; Returns: string
+                           },
+"record_terms_consent":
+{ Args: { "p_order": string,"p_version": string }; Returns: boolean
+                           },
 "redeem_pickup":
 { Args: { "p_commit"?: boolean,"p_location": string,"p_token": string }; Returns: Json
+                           },
+"redeem_ticket":
+{ Args: { "p_code": string,"p_commit"?: boolean }; Returns: Json
                            },
 "register_return":
 { Args: { "p_lines": Json,"p_order": string,"p_reason": string,"p_request_key": string }; Returns: Json
@@ -548,6 +1069,41 @@ isOneToOne: false
                            },
 "remind_expiring_points":
 { Args: { "p_now"?: string }; Returns: number
+                           },
+"reschedule_pickup":
+{ Args: { "p_order": string,"p_slot": string }; Returns: Json
+                           },
+"retry_notification_delivery":
+{ Args: { "p_id": string }; Returns: Json
+                           },
+"save_addon_offer":
+{ Args: { "p_active": boolean,"p_max": number,"p_price": number,"p_slug": string }; Returns: Json
+                           },
+"save_preorder_campaign":
+{ Args: { "p": Json }; Returns: Json
+                           },
+"save_promotion":
+{ Args: { "p": Json }; Returns: Json
+                           },
+"save_trace_record":
+{ Args: { "p": Json }; Returns: Json
+                           },
+"set_gift_request_status":
+{ Args: { "p_number": string,"p_status": string }; Returns: Json
+                           },
+"set_safety_stock":
+{ Args: { "p_qty": number,"p_slug": string }; Returns: Json
+                           },
+"stock_alert_snapshot":
+{ Args: { "p_now"?: string }; Returns: {
+              "days_left": number,"expires_on": string,"kind": string,"level": string,"location_id": string,"lot_id": string,"lot_no": string,"product_id": string,"product_name": string,"qty": number,"safety_stock": number
+            }[]
+                           },
+"submit_gift_request":
+{ Args: { "p": Json }; Returns: Json
+                           },
+"submit_review":
+{ Args: { "p_body": string,"p_order": string,"p_product": string,"p_rating": number }; Returns: Json
                            }
           }
           Enums: {

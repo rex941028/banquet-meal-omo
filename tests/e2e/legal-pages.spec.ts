@@ -115,3 +115,18 @@ test('[US-11.2][AC-3] on a product page the 「問小約」 button drops back do
     expect(overlap, name).toBe(false);
   }
 });
+
+test('[US-11.2][AC-3] the 「問小約」 button shrinks to the avatar while scrolling down and comes back when scrolling up', async ({ page }) => {
+  await page.goto('/products');
+  await page.waitForLoadState('networkidle');
+  const chat = page.getByRole('button', { name: '開啟小約客服' });
+  await expect(chat.getByText('問小約')).toBeVisible();
+  // Reading down the menu: only the avatar is left, so it covers less of the cards.
+  await page.mouse.wheel(0, 600);
+  await expect(chat.getByText('問小約')).toBeHidden();
+  const small = (await chat.boundingBox())!;
+  expect(small.width).toBeLessThanOrEqual(60);
+  // Scrolling back up shows the label again.
+  await page.mouse.wheel(0, -300);
+  await expect(chat.getByText('問小約')).toBeVisible();
+});

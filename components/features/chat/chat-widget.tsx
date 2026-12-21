@@ -85,23 +85,44 @@ export function ChatWidget() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
-  // At the bottom of the page the button shrinks to the avatar, so it does not cover the footer links.
-  const [atFooter, setAtFooter] = useState(false);
+  // The button shrinks to the avatar while the member scrolls down (reading) and at
+  // the footer, so it covers as little of the page as possible; scrolling up or
+  // going back to the top shows 「問小約」 again.
+  const [compact, setCompact] = useState(false);
   useEffect(() => {
     const footer = document.querySelector('[data-site-footer]');
-    if (!footer) return;
     let frame = 0;
+    let lastY = window.scrollY;
+    let down = false;
+    let atFooter = false;
+    const update = () => setCompact(atFooter || (down && window.scrollY > 120));
     const check = () => {
       frame = 0;
-      setAtFooter(footer.getBoundingClientRect().top < window.innerHeight - 40);
+      const y = window.scrollY;
+      if (Math.abs(y - lastY) > 4) {
+        down = y > lastY;
+        lastY = y;
+      }
+      update();
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(check);
     };
-    check();
+    // An observer, not a one-off measure: the page can still grow after it loads (a streamed list), which moves the footer without a scroll.
+    const io = footer
+      ? new IntersectionObserver(
+          ([entry]) => {
+            atFooter = Boolean(entry?.isIntersecting);
+            update();
+          },
+          { rootMargin: '0px 0px -40px 0px' },
+        )
+      : null;
+    if (footer) io?.observe(footer);
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     return () => {
+      io?.disconnect();
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
       if (frame) cancelAnimationFrame(frame);
@@ -258,12 +279,12 @@ export function ChatWidget() {
           aria-label="開啟小約客服"
           className={cn(
             'fixed right-4 z-40 flex items-center gap-2 rounded-full bg-card py-1.5 pl-1.5 shadow-lg ring-1 ring-border hover:ring-primary md:right-6 md:bottom-6',
-            atFooter ? 'pr-1.5' : 'pr-4',
-            lifted && !atFooter ? 'bottom-[calc(150px+env(safe-area-inset-bottom))]' : 'bottom-[calc(72px+env(safe-area-inset-bottom))]',
+            compact ? 'pr-1.5' : 'pr-4',
+            lifted && !compact ? 'bottom-[calc(150px+env(safe-area-inset-bottom))]' : 'bottom-[calc(72px+env(safe-area-inset-bottom))]',
           )}
         >
           <Image src="/brand/cupid-avatar-sm-128.png" alt="" width={44} height={44} className="rounded-full" priority={false} />
-          {atFooter ? null : <span className="font-serif text-primary">問小約</span>}
+          {compact ? null : <span className="font-serif text-primary">問小約</span>}
         </button>
       ) : null}
     </div>

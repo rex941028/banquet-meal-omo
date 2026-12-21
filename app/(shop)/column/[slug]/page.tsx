@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { COLUMNS, getColumn } from '@/lib/content/columns';
+import { columnCover } from '@/lib/content/column-covers';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { SimpleMarkdown } from '@/components/common/simple-markdown';
 import { buttonClass } from '@/components/ui/button';
@@ -20,6 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ColumnPage({ params }: Props) {
   const article = getColumn((await params).slug);
   if (!article) notFound();
+  const cover = columnCover(article.slug);
   const next = COLUMNS[(COLUMNS.indexOf(article) + 1) % COLUMNS.length]!;
   return (
     <article className="mx-auto flex w-full max-w-2xl flex-col gap-6">
@@ -28,6 +30,10 @@ export default async function ColumnPage({ params }: Props) {
         <p className="font-serif text-primary">第 {article.n} 篇</p>
         <h1 className="text-[30px] leading-tight md:text-4xl">{article.title}</h1>
       </header>
+      {cover && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={cover} alt="" className="aspect-video w-full rounded-[32px] object-cover" />
+      )}
       <SimpleMarkdown source={article.body} />
       <div className="flex flex-col gap-3 rounded-[32px] bg-kraft p-5 md:flex-row md:items-center md:justify-between">
         <Link href={`/column/${next.slug}`} className="inline-flex min-h-11 items-center font-serif text-lg">

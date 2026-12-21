@@ -131,23 +131,36 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-11.2][AC-1]` 前台每頁頁尾與訂購說明頁顯示營業人資訊與 LINE 客服 | US-11.2（issue 待開） | `tests/e2e/legal-pages.spec.ts` |
 | `[US-11.2][AC-2]` 未提供的營業人資料顯示「待確認」 | US-11.2 | `tests/unit/operator.test.ts`、`tests/e2e/legal-pages.spec.ts` |
 | `[US-11.2][AC-3]` 375px 頁尾不被分頁列遮住；有電話時可點擊撥號 | US-11.2 | `tests/unit/operator.test.ts`、`tests/e2e/legal-pages.spec.ts` |
+| `[31.1][AC-2]` `[31.5][AC-1]` 低庫存標示、售完不能加入購物車 | #14、#26 | `tests/e2e/ac-shop.spec.ts` |
+| `[31.1][AC-1]` 訪客只看得到上架中的商品 | #14 | `supabase/tests/database/rls.test.sql` |
+| `[31.1][AC-3]` 舊頁面不能承諾已被別張訂單拿走的庫存 | #14 | `tests/unit/ac-gaps.test.ts` |
+| `[31.5][AC-2]` 超過庫存的訂單被拒絕，什麼都不建立 | #26 | `tests/unit/ac-gaps.test.ts` |
+| `[31.5][AC-3]` 最後一份不超賣（資料庫層） | #26 | `tests/unit/memory-repo.test.ts`、`supabase/tests/database/stock.test.sql` |
+| `[31.8][AC-3]` 改價或下架不影響已成立訂單的快照 | #38 | `tests/unit/ac-gaps.test.ts` |
+| `[US-02.2][AC-1]` 商品頁顯示完整食品標示與加熱方式 | #15 | `tests/e2e/ac-shop.spec.ts` |
+| `[US-02.2][AC-2]` 標示不完整的商品不開放購買 | #15 | `tests/e2e/ac-shop.spec.ts` |
+| `[US-02.2][AC-3]` 不存在或已下架的商品連結指回菜單 | #15 | `tests/e2e/ac-shop.spec.ts` |
+| `[US-02.3][AC-1]`～`[US-02.3][AC-3]` 購物車數量、小計重新整理後保留；不能超過庫存、0 刪除；清空後顯示空購物車與回菜單連結 | #16 | `tests/e2e/ac-shop.spec.ts` |
+| `[3.3][AC-2]` `[3.3][AC-3]` 沒有訂單的空狀態；訪客要登入、不能看別人的訂單 | #22 | `tests/e2e/ac-shop.spec.ts` |
+| `[US-04.1][AC-2]` `[US-04.1][AC-3]` 手機或驗證碼格式錯誤不能登入；登出後會員頁要重新登入 | #21 | `tests/e2e/ac-shop.spec.ts` |
+| `[1.2][AC-1]` 各角色進入自己的後台頁面 | #56 | `tests/e2e/ac-shop.spec.ts` |
+| `[1.2][AC-3]` 只有店員能確認入帳 | #56 | `tests/unit/memory-repo.test.ts`、`supabase/tests/database/stock.test.sql` |
+| `[32.2][AC-1]` `[32.2][AC-2]` 正確取貨碼在正確門市開啟取貨；無效碼、未付款、錯門市被拒絕且不改資料 | #39 | `tests/unit/ac-gaps.test.ts`、`tests/e2e/ac-shop.spec.ts` |
+| `[32.3][AC-1]` 確認入帳發一組綁定訂單與門市的取貨碼並通知會員 | #40 | `tests/unit/ac-gaps.test.ts`、`supabase/tests/database/stock.test.sql` |
+| `[32.3][AC-3]` 未確認或已取消的訂單沒有可用取貨碼；金額不符的確認被拒絕 | #40 | `tests/unit/ac-gaps.test.ts`、`tests/unit/memory-repo.test.ts`、`supabase/tests/database/stock.test.sql` |
+| `[US-04.4][AC-1]` 每付 NT$100 得 1 點 | #24 | `tests/unit/money.test.ts` |
+| `[31.2][AC-1]` `[31.2][AC-2]` `[31.3][AC-1]` `[31.3][AC-3]` `[32.2][AC-3]` `[32.3][AC-2]` `[US-04.4][AC-2]` 下單、逾期釋放、入帳、取貨扣庫存（資料庫層） | #17、#20、#39、#40、#24 | `supabase/tests/database/stock.test.sql` |
 
 ## 尚未對應到 AC（需補 AC 或歸類為領域規則）
 
 | 測試 | 建議 |
 | :--- | :--- |
-| `earns 1 point per NT$100 paid` | 在 #23（US-04.3）補一條累點 AC |
 | `rejects non-integer prices…`、`formatTWD` | 專案憲法「金額為整數」的領域規則測試，維持現名 |
-| `rejects a confirmation whose amount differs from the order`、`only staff can confirm a transfer` | 在 #40（32.3）補「金額不符」「非店員」的異常 AC |
 | `mobile-ux.spec.ts`（375px、44px 觸控、後台選單不換行） | 非功能需求（ARCHITECTURE §6），維持現名 |
 | `checkout stepper position`（結帳步驟條位置） | 介面導覽提示，無對應 AC，維持現名 |
 | `related products (你可能也喜歡)`（`tests/unit/related-products.test.ts`）、`the product page suggests other dishes…`（`tests/e2e/product-page.spec.ts`） | 商品推薦目前沒有 User Story，建議新增一則「顧客在商品頁看到搭配推薦」後補上 AC 編號 |
-| `supabase/tests/database/*.sql`（pgTAP） | 斷言描述尚未標 AC，之後改動時再補 |
+| `supabase/tests/database/*.sql`（pgTAP） | `stock.test.sql` 已標 AC；其他檔案的斷言描述之後改動時再補 |
 
 ## 尚無測試的 AC（P0 優先）
 
-- #14 `[31.1]` AC-1～AC-3（列表與庫存顯示）
-- #16 `[US-02.3]` 購物車 AC-1～AC-3
-- #15 `[US-02.2]` 商品頁食品標示 AC-3（AC-1 只有資料層測試，商品頁畫面尚無 E2E）
-- #26 `[31.5]` AC-1、AC-2（前端禁用與後端二次驗證）
-- #39 `[32.2]` AC-1、AC-2；#40 `[32.3]` AC-1、AC-3
+- 目前沒有。#14、#15、#16、#26、#39、#40 的 P0 驗收條件都已由 #75 補上測試。

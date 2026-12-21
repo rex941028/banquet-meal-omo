@@ -50,7 +50,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
     return (
       <>
         {reorder ? <ReorderNotice notice={reorder} /> : null}
-        <EmptyState title="購物車是空的" body="回到商品列表，把喜歡的菜帶回家。" actionHref="/" actionLabel="回到首頁" />
+        <EmptyState title="購物車是空的" body="回到商品列表，把喜歡的菜帶回家。" actionHref="/products" actionLabel="看菜單" />
       </>
     );
   }

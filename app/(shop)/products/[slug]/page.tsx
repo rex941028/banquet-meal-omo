@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { closesIn } from '@/lib/preorders/rules';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getRepo } from '@/lib/data';
@@ -13,6 +14,7 @@ import { Card, CardTitle } from '@/components/ui/card';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { StockBadge } from '@/components/features/catalog/stock-badge';
 import { RelatedProducts } from '@/components/features/catalog/related-products';
+import { ProductReviews } from '@/components/features/reviews/product-reviews';
 import { relatedProducts } from '@/lib/recommend/related';
 import { coPurchasesFor } from '@/lib/recommend/source';
 
@@ -27,7 +29,8 @@ export default async function ProductPage({ params }: Props) {
   const { slug } = await params;
   const [product, cart, menu] = await Promise.all([getRepo().getProduct(slug), readCart(), getRepo().listProducts()]);
   if (!product || !product.isActive) notFound();
-  const related = relatedProducts(product, menu, await coPurchasesFor(product.id));
+  const [coPurchases, reviews] = await Promise.all([coPurchasesFor(product.id), getRepo().listReviews({ productId: product.id })]);
+  const related = relatedProducts(product, menu, coPurchases);
   const inCart = cart.find((l) => l.slug === slug)?.qty ?? 0;
   const atMax = inCart >= product.available;
 
@@ -48,6 +51,18 @@ export default async function ProductPage({ params }: Props) {
             <StockBadge available={product.available} />
           </p>
         </div>
+
+        {product.preorder ? (
+          <Card aria-label="預購">
+            <CardTitle>{product.preorder.title}</CardTitle>
+            <p className="text-[15px]">
+              {closesIn(product.preorder.closesAt, new Date())}・{product.preorder.remaining > 0 ? `預購剩 ${product.preorder.remaining} 份` : '預購已額滿'}
+            </p>
+            <Link href={`/preorder/${product.preorder.campaignId}`} className="font-bold">
+              {product.preorder.remaining > 0 ? '選取貨日預購' : '看預購檔期'}
+            </Link>
+          </Card>
+        ) : null}
 
         {product.bundleItems ? (
           <Card aria-label="組合內容">
@@ -132,6 +147,7 @@ export default async function ProductPage({ params }: Props) {
         </StickyActionBar>
       </div>
     </article>
+    <ProductReviews slug={product.slug} reviews={reviews} />
     <RelatedProducts items={related} />
     </>
   );

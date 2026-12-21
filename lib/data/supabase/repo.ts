@@ -1,10 +1,13 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
+  ProductReview,
+  RedemptionTicket,
   ChatTurn,
   Coupon,
   Promotion,
   AddonOffer,
+  PreorderCampaign,
   InventoryLot,
   Location,
   Member,
@@ -25,6 +28,10 @@ import type {
   StockAdjustment,
 } from '@/types/domain';
 import type {
+  SubmitReviewResult,
+  TicketLookup,
+  IssueTicketResult,
+  PlacePreorderResult,
   CancelOrderResult,
   CommitResult,
   CreateOrderResult,
@@ -55,7 +62,43 @@ const TRACE_BUCKET = 'trace-docs';
 
 type Row = Record<string, unknown>;
 
-const ORDER_SELECT = '*, order_items(product_id, name, qty, unit_price, components, addon_qty), order_gifts(product_id, name, qty), pickup_slots(id, starts_at, ends_at)';
+const ORDER_SELECT = '*, order_items(product_id, name, qty, unit_price, components, addon_qty), order_gifts(product_id, name, qty), pickup_slots(id, starts_at, ends_at), preorder_campaigns(title)';
+
+function toTicket(r: Row): RedemptionTicket {
+  return {
+    id: r.id as string,
+    memberId: r.member_id as string,
+    code: r.code as string,
+    title: r.title as string,
+    description: r.description as string,
+    startsAt: r.starts_at as string,
+    endsAt: r.ends_at as string,
+    status: r.status as RedemptionTicket['status'],
+    usedAt: (r.used_at as string | null) ?? null,
+    createdAt: r.created_at as string,
+  };
+}
+
+function toReview(r: Row): ProductReview {
+  const p = (r.products as Row | null) ?? null;
+  return {
+    id: r.id as string,
+    orderId: r.order_id as string,
+    productId: r.product_id as string,
+    productSlug: (p?.slug as string | undefined) ?? '',
+    productName: (p?.name as string | undefined) ?? '',
+    memberId: r.member_id as string,
+    authorLabel: r.author_label as string,
+    rating: r.rating as number,
+    body: r.body as string,
+    isHidden: r.is_hidden as boolean,
+    hiddenReason: (r.hidden_reason as string | null) ?? null,
+    reply: (r.reply as string | null) ?? null,
+    repliedAt: (r.replied_at as string | null) ?? null,
+    createdAt: r.created_at as string,
+    updatedAt: r.updated_at as string,
+  };
+}
 
 function toCoupon(r: Row): Coupon {
   return {
@@ -72,6 +115,33 @@ function toCoupon(r: Row): Coupon {
     isActive: r.is_active as boolean,
   };
 }
+
+function toCampaign(r: Row): PreorderCampaign {
+  return {
+    id: r.id as string,
+    title: r.title as string,
+    opensAt: r.opens_at as string,
+    closesAt: r.closes_at as string,
+    earlyUntil: (r.early_until as string | null) ?? null,
+    pickupFrom: r.pickup_from as string,
+    pickupTo: r.pickup_to as string,
+    isActive: r.is_active as boolean,
+    items: ((r.preorder_items as Row[] | undefined) ?? []).map((i) => {
+      const p = (i.products as Row | null) ?? {};
+      return {
+        productId: i.product_id as string,
+        slug: p.slug as string,
+        name: p.name as string,
+        price: p.price as number,
+        earlyPrice: (i.early_price as number | null) ?? null,
+        quota: i.quota as number,
+        sold: i.sold as number,
+      };
+    }),
+  };
+}
+
+const CAMPAIGN_SELECT = '*, preorder_items(product_id, early_price, quota, sold, products(slug, name, price))';
 
 function toPromotion(r: Row): Promotion {
   const gift = (r.products as Row | null | undefined) ?? null;
@@ -184,6 +254,13 @@ function toOrder(r: Row): Order {
     promotionTitle: (r.promotion_title as string | null) ?? null,
     promotionDiscount: (r.promotion_discount as number | null) ?? 0,
     addonDiscount: (r.addon_discount as number | null) ?? 0,
+    preorder: r.preorder_campaign_id
+      ? {
+          campaignId: r.preorder_campaign_id as string,
+          title: ((r.preorder_campaigns as Row | null)?.title as string | undefined) ?? '',
+          pickupOn: r.preorder_pickup_on as string,
+        }
+      : null,
     gifts: ((r.order_gifts as Row[] | undefined) ?? []).map((g) => ({ productId: g.product_id as string, name: g.name as string, qty: g.qty as number })),
     discount: (r.discount as number | null) ?? 0,
     total: r.total as number,
@@ -239,6 +316,23 @@ function toMember(r: Row): Member {
   };
 }
 
+/** One row of stock_alert_snapshot / _stock_alerts (30.3). */
+function toStockAlert(r: Row): StockAlert {
+  return {
+    kind: r.kind as StockAlert['kind'],
+    level: r.level as StockAlert['level'],
+    productId: r.product_id as string,
+    productName: r.product_name as string,
+    lotId: (r.lot_id as string | null) ?? null,
+    lotNo: (r.lot_no as string | null) ?? null,
+    locationId: (r.location_id as string | null) ?? null,
+    qty: r.qty as number,
+    safetyStock: (r.safety_stock as number | null) ?? null,
+    expiresOn: (r.expires_on as string | null) ?? null,
+    daysLeft: (r.days_left as number | null) ?? null,
+  };
+}
+
 function must<T>(res: { data: T | null; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
   return res.data as T;
@@ -247,6 +341,8 @@ function must<T>(res: { data: T | null; error: { message: string } | null }): T 
 async function withStock(sb: SupabaseClient, products: Product[]): Promise<ProductWithStock[]> {
   const avail = must(await sb.rpc('product_availability')) as Row[];
   const parts = must(await sb.from('bundle_items').select('bundle_id, product_id, qty, products!bundle_items_product_id_fkey(slug, name)')) as Row[];
+  const now = new Date().toISOString();
+  const open = (must(await sb.from('preorder_campaigns').select(CAMPAIGN_SELECT).eq('is_active', true).lte('opens_at', now).gt('closes_at', now)) as Row[]).map(toCampaign);
   const storeId = resolveStoreLocationId();
   return products.map((p) => {
     const byLoc: Record<string, number> = {};
@@ -259,7 +355,10 @@ async function withStock(sb: SupabaseClient, products: Product[]): Promise<Produ
         })
       : undefined;
     // Shoppers can only buy what sits in the pickup store.
-    return { ...p, availableByLocation: byLoc, available: byLoc[storeId] ?? 0, ...(bundleItems ? { bundleItems } : {}) };
+    const c = open.find((x) => x.items.some((i) => i.productId === p.id));
+    const item = c?.items.find((i) => i.productId === p.id);
+    const preorder = c && item ? { campaignId: c.id, title: c.title, closesAt: c.closesAt, remaining: Math.max(item.quota - item.sold, 0) } : undefined;
+    return { ...p, availableByLocation: byLoc, available: byLoc[storeId] ?? 0, ...(bundleItems ? { bundleItems } : {}), ...(preorder ? { preorder } : {}) };
   });
 }
 
@@ -372,22 +471,7 @@ export const supabaseRepo: Repo = {
   async listStockAlerts(now = new Date()) {
     // Runs as the signed-in staff member; stock_alert_snapshot checks the role.
     const sb = await createServerSupabase();
-    const rows = must(await sb.rpc('stock_alert_snapshot', { p_now: now.toISOString() })) as Row[];
-    return rows.map(
-      (r): StockAlert => ({
-        kind: r.kind as StockAlert['kind'],
-        level: r.level as StockAlert['level'],
-        productId: r.product_id as string,
-        productName: r.product_name as string,
-        lotId: (r.lot_id as string | null) ?? null,
-        lotNo: (r.lot_no as string | null) ?? null,
-        locationId: (r.location_id as string | null) ?? null,
-        qty: r.qty as number,
-        safetyStock: (r.safety_stock as number | null) ?? null,
-        expiresOn: (r.expires_on as string | null) ?? null,
-        daysLeft: (r.days_left as number | null) ?? null,
-      }),
-    );
+    return (must(await sb.rpc('stock_alert_snapshot', { p_now: now.toISOString() })) as Row[]).map(toStockAlert);
   },
 
   async raiseStockAlerts(now = new Date()) {
@@ -634,6 +718,58 @@ export const supabaseRepo: Repo = {
     return must(res) as NotificationDelivery['status'] | 'not_found';
   },
 
+  async listMemberTickets(memberId) {
+    // RLS limits the rows to the signed-in member (or staff).
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('redemption_tickets').select('*').eq('member_id', memberId).order('created_at', { ascending: false })) as Row[];
+    return rows.map(toTicket);
+  },
+
+  async redeemTicket(code, _staffId, commit): Promise<TicketLookup> {
+    // Runs as the signed-in staff member; redeem_ticket checks the role and uses the ticket once.
+    const sb = await createServerSupabase();
+    const res = must(await sb.rpc('redeem_ticket', { p_code: code, p_commit: commit })) as Row;
+    if (res.status === 'not_found') return { status: 'not_found' };
+    return { status: res.status as Exclude<TicketLookup['status'], 'not_found'>, ticket: toTicket(res.ticket as Row), memberName: (res.member_name as string) ?? '' };
+  },
+
+  async issueTicket(input): Promise<IssueTicketResult> {
+    // Runs as the signed-in admin; issue_ticket checks the role itself.
+    const sb = await createServerSupabase();
+    const res = must(
+      await sb.rpc('issue_ticket', { p: { title: input.title, description: input.description, ends_at: input.endsAt }, p_phone: input.phone || null }),
+    ) as Row;
+    return res.ok ? { ok: true, issued: res.issued as number } : { ok: false, message: res.message as string };
+  },
+
+  async listReviews(filter = {}) {
+    // RLS: everyone reads visible reviews; the author and staff also read hidden ones.
+    const sb = await createServerSupabase();
+    let q = sb.from('product_reviews').select('*, products(slug, name)').order('created_at', { ascending: false }).limit(filter.limit ?? 200);
+    if (!filter.includeHidden) q = q.eq('is_hidden', false);
+    if (filter.productId) q = q.eq('product_id', filter.productId);
+    if (filter.orderId) q = q.eq('order_id', filter.orderId);
+    if (filter.memberId) q = q.eq('member_id', filter.memberId);
+    return (must(await q) as Row[]).map(toReview);
+  },
+
+  async submitReview(input): Promise<SubmitReviewResult> {
+    // Runs as the signed-in member; submit_review takes the member from auth.uid(), not from input.
+    const sb = await createServerSupabase();
+    const res = must(
+      await sb.rpc('submit_review', { p_order: input.orderId, p_product: input.productId, p_rating: input.rating, p_body: input.body }),
+    ) as Row;
+    if (!res.ok) return { ok: false, code: res.code as Extract<SubmitReviewResult, { ok: false }>['code'], message: res.message as string };
+    return { ok: true, id: res.id as string, created: res.created as boolean };
+  },
+
+  async moderateReview(input) {
+    // Runs as the signed-in staff member; moderate_review checks the role itself.
+    const sb = await createServerSupabase();
+    const res = must(await sb.rpc('moderate_review', { p_id: input.id, p_hidden: input.hidden, p_reason: input.reason, p_reply: input.reply })) as Row;
+    return res.ok ? { ok: true } : { ok: false, message: res.message as string };
+  },
+
   async listMemberCoupons(memberId) {
     // RLS limits the rows to the signed-in member (or staff).
     const sb = await createServerSupabase();
@@ -682,6 +818,70 @@ export const supabaseRepo: Repo = {
       const mine = held.filter((h) => h.coupon_id === r.id);
       return { coupon: toCoupon(r), issued: mine.length, used: mine.filter((h) => h.status === 'used').length };
     });
+  },
+
+  async listPreorderCampaigns(opts) {
+    const sb = await createServerSupabase();
+    let q = sb.from('preorder_campaigns').select(CAMPAIGN_SELECT).order('closes_at', { ascending: false });
+    if (!opts?.all) q = q.eq('is_active', true);
+    return (must(await q) as Row[]).map(toCampaign);
+  },
+
+  async getPreorderCampaign(id) {
+    const sb = await createServerSupabase();
+    const { data } = await sb.from('preorder_campaigns').select(CAMPAIGN_SELECT).eq('id', id).eq('is_active', true).maybeSingle();
+    return data ? toCampaign(data as Row) : null;
+  },
+
+  async placePreorder(input) {
+    const sb = await createServerSupabase();
+    const res = must(
+      await sb.rpc('place_preorder', {
+        p_campaign: input.campaignId,
+        p_lines: input.lines,
+        p_pickup_on: input.pickupOn,
+        p_options: { invoice: input.invoice ?? { type: 'member' } },
+      }),
+    ) as Row;
+    if (!res.ok) {
+      return {
+        ok: false,
+        code: res.code as Extract<PlacePreorderResult, { ok: false }>['code'],
+        message: res.message as string,
+        slug: (res.slug as string | undefined) ?? undefined,
+        remaining: (res.remaining as number | undefined) ?? undefined,
+      };
+    }
+    if (input.termsVersion) {
+      must(await sb.rpc('record_terms_consent', { p_order: res.order_id, p_version: input.termsVersion }));
+    }
+    const order = await orderById(sb, res.order_id as string);
+    if (!order) throw new Error('Order created but not readable');
+    return { ok: true, order };
+  },
+
+  async savePreorderCampaign(input) {
+    const sb = await createServerSupabase();
+    const res = must(
+      await sb.rpc('save_preorder_campaign', {
+        p: {
+          title: input.title,
+          opens_at: input.opensAt,
+          closes_at: input.closesAt,
+          early_until: input.earlyUntil ?? '',
+          pickup_from: input.pickupFrom,
+          pickup_to: input.pickupTo,
+          items: input.items.map((i) => ({ slug: i.slug, early_price: i.earlyPrice ?? '', quota: i.quota })),
+        },
+      }),
+    ) as Row;
+    return res.ok ? { ok: true, id: res.id as string } : { ok: false, message: res.message as string };
+  },
+
+  async setPreorderActive(id, active) {
+    const sb = await createServerSupabase();
+    const res = must(await sb.rpc('save_preorder_campaign', { p: { id, is_active: active } })) as Row;
+    return res.ok ? { ok: true } : { ok: false, message: res.message as string };
   },
 
   async listAddonOffers(opts) {
@@ -1062,6 +1262,9 @@ export const supabaseRepo: Repo = {
       sb.from('order_returns').select('id, order_id, created_at, order_return_items(product_id, qty)').gte('created_at', sinceIso).limit(LIMIT),
       sb.from('order_refunds').select('*, orders(number)').is('refunded_at', null),
     ]);
+    // 30.3 alerts: staff go through stock_alert_snapshot (checks the role); the
+    // token-protected API has no signed-in user, so the service role reads _stock_alerts.
+    const alerts = await sb.rpc(opts.asService ? '_stock_alerts' : 'stock_alert_snapshot', { p_now: new Date().toISOString() });
     // chat_turns arrives with #76's migration; a missing table just means no follow-ups.
     const chat = await sb.from('chat_turns').select('id', { count: 'exact', head: true }).eq('needs_followup', true).is('followed_up_at', null);
     return {
@@ -1098,6 +1301,7 @@ export const supabaseRepo: Repo = {
         createdAt: r.created_at as string,
       })),
       openChatFollowups: chat.error ? 0 : (chat.count ?? 0),
+      stockAlerts: (must(alerts) as Row[]).map(toStockAlert),
     };
   },
 

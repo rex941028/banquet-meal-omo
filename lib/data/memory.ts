@@ -4,6 +4,7 @@ import type {
   ChatTurn,
   Coupon,
   Promotion,
+  PreorderCampaign,
   InventoryLot,
   Location,
   Member,
@@ -22,6 +23,8 @@ import type {
   Refund,
   ReturnRecord,
   StockAdjustment,
+  ProductReview,
+  RedemptionTicket,
 } from '@/types/domain';
 import type {
   CancelOrderResult,
@@ -41,6 +44,9 @@ import type {
   TraceDocument,
   RetryDeliveryResult,
   ReturnableOrder,
+  SubmitReviewResult,
+  TicketLookup,
+  IssueTicketResult,
 } from '@/types/contracts';
 import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
 import { isLabelComplete } from '@/lib/products/label';
@@ -51,14 +57,17 @@ import { checkInvoice } from '@/lib/orders/invoice';
 import { checkTraceDocument, normalizeLot, taipeiToday, type TraceDocType } from '@/lib/trace/rules';
 import { bestPromotion, type PromoLine } from '@/lib/promotions/rules';
 import { addonSplit, bundleAvailable } from '@/lib/bundles/rules';
+import { campaignState, preorderPrice, remaining as preorderLeft, validPickupDate } from '@/lib/preorders/rules';
 import { DEFAULT_SAFETY_STOCK, daysUntil, lotExpired, lotLevel, stockLevel, type StockAlert } from '@/lib/inventory/alerts';
 import { afterFailure, CLAIM_LEASE_MIN, NOT_LINKED } from '@/lib/notifications/delivery';
 import { SLOT_CAPACITY, slotBookable, slotDayEnd, slotTimes } from '@/lib/orders/pickup-slots';
 import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/rules';
-import { DEMO_MEMBERS, SEED_GIFT_SETTINGS, SEED_LOCATIONS, SEED_PRODUCTS, SEED_ADDONS, SEED_BUNDLES, seedCoupons, seedLots, seedPromotions } from './seed';
+import { DEMO_MEMBERS, SEED_GIFT_SETTINGS, SEED_LOCATIONS, SEED_PRODUCTS, SEED_ADDONS, SEED_BUNDLES, seedCoupons, seedLots, seedPreorders, seedPromotions, seedTickets } from './seed';
 import { checkGiftContact, checkGiftDate, checkGiftQty, giftOrderable, taipeiDate } from '@/lib/gifts/rules';
 import { couponBlock, couponDiscount, eligibleAmount, COUPON_BLOCK_LABEL } from '@/lib/coupons/rules';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
+import { normalizeTicketCode, ticketState } from '@/lib/wallet/wallet';
+import { authorLabel, canReview, checkReviewInput, HIDE_REASON_MAX_LENGTH, REPLY_MAX_LENGTH, REVIEW_ERROR } from '@/lib/reviews/rules';
 import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo, StockAlertLogEntry } from './repo';
 import type { AnalyticsSource, TableStat } from '@/types/analytics';
 import { demoHistory } from '@/lib/analytics/demo-history';
@@ -118,6 +127,7 @@ interface Store {
   coupons: Coupon[];
   memberCoupons: CouponRow[];
   promotions: Promotion[];
+  preorders: (Omit<PreorderCampaign, 'items'> & { items: { productId: string; earlyPrice: number | null; quota: number; sold: number }[] })[];
   bundles: { bundleId: string; productId: string; qty: number }[];
   addons: { productId: string; addonPrice: number; maxQty: number; isActive: boolean }[];
   deliveries: DeliveryRow[];
@@ -125,6 +135,8 @@ interface Store {
   alertLog: (StockAlertLogEntry & { key: string })[];
   giftSettings: { productId: string; minOrderQty: number; leadDays: number }[];
   giftRequests: (GiftRequest & { requestKey: string; productId: string; memberId: string | null })[];
+  reviews: Omit<ProductReview, 'productSlug' | 'productName'>[];
+  tickets: (RedemptionTicket & { usedBy: string | null })[];
   traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
 }
 
@@ -156,7 +168,13 @@ function createStore(): Store {
     }),
     giftRequests: [],
     traces: [],
+    reviews: [],
+    tickets: seedTickets().map((t) => ({ ...t, usedBy: null })),
     coupons: seedCoupons(),
+    preorders: seedPreorders().map((c) => ({
+      ...c,
+      items: c.items.map((i) => ({ productId: SEED_PRODUCTS.find((p) => p.slug === i.slug)!.id, earlyPrice: i.earlyPrice, quota: i.quota, sold: 0 })),
+    })),
     bundles: SEED_BUNDLES.flatMap((b) =>
       b.items.map((i) => ({ bundleId: b.id, productId: SEED_PRODUCTS.find((p) => p.slug === i.slug)!.id, qty: i.qty })),
     ),
@@ -175,6 +193,13 @@ function createStore(): Store {
       usedAt: null,
     })),
   };
+}
+
+/** A ticket as members and staff see it (without who redeemed it). */
+function publicTicket(t: RedemptionTicket & { usedBy: string | null }): RedemptionTicket {
+  const copy: Partial<typeof t> = structuredClone(t);
+  delete copy.usedBy;
+  return copy as RedemptionTicket;
 }
 
 function seedCredit(memberId: string, delta: number, earnedAt: Date): PointEntry {
@@ -359,6 +384,36 @@ function unreservedQty(s: Store, lot: InventoryLot): number {
   return lot.qty - reservedQty(s, lot.id);
 }
 
+/** US-12.1: the open campaign selling this product, for the menu badge. */
+function preorderBadge(s: Store, productId: string): { preorder?: NonNullable<ProductWithStock['preorder']> } {
+  const now = new Date();
+  for (const c of s.preorders) {
+    const item = c.items.find((i) => i.productId === productId);
+    if (item && campaignState(c, now) === 'open') return { preorder: { campaignId: c.id, title: c.title, closesAt: c.closesAt, remaining: preorderLeft(item) } };
+  }
+  return {};
+}
+
+function toCampaign(s: Store, c: Store['preorders'][number]): PreorderCampaign {
+  return clone({
+    ...c,
+    items: c.items.map((i) => {
+      const p = s.products.find((x) => x.id === i.productId)!;
+      return { productId: p.id, slug: p.slug, name: p.name, price: p.price, earlyPrice: i.earlyPrice, quota: i.quota, sold: i.sold };
+    }),
+  });
+}
+
+/** Mirrors _release_preorder_quota. */
+function releasePreorder(s: Store, order: Order): void {
+  if (!order.preorder) return;
+  const c = s.preorders.find((x) => x.id === order.preorder!.campaignId);
+  for (const i of order.items) {
+    const item = c?.items.find((x) => x.productId === i.productId);
+    if (item) item.sold = Math.max(item.sold - i.qty, 0);
+  }
+}
+
 function bundleParts(s: Store, productId: string) {
   return s.bundles.filter((b) => b.bundleId === productId);
 }
@@ -384,6 +439,7 @@ function withStock(s: Store, p: Product): ProductWithStock {
     available: byLoc[resolveStoreLocationId(s.locations)] ?? 0,
     availableByLocation: byLoc,
     ...(bundleItems.length ? { bundleItems } : {}),
+    ...preorderBadge(s, p.id),
   };
 }
 
@@ -596,6 +652,7 @@ function release(s: Store, order: Order, now: Date): void {
   order.status = 'cancelled';
   releaseSlot(s, order);
   releaseCoupon(s, order);
+  releasePreorder(s, order);
   refundOrderPoints(s, order, order.pointsUsed, `訂單 ${order.number} 未付款，退回折抵點數`, now);
 }
 
@@ -637,7 +694,9 @@ function fulfillPaidOrder(s: Store, order: Order): void {
   order.expiresAt = null;
   const rule = pickupDueFrom(new Date());
   const slotEnd = order.pickupSlot ? slotDayEnd(order.pickupSlot.endsAt) : rule;
-  order.pickupDueAt = new Date(Math.max(rule.getTime(), slotEnd.getTime())).toISOString();
+  // US-12.1: a preorder's window starts on its pickup date.
+  const preorderDue = order.preorder ? pickupDueFrom(new Date(`${order.preorder.pickupOn}T00:00:00+08:00`)) : rule;
+  order.pickupDueAt = new Date(Math.max(rule.getTime(), slotEnd.getTime(), preorderDue.getTime())).toISOString();
   order.status = 'ready_for_pickup';
   order.pickupToken = uniquePickupToken(s);
   if (order.memberId) {
@@ -863,6 +922,7 @@ export const memoryRepo: Repo = {
     order.status = 'cancelled';
     releaseSlot(s, order);
     releaseCoupon(s, order);
+    releasePreorder(s, order);
     refundOrderPoints(s, order, order.pointsUsed, `訂單 ${order.number} 取消，退回折抵點數`, new Date());
     return { ok: true, alreadyCancelled: false };
   },
@@ -1154,6 +1214,137 @@ export const memoryRepo: Repo = {
     return d.status;
   },
 
+  async listMemberTickets(memberId) {
+    const s = db();
+    return s.tickets
+      .filter((t) => t.memberId === memberId)
+      .map((t) => publicTicket(t))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+
+  async redeemTicket(code, staffId, commit): Promise<TicketLookup> {
+    const s = db();
+    const staff = s.members.find((m) => m.id === staffId);
+    // Mirrors redeem_ticket: store staff and admins only.
+    if (!staff || staff.role === 'customer') throw new Error('forbidden');
+    const normalized = normalizeTicketCode(code);
+    const t = normalized ? s.tickets.find((x) => x.code === normalized) : undefined;
+    if (!t) return { status: 'not_found' };
+    const { state } = ticketState(t, new Date());
+    const status = state === 'used' ? 'already' : state === 'upcoming' ? 'not_started' : state === 'invalid' ? 'expired' : 'ok';
+    if (status === 'ok' && commit) Object.assign(t, { status: 'used', usedAt: new Date().toISOString(), usedBy: staffId });
+    return { status, ticket: publicTicket(t), memberName: s.members.find((m) => m.id === t.memberId)?.displayName ?? '' };
+  },
+
+  async issueTicket(input): Promise<IssueTicketResult> {
+    const s = db();
+    const admin = s.members.find((m) => m.id === input.staffId);
+    // Mirrors issue_ticket: admins only.
+    if (!admin || admin.role !== 'admin') throw new Error('forbidden');
+    const title = input.title.trim();
+    const description = input.description.trim();
+    if ([...title].length < 1 || [...title].length > 40 || [...description].length > 200) return { ok: false, message: '名稱 1～40 字、說明最多 200 字' };
+    const now = new Date();
+    const ends = new Date(input.endsAt);
+    if (Number.isNaN(ends.getTime()) || ends <= now) return { ok: false, message: '到期時間要晚於現在與開始時間' };
+    const phone = input.phone?.trim();
+    const to = s.members.filter((m) => m.role === 'customer' && (!phone || m.phone === phone));
+    if (to.length === 0) return { ok: false, message: '找不到這個手機號碼的會員' };
+    for (const m of to) {
+      let code: string;
+      do code = `RD${String(randomInt(0, 1_000_000)).padStart(6, '0')}`;
+      while (s.tickets.some((t) => t.code === code));
+      s.tickets.push({
+        id: randomUUID(),
+        memberId: m.id,
+        code,
+        title,
+        description,
+        startsAt: now.toISOString(),
+        endsAt: ends.toISOString(),
+        status: 'available',
+        usedAt: null,
+        createdAt: now.toISOString(),
+        usedBy: null,
+      });
+    }
+    return { ok: true, issued: to.length };
+  },
+
+  async listReviews(filter = {}) {
+    const s = db();
+    const rows = s.reviews
+      .filter(
+        (r) =>
+          (filter.includeHidden || !r.isHidden) &&
+          (!filter.productId || r.productId === filter.productId) &&
+          (!filter.orderId || r.orderId === filter.orderId) &&
+          (!filter.memberId || r.memberId === filter.memberId),
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, filter.limit ?? 200);
+    return rows.map((r) => {
+      const p = s.products.find((x) => x.id === r.productId);
+      return { ...structuredClone(r), productSlug: p?.slug ?? '', productName: p?.name ?? '' };
+    });
+  },
+
+  async submitReview(input): Promise<SubmitReviewResult> {
+    const s = db();
+    const fail = (code: Extract<SubmitReviewResult, { ok: false }>['code']): SubmitReviewResult => ({ ok: false, code, message: REVIEW_ERROR[code] });
+    // Mirrors submit_review: someone else's order looks like a missing one.
+    const order = s.orders.find((o) => o.id === input.orderId);
+    if (!order || order.memberId !== input.memberId) return fail('NOT_FOUND');
+    if (!canReview(order.status)) return fail('NOT_PICKED_UP');
+    if (!order.items.some((i) => i.productId === input.productId)) return fail('NOT_IN_ORDER');
+    const checked = checkReviewInput(input.rating, input.body);
+    if (!checked.ok) return fail(checked.code);
+    const now = new Date().toISOString();
+    const existing = s.reviews.find((r) => r.orderId === input.orderId && r.productId === input.productId);
+    if (existing) {
+      // Editing never un-hides a review staff hid.
+      Object.assign(existing, { rating: checked.rating, body: checked.body, updatedAt: now });
+      return { ok: true, id: existing.id, created: false };
+    }
+    const member = s.members.find((m) => m.id === input.memberId);
+    const id = randomUUID();
+    s.reviews.push({
+      id,
+      orderId: input.orderId,
+      productId: input.productId,
+      memberId: input.memberId,
+      authorLabel: authorLabel(member?.displayName),
+      rating: checked.rating,
+      body: checked.body,
+      isHidden: false,
+      hiddenReason: null,
+      reply: null,
+      repliedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { ok: true, id, created: true };
+  },
+
+  async moderateReview(input) {
+    const s = db();
+    const staff = s.members.find((m) => m.id === input.staffId);
+    // Mirrors moderate_review: store staff and admins only.
+    if (!staff || staff.role === 'customer') throw new Error('forbidden');
+    const reply = input.reply.trim() || null;
+    const reason = input.reason.trim() || null;
+    if ((reply && [...reply].length > REPLY_MAX_LENGTH) || (reason && [...reason].length > HIDE_REASON_MAX_LENGTH)) {
+      return { ok: false, message: '回覆最多 300 字、隱藏原因最多 100 字' };
+    }
+    const r = s.reviews.find((x) => x.id === input.id);
+    if (!r) return { ok: false, message: '找不到這則評價' };
+    r.isHidden = input.hidden;
+    r.hiddenReason = input.hidden ? reason : null;
+    r.repliedAt = reply === null ? null : reply !== r.reply ? new Date().toISOString() : r.repliedAt;
+    r.reply = reply;
+    return { ok: true };
+  },
+
   async listMemberCoupons(memberId) {
     const s = db();
     sweepExpired(s);
@@ -1201,6 +1392,117 @@ export const memoryRepo: Repo = {
       const held = s.memberCoupons.filter((x) => x.couponId === coupon.id);
       return { coupon: clone(coupon), issued: held.length, used: held.filter((x) => x.status === 'used').length };
     });
+  },
+
+  async listPreorderCampaigns(opts) {
+    const s = db();
+    return s.preorders.filter((c) => opts?.all || c.isActive).map((c) => toCampaign(s, c));
+  },
+
+  async getPreorderCampaign(id) {
+    const s = db();
+    const c = s.preorders.find((x) => x.id === id && x.isActive);
+    return c ? toCampaign(s, c) : null;
+  },
+
+  async placePreorder(input) {
+    const s = db();
+    sweepExpired(s);
+    const member = s.members.find((m) => m.id === input.memberId);
+    if (!member) return { ok: false, code: 'PRODUCT_UNAVAILABLE', message: '請先登入' };
+    const c = s.preorders.find((x) => x.id === input.campaignId);
+    const now = new Date();
+    const state = c ? campaignState(c, now) : 'upcoming';
+    if (!c || state !== 'open') return { ok: false, code: 'PREORDER_CLOSED', message: state === 'closed' ? '這個預購檔期已截止' : '這個預購檔期還沒開放' };
+    if (!validPickupDate(c, input.pickupOn, now)) {
+      return { ok: false, code: 'PICKUP_DATE_INVALID', message: `取貨日要在 ${c.pickupFrom.slice(5).replace('-', '/')} 到 ${c.pickupTo.slice(5).replace('-', '/')} 之間` };
+    }
+    const invoice = checkInvoice(input.invoice ?? { type: 'member' });
+    if (!invoice.ok) return { ok: false, code: 'INVALID_INVOICE', message: invoice.message };
+    const lines: { product: Product; item: Store['preorders'][number]['items'][number]; qty: number; price: number }[] = [];
+    for (const line of input.lines.filter((l) => l.qty > 0)) {
+      const product = s.products.find((p) => p.slug === line.slug);
+      const item = product ? c.items.find((i) => i.productId === product.id) : undefined;
+      if (!product || !item || !product.isActive || product.status !== 'ready') {
+        return { ok: false, code: 'PRODUCT_UNAVAILABLE', message: '這項商品不在這個預購檔期', slug: line.slug };
+      }
+      const left = preorderLeft(item) - lines.filter((l) => l.item === item).reduce((n, l) => n + l.qty, 0);
+      if (line.qty > left) {
+        return { ok: false, code: 'PREORDER_FULL', message: `${product.name}${left <= 0 ? '預購已額滿' : `預購只剩 ${left} 份`}`, slug: product.slug, remaining: left };
+      }
+      lines.push({ product, item, qty: line.qty, price: preorderPrice({ price: product.price, earlyPrice: item.earlyPrice }, c, now) });
+    }
+    if (lines.length === 0) return { ok: false, code: 'EMPTY_CART', message: '請至少選一項預購商品' };
+    for (const l of lines) l.item.sold += l.qty;
+    const subtotal = lines.reduce((n, l) => n + l.price * l.qty, 0);
+    const order: Order = {
+      id: randomUUID(),
+      number: nextOrderNumber(s),
+      memberId: member.id,
+      status: 'pending_payment',
+      paymentMethod: 'transfer',
+      subtotal,
+      pointsUsed: 0,
+      promotionTitle: null,
+      promotionDiscount: 0,
+      gifts: [],
+      addonDiscount: 0,
+      discount: 0,
+      total: subtotal,
+      pickupLocationId: resolveStoreLocationId(s.locations),
+      pickupToken: null,
+      pickedUpAt: null,
+      pickupDueAt: null,
+      pickupSlot: null,
+      invoice: invoice.invoice,
+      createdAt: now.toISOString(),
+      expiresAt: new Date(now.getTime() + PAYMENT_HOLD_MINUTES * 60_000).toISOString(),
+      termsVersion: input.termsVersion ?? null,
+      termsAcceptedAt: input.termsVersion ? now.toISOString() : null,
+      preorder: { campaignId: c.id, title: c.title, pickupOn: input.pickupOn },
+      items: lines.map((l) => ({ productId: l.product.id, name: l.product.name, qty: l.qty, unitPrice: l.price, components: null, addonQty: 0 })),
+    };
+    s.orders.unshift(order);
+    return { ok: true, order: clone(order) };
+  },
+
+  async savePreorderCampaign(input) {
+    const s = db();
+    const staff = s.members.find((m) => m.id === input.staffId);
+    // Mirrors save_preorder_campaign: admins only.
+    if (!staff || staff.role !== 'admin') throw new Error('forbidden');
+    if (input.items.length === 0) return { ok: false as const, message: '請至少加入一項預購商品' };
+    const bad = '檔期資料不正確：截止要晚於開放、早鳥在檔期內、取貨日在截止日之後、份數為正整數，同一商品只能列一次';
+    const closesDay = new Date(new Date(input.closesAt).getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
+    if (
+      !input.title.trim() || input.title.trim().length > 60 ||
+      new Date(input.closesAt) <= new Date(input.opensAt) ||
+      (input.earlyUntil && (new Date(input.earlyUntil) <= new Date(input.opensAt) || new Date(input.earlyUntil) > new Date(input.closesAt))) ||
+      input.pickupTo < input.pickupFrom || input.pickupFrom < closesDay ||
+      new Set(input.items.map((i) => i.slug)).size !== input.items.length ||
+      input.items.some((i) => !Number.isInteger(i.quota) || i.quota < 1 || i.quota > 9999 || (i.earlyPrice !== null && (!Number.isInteger(i.earlyPrice) || i.earlyPrice <= 0)))
+    ) {
+      return { ok: false as const, message: bad };
+    }
+    const items = [];
+    for (const i of input.items) {
+      const p = s.products.find((x) => x.slug === i.slug && x.isActive && x.status === 'ready');
+      if (!p) return { ok: false as const, message: '請選擇上架中的商品' };
+      items.push({ productId: p.id, earlyPrice: i.earlyPrice, quota: i.quota, sold: 0 });
+    }
+    const id = randomUUID();
+    s.preorders.push({ id, title: input.title.trim(), opensAt: input.opensAt, closesAt: input.closesAt, earlyUntil: input.earlyUntil, pickupFrom: input.pickupFrom, pickupTo: input.pickupTo, isActive: true, items });
+    return { ok: true as const, id };
+  },
+
+  async setPreorderActive(id, active, staffId) {
+    const s = db();
+    const staff = s.members.find((m) => m.id === staffId);
+    if (!staff || staff.role !== 'admin') throw new Error('forbidden');
+    const c = s.preorders.find((x) => x.id === id);
+    if (!c) return { ok: false as const, message: '找不到這個檔期' };
+    c.isActive = active;
+    return { ok: true as const };
   },
 
   async listAddonOffers(opts) {
@@ -1645,6 +1947,7 @@ export const memoryRepo: Repo = {
       ].filter(since),
       refunds: clone(s.refunds.filter((r) => r.refundedAt === null)),
       openChatFollowups: s.chatTurns.filter((t) => t.needsFollowup && !t.followedUpAt).length,
+      stockAlerts: stockAlerts(s, new Date()),
     };
   },
 

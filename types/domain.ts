@@ -62,6 +62,33 @@ export interface ProductWithStock extends Product {
   availableByLocation: Record<string, number>;
   /** US-12.2: set for a bundle; its stock comes from these components. */
   bundleItems?: BundleItem[];
+  /** US-12.1: an open preorder campaign that sells this product. */
+  preorder?: { campaignId: string; title: string; closesAt: string; remaining: number };
+}
+
+/** US-12.1: one product of a preorder campaign. */
+export interface PreorderItem {
+  productId: string;
+  slug: string;
+  name: string;
+  price: number;
+  earlyPrice: number | null;
+  quota: number;
+  sold: number;
+}
+
+/** US-12.1: a preorder campaign (年節預購). */
+export interface PreorderCampaign {
+  id: string;
+  title: string;
+  opensAt: string;
+  closesAt: string;
+  earlyUntil: string | null;
+  /** YYYY-MM-DD, Taipei. */
+  pickupFrom: string;
+  pickupTo: string;
+  isActive: boolean;
+  items: PreorderItem[];
 }
 
 /** US-12.2: one component of a bundle. */
@@ -197,6 +224,8 @@ export interface Order {
   gifts: OrderGift[];
   /** US-12.2: what the add-on prices saved. */
   addonDiscount: number;
+  /** US-12.1: set for a preorder; pickupOn is YYYY-MM-DD (Taipei). */
+  preorder?: { campaignId: string; title: string; pickupOn: string } | null;
   /** Spec 21.15: coupon discount, applied before points. */
   discount: number;
   total: number;
@@ -215,6 +244,42 @@ export interface Order {
   termsVersion?: string | null;
   termsAcceptedAt?: string | null;
   items: OrderItem[];
+}
+
+/** 32.1: a redemption ticket (兌換券) the member shows at the store counter. */
+export interface RedemptionTicket {
+  id: string;
+  memberId: string;
+  /** RD + 6 digits; the QR carries this. */
+  code: string;
+  title: string;
+  description: string;
+  startsAt: string;
+  endsAt: string;
+  status: 'available' | 'used';
+  usedAt: string | null;
+  createdAt: string;
+}
+
+/** 21.3: a member's review of a dish from an order they picked up; 21.8: staff may hide it and reply. */
+export interface ProductReview {
+  id: string;
+  orderId: string;
+  productId: string;
+  productSlug: string;
+  productName: string;
+  memberId: string;
+  /** Masked name shown to others (「陳**」). */
+  authorLabel: string;
+  /** 1–5. */
+  rating: number;
+  body: string;
+  isHidden: boolean;
+  hiddenReason: string | null;
+  reply: string | null;
+  repliedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** earn/refund/adjust credits open an expiring balance; redeem/expire/clawback spend it. */

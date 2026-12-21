@@ -13,7 +13,7 @@ select lives_ok(
 reset role;
 set local role anon;
 set local request.jwt.claim.sub = '';
-select is((select count(*)::int from public.products), 17, '[31.1][AC-1] anon sees only the 17 active products (2 demo + 15 Verbum)');
+select is((select count(*)::int from public.products), 19, '[31.1][AC-1] anon sees only the 19 active products (2 demo + 15 Verbum + 2 bundles)');
 select is((select count(*)::int from public.orders), 0, 'anon cannot read orders');
 select is((select count(*)::int from public.members), 0, 'anon cannot read members');
 select is((select count(*)::int from public.inventory_lots), 0, 'anon cannot read lot details');

@@ -186,7 +186,25 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
 取貨時段（31.7）：`pickup_slots` 每家門市每天 11–14、14–17、17–20 三個時段、各 20 名，往後開 14 天（每日排程呼叫 `ensure_pickup_slots`，可重跑）。下單時 `p_options.slot_id` 在同一交易鎖定時段並加一；額滿回 `SLOT_FULL`。會員可在取貨期限前用 `reschedule_pickup` 改到有名額的時段，兩個時段依 id 順序鎖定後轉移；取消與 24 小時逾期由 `_release_slot` 回補一次。確認入帳時取貨期限取「5 天規則」與「所選時段當天結束」較晚者。取貨碼跟訂單走，改時段不換碼，所以永遠只有一張有效憑證。規則在 `lib/orders/pickup-slots.ts` 與 SQL 兩邊同步。
 
+年節預購（US-12.1）：`preorder_campaigns` 設開放／截止時間、早鳥截止、可取貨日期範圍（必須在截止日之後），`preorder_items` 設每項商品的早鳥價與限量份數，`sold` 記已訂份數。預購份數獨立計算，不保留門市現貨批號。`place_preorder` 在交易內鎖住檔期的份數列（固定順序，避免死結），檢查檔期開放、取貨日在範圍內且晚於今天、份數未滿，早鳥期間用早鳥價，建立待轉帳訂單並記錄 `orders.preorder_campaign_id`、`preorder_pickup_on`。確認入帳後取貨期限從取貨日起算（`_fulfill_paid_order` 取較晚者）。取消或 24 小時未轉帳由觸發器 `_release_preorder_quota` 退回份數一次。暫定政策（待會館確認）：預購訂單不適用優惠券、滿額活動與點數折抵。前台 `/preorder`、`/preorder/[id]`，商品卡與商品頁標示「預購中」、截止倒數與剩餘份數；後台 `/admin/preorders` 建立、暫停檔期。規則在 `lib/preorders/rules.ts` 與 SQL 同步。
+
+組合套餐與加購（US-12.2）：組合就是一筆商品（分類「組合」），由 `bundle_items` 列出組成商品與數量，沒有自己的批號。組合的可售量是各組成商品 floor(可售量 ÷ 數量) 的最小值（`product_availability` 與 `_free_at`），任一項不足就顯示售完；下單時保留的是各組成商品的批號，並把組合內容快照存在 `order_items.components`。同一筆訂單裡的單品、組合組成與加購會合併計算需求，不會超賣。結帳加購由 `addon_offers` 設定加購價與每單上限（後台 `/admin/bundles`，`save_addon_offer`），`p_options.addons` 送出；上限內用加購價、超過的份數用原價，差額記在 `orders.addon_discount`，`order_items.addon_qty` 記幾份是加購價。加購要搭配主商品（購物車裡至少一項不是加購品的商品），也不計入滿額活動與優惠券門檻；點數上限為扣掉活動與加購價後小計的 20%。`total = subtotal - promotion_discount - addon_discount - discount - points_used`。退貨仍以商品單價計算，組合退貨轉檢驗池；依比例分攤留給 31.4 後續處理。規則在 `lib/bundles/rules.ts` 與 SQL 同步。
+
+滿額活動（6.3）：`promotions` 三種類型：滿額折（spend_off）、滿件折（qty_off，門檻是件數）、滿額贈（spend_gift，送指定商品）；可限定分類與期間，後台 `/admin/promotions` 用 `save_promotion` 新增、暫停或恢復。下單時 `_best_promotion` 自動挑一個對顧客最划算的有效活動（贈品以售價計；同值時折扣優先，再來是先結束的），不用代碼。贈品只在門市還有庫存時送出：和訂單同一交易鎖住贈品批號、記在 `order_gifts` 並保留庫存，取貨核銷時一起扣，取消時一起釋放；送完就改套下一個活動並在購物車提示。折抵順序：活動 → 優惠券 → 點數，`total = subtotal - promotion_discount - discount - points_used`，最低為 0；點數上限改為「活動後小計」的 20%。購物車與結帳頁用 `lib/promotions/cart.ts` 預覽並顯示「再買 NT$X／再 N 件可享…」，規則在 `lib/promotions/rules.ts` 與 SQL 同步。退款仍以商品單價計算，未分攤活動折扣（與優惠券相同，之後隨 31.4 一起處理）。
+
 優惠券（21.2、21.15）：`coupons` 存券的內容（固定金額或折扣比例＋上限、門檻、期間、限定分類），`member_coupons` 是會員票夾，每人每券一張。下單時 `p_options.member_coupon_id` 鎖住該列，檢查本人、未使用、期間、門檻、有適用商品後，和訂單同一交易標成已使用；取消與 24 小時逾期由 `_release_coupon` 退回一次，逾期未取不退。`orders.discount` 重新加回，`total = subtotal - discount - points_used`。暫定政策（待會館確認）：券和點數可併用，先折券，點數最多折小計 20% 且不超過折券後金額。後台 `/admin/coupons` 用 `issue_coupon` 發給全部會員或單一手機。規則在 `lib/coupons/rules.ts` 與 SQL 同步。
+
+商品評價（21.3、21.8）：`product_reviews` 每筆訂單每個商品一則（`unique (order_id, product_id)`），1～5 星、文字最多 300 字，`author_label` 存遮罩後的名字（「陳**」）。只能透過 `submit_review` 寫入：本人訂單、已取貨（`picked_up`／`returned`）、商品在訂單內；再送一次就是修改，修改不會解除隱藏。RLS：沒隱藏的大家都看得到，隱藏的只有作者和門市人員看得到；平均星等只算沒隱藏的。管理者在 `/admin/reviews` 用 `moderate_review` 隱藏與回覆。規則在 `lib/reviews/rules.ts` 與 SQL 同步。
+
+兌換券（32.1）：`redemption_tickets` 每張券屬於一位會員，號碼 `RD`＋6 位數（取貨碼是 6 位數，同一個掃描欄就分得出來），有開始與到期時間。管理者在 `/admin/tickets` 用 `issue_ticket` 發給全部顧客或單一手機；門市在 `/store/tickets`（或自取核銷的掃描欄）用 `redeem_ticket` 查詢與兌換，`for update` 鎖列，每張只能兌換一次。兌換券不扣庫存。票夾 `/account/wallet` 直接讀訂單（取貨憑證）、`member_coupons`、`redemption_tickets`，不另存一份票券。
+
+通知與 LINE（4.1）：站內通知 `notifications` 仍是唯一來源（每個事件一則，靠既有唯一索引）。觸發器替每則通知排一筆 `notification_deliveries`：會員沒連結 LINE 就記「未發送」與原因。每 5 分鐘的排程用 `claim_notification_deliveries`（skip locked、每次算一次嘗試、租約 10 分鐘）取出、`lib/notifications/line.ts` 呼叫 LINE Messaging API、再用 `record_notification_delivery` 回報；失敗在 5／30／120 分鐘後重試，第 4 次失敗停下，後台 `/admin/notifications` 可按重試。沒設 `LINE_CHANNEL_ACCESS_TOKEN` 時一律記為未發送，不會堆積重試。會員在 `/account/notifications` 看全部通知。
+
+產銷履歷（12.10，供 31.3 查詢）：`trace_records` 每個「商品＋批號」一份，批號必須存在於 `inventory_lots`。證明檔（PDF／JPG／PNG、5 MB，暫定）放私有 bucket `trace-docs`：伺服器先上傳，`save_trace_record` 拒絕就把檔案刪掉，換檔時刪舊檔。只有已發布的紀錄對外可見（RLS），證明檔由 `/api/trace/[id]/document` 產生 10 分鐘簽名連結。包裝 QR 指向 `/trace/<商品>/<批號>`，後台 `/admin/trace` 上傳並顯示 QR。Server Action 上限調到 6 MB（next.config.ts）。
+
+新人禮盒（US-07）：禮盒就是既有的常溫商品（`storage_type = 'ambient'`），另在 `gift_box_settings` 設最低訂購量與備貨天數，不在 products 加旗標。`/gifts` 列禮盒、`/gifts/[slug]` 填數量、交貨日期（門市自取，PR #50 後沒有宅配）與聯絡資料，`submit_gift_request` 檢查標示完整、整數數量介於最低量與全館可供應量、日期在備貨期後 120 天內、聯絡資料，並以 `request_key` 防重複送出。需求不付款，後台 `/admin/gifts` 由門市確認承接後再請對方轉帳。規則在 `lib/gifts/rules.ts` 與 SQL 同步。
+
+庫存與效期警示（30.3）：每項商品在 `product_stock_settings` 設門市安全庫存（預設 3，0 表示不提醒）。門市可售量低於安全庫存為「低庫存」、0 為「已售完」；有剩量的批號 30 天內到期列為 d30、7 天內為 d7，到期日（台北）隔天起為「已過期」。`_inventory_lot_availability` 一律排除過期批號，所以下單、可售量與禮盒供應量都不會算到過期品。後台 `/admin/alerts` 用 `stock_alert_snapshot` 依急迫度列出並設定安全庫存；每日排程 `raise_stock_alerts` 把新警示寫進 `stock_alerts`（kind＋商品＋批號＋級別唯一），重跑不重複。規則在 `lib/inventory/alerts.ts` 與 SQL 同步；數據分析的今日總覽讀 `repo.listStockAlerts()`，不另算一套。
 
 點數到期提醒：每日排程 `remind_expiring_points` 對 30 天內到期、還有餘額的入點各發一次通知。
 

@@ -5,10 +5,11 @@ select plan(20);
 create temp table t (k text primary key, v jsonb) on commit drop;
 grant all on t to authenticated, service_role;
 
--- Three slots at the venue store: the first, the second (only one place) and the last one, 14 days ahead.
+-- Three slots at the venue store: the first, the second (only one place) and the last bookable one, up to 14 days ahead.
 insert into t select 's1', to_jsonb(id) from public.pickup_slots where location_id = 'st-hall' order by starts_at limit 1;
 insert into t select 's2', to_jsonb(id) from public.pickup_slots where location_id = 'st-hall' order by starts_at offset 1 limit 1;
-insert into t select 's3', to_jsonb(id) from public.pickup_slots where location_id = 'st-hall' order by starts_at desc limit 1;
+insert into t select 's3', to_jsonb(id) from public.pickup_slots
+  where location_id = 'st-hall' and starts_at <= now() + interval '14 days' order by starts_at desc limit 1;
 update public.pickup_slots set capacity = 1 where id = (select (v #>> '{}')::uuid from t where k = 's2');
 -- A slot that has already started.
 insert into public.pickup_slots (location_id, starts_at, ends_at, capacity) values ('st-hall', now() - interval '1 hour', now() + interval '2 hours', 20);

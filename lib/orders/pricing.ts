@@ -13,6 +13,8 @@ export const PRICING_RULES = {
   pointsValidMonths: 12,
   /** Points returned after a cancellation or return stay valid at least this long. */
   refundedPointsMinDays: 30,
+  /** Members are reminded once per credit this many days before it expires. */
+  pointsReminderDays: 30,
 } as const;
 
 /** Stock stays reserved this long while the bank transfer is pending (spec 31.2). */
@@ -27,10 +29,19 @@ export interface QuoteInput {
   lines: QuoteLine[];
   pointsBalance: number;
   usePoints: boolean;
+  /** Spec 6.3: promotion discount, applied first. */
+  promotionDiscount?: number;
+  /** US-12.2: what add-on prices save, taken off with the promotion. */
+  addonDiscount?: number;
+  /** Spec 21.15: coupon discount, applied after the promotion and before points. */
+  discount?: number;
 }
 
 export interface Quote {
   subtotal: number;
+  promotionDiscount: number;
+  addonDiscount: number;
+  discount: number;
   pointsMax: number;
   pointsUsed: number;
   total: number;
@@ -55,10 +66,17 @@ export function computeQuote(input: QuoteInput): Quote {
   }
 
   const subtotal = input.lines.reduce((sum, l) => sum + l.unitPrice * l.qty, 0);
-  // Integer math only: floor(subtotal * 20 / 100).
-  const pointsMax = Math.min(input.pointsBalance, Math.floor((subtotal * PRICING_RULES.pointsCapPercent) / 100));
+  const promotionDiscount = Math.min(input.promotionDiscount ?? 0, subtotal);
+  assertInt('promotionDiscount', promotionDiscount);
+  const addonDiscount = Math.min(input.addonDiscount ?? 0, subtotal - promotionDiscount);
+  assertInt('addonDiscount', addonDiscount);
+  const afterPromotion = subtotal - promotionDiscount - addonDiscount;
+  const discount = Math.min(input.discount ?? 0, afterPromotion);
+  assertInt('discount', discount);
+  // Integer math only: 20% of the subtotal after the promotion, and never more than what the coupon left.
+  const pointsMax = Math.min(input.pointsBalance, Math.floor((afterPromotion * PRICING_RULES.pointsCapPercent) / 100), afterPromotion - discount);
   const pointsUsed = input.usePoints ? pointsMax : 0;
-  const total = subtotal - pointsUsed;
+  const total = afterPromotion - discount - pointsUsed;
 
-  return { subtotal, pointsMax, pointsUsed, total, pointsEarned: pointsEarnedFor(total) };
+  return { subtotal, promotionDiscount, addonDiscount, discount, pointsMax, pointsUsed, total, pointsEarned: pointsEarnedFor(total) };
 }

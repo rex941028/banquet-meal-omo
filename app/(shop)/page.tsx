@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getRepo } from '@/lib/data';
 import { COLUMNS } from '@/lib/content/columns';
+import { columnCover } from '@/lib/content/column-covers';
 import { SITE } from '@/lib/content/site';
 import { ProductGrid } from '@/components/features/catalog/product-card';
 import { ProductVisual } from '@/components/common/product-visual';
@@ -108,14 +109,21 @@ export default async function HomePage() {
           </Link>
         </div>
         <ul className="grid gap-3 md:grid-cols-3">
-          {COLUMNS.slice(0, 3).map((c) => (
-            <li key={c.slug}>
-              <Link href={`/column/${c.slug}`} className="flex h-full flex-col gap-1.5 rounded-3xl bg-card p-5 hover:bg-subtle">
-                <span className="font-serif text-lg leading-snug">{c.title}</span>
-                <span className="line-clamp-2 text-[15px] leading-6 text-muted">{c.summary}</span>
-              </Link>
-            </li>
-          ))}
+          {COLUMNS.slice(0, 3).map((c) => {
+            const cover = columnCover(c.slug);
+            return (
+              <li key={c.slug}>
+                <Link href={`/column/${c.slug}`} className="flex h-full flex-col gap-1.5 rounded-3xl bg-card p-5 hover:bg-subtle">
+                  {cover && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={cover} alt="" className="-mx-5 -mt-5 mb-1 aspect-video w-[calc(100%+2.5rem)] max-w-none rounded-t-3xl object-cover" />
+                  )}
+                  <span className="font-serif text-lg leading-snug">{c.title}</span>
+                  <span className="line-clamp-2 text-[15px] leading-6 text-muted">{c.summary}</span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       </section>
     </>

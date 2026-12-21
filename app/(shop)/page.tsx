@@ -7,6 +7,7 @@ import { ProductGrid } from '@/components/features/catalog/product-card';
 import { ProductVisual } from '@/components/common/product-visual';
 import { buttonClass } from '@/components/ui/button';
 import { StorePhoto } from '@/components/common/store-photo';
+import { BrandPhoto } from '@/components/common/brand-photo';
 
 const STEPS = [
   { title: '線上挑菜', body: '加入購物車、送出訂單，商品先為你保留 24 小時。' },
@@ -84,6 +85,7 @@ export default async function HomePage() {
           <Link href="/about" className="mt-1 inline-flex min-h-11 items-center font-bold text-white underline underline-offset-4">
             看我們的故事
           </Link>
+          <BrandPhoto photo="familyTable" fill className="mt-2 min-h-72 flex-1 rounded-2xl" sizes="(min-width: 768px) 480px, 100vw" />
         </div>
         <div className="flex flex-col gap-2 rounded-[32px] bg-card px-6 py-7">
           <h2 className="text-2xl">取貨門市</h2>

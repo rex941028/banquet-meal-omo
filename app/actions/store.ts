@@ -5,14 +5,35 @@ import { z } from 'zod';
 import { getRepo } from '@/lib/data';
 import { requireRole } from '@/lib/auth/session';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
+import { normalizeTicketCode } from '@/lib/wallet/wallet';
 
 /** Accepts the 6-digit code typed by staff or read by a barcode scanner (which types it too). */
 const tokenSchema = z.string().trim().regex(/^\d{6}$/);
 
 export async function lookupPickup(formData: FormData): Promise<void> {
   await requireRole(['staff', 'admin'], '/store');
+  // 32.1: the same scanner field takes redemption tickets (RD + 6 digits).
+  const ticket = normalizeTicketCode(formData.get('code'));
+  if (ticket) redirect(`/store/tickets?code=${ticket}`);
   const token = tokenSchema.safeParse(formData.get('code'));
   redirect(token.success ? `/store?code=${token.data}` : '/store?invalid=1');
+}
+
+/** 32.1: look up a redemption ticket from the ticket screen. */
+export async function lookupTicket(formData: FormData): Promise<void> {
+  await requireRole(['staff', 'admin'], '/store/tickets');
+  const ticket = normalizeTicketCode(formData.get('code'));
+  redirect(ticket ? `/store/tickets?code=${ticket}` : '/store/tickets?invalid=1');
+}
+
+/** 32.1: staff hand the item over and redeem the ticket; the database uses it once. */
+export async function confirmTicket(formData: FormData): Promise<void> {
+  const staff = await requireRole(['staff', 'admin'], '/store/tickets');
+  const ticket = normalizeTicketCode(formData.get('code'));
+  if (!ticket) redirect('/store/tickets?invalid=1');
+  const res = await getRepo().redeemTicket(ticket, staff.id, true);
+  revalidatePath('/', 'layout');
+  redirect(`/store/tickets?code=${ticket}&result=${res.status === 'ok' ? 'redeemed' : res.status}`);
 }
 
 export async function confirmPickup(formData: FormData): Promise<void> {

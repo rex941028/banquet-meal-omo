@@ -14,6 +14,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
           title="喜宴好味・門市"
           items={[
             { href: '/store', label: '自取核銷', exact: true },
+            { href: '/store/tickets', label: '兌換券核銷' },
             { href: '/store/returns', label: '退貨登錄' },
             { href: '/store/refunds', label: '待退款' },
           ]}

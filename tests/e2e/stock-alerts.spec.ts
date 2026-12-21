@@ -1,12 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN_PHONE, signIn } from './helpers';
+import { ADMIN_PHONE, signIn, signInTo } from './helpers';
 
 // Spec 30.3: the back office lists low stock and expiring lots, and admins set each product's safety stock.
 test('[30.3][AC-1] low stock and expiring lots are listed, and a higher safety stock adds an alert', async ({ page }) => {
-  await page.goto('/login?next=/admin/alerts');
-  await signIn(page, ADMIN_PHONE);
-  await expect(page).toHaveURL(/\/admin/);
-  await page.goto('/admin/alerts');
+  await signInTo(page, ADMIN_PHONE, '/admin/alerts');
   await expect(page.getByRole('heading', { name: '庫存與效期警示' })).toBeVisible();
   const alerts = page.getByRole('list', { name: '警示' });
   // 東坡肉 has 1 portion at the store, below the default safety stock of 3.
@@ -29,6 +26,7 @@ test('[30.3][AC-1] low stock and expiring lots are listed, and a higher safety s
 test('[30.3][AC-1] store staff cannot open the alert page', async ({ page }) => {
   await page.goto('/login?next=/admin/alerts');
   await signIn(page, '0922000111');
+  await expect(page).toHaveURL(/denied=1/);
   await page.goto('/admin/alerts');
   await expect(page.getByRole('heading', { name: '庫存與效期警示' })).toHaveCount(0);
 });

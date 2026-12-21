@@ -28,11 +28,13 @@ export async function ShopChrome({ children }: { children: React.ReactNode }) {
             <Link href="/about" className="text-foreground hover:text-primary">品牌故事</Link>
             <Link href="/guide" className="text-foreground hover:text-primary">訂購與取貨</Link>
             <Link href="/column" className="text-foreground hover:text-primary">專欄</Link>
-            <Link href="/account" className="text-foreground hover:text-primary">{member ? '會員中心' : '登入'}</Link>
             {member && member.role !== 'customer' ? <Link href="/store" className="text-foreground hover:text-primary">門市</Link> : null}
             {member?.role === 'admin' ? <Link href="/admin" className="text-foreground hover:text-primary">後台</Link> : null}
           </nav>
-          <Link href="/cart" aria-label={`購物車，${count} 件`} className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-full px-3 hover:bg-subtle">
+          <Link href="/account" className="ml-auto hidden min-h-11 items-center rounded-full border border-primary px-4 text-[15px] font-bold text-primary hover:bg-subtle md:inline-flex">
+            {member ? '會員中心' : '登入'}
+          </Link>
+          <Link href="/cart" aria-label={`購物車，${count} 件`} className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-full px-3 hover:bg-subtle md:ml-0">
             <IconCart />
             <span className="text-sm font-bold text-primary">{count}</span>
           </Link>

@@ -1,6 +1,9 @@
 import type {
   ChatTurn,
   Coupon,
+  Promotion,
+  AddonOffer,
+  PreorderCampaign,
   NewChatTurn,
   InventoryLot,
   Location,
@@ -18,6 +21,8 @@ import type {
   Refund,
   ProductWithStock,
   StockAdjustment,
+  ProductReview,
+  RedemptionTicket,
 } from '@/types/domain';
 import type {
   CancelOrderResult,
@@ -30,6 +35,11 @@ import type {
   PickupDeadlineRun,
   RescheduleResult,
   IssueCouponInput,
+  SavePromotionInput,
+  PlacePreorderInput,
+  PlacePreorderResult,
+  SavePreorderInput,
+  SavePromotionResult,
   ClaimedDelivery,
   GiftRequestInput,
   GiftRequestResult,
@@ -41,6 +51,13 @@ import type {
   RegisterReturnInput,
   RegisterReturnResult,
   ReturnableOrder,
+  SubmitReviewInput,
+  SubmitReviewResult,
+  ModerateReviewInput,
+  ReviewFilter,
+  TicketLookup,
+  IssueTicketInput,
+  IssueTicketResult,
 } from '@/types/contracts';
 import type { AnalyticsSource, TableStat } from '@/types/analytics';
 import type { SendOutcome } from '@/lib/notifications/delivery';
@@ -162,6 +179,22 @@ export interface Repo {
   /** Sender job: report one attempt; returns the delivery's new status. */
   recordNotificationDelivery(id: string, outcome: SendOutcome, now?: Date): Promise<NotificationDelivery['status'] | 'not_found'>;
 
+  // Redemption tickets (32.1 兌換券)
+  /** The member's own tickets, newest first. */
+  listMemberTickets(memberId: string): Promise<RedemptionTicket[]>;
+  /** Store staff: look a ticket up (commit false) or redeem it once (commit true). */
+  redeemTicket(code: string, staffId: string, commit: boolean): Promise<TicketLookup>;
+  /** Admins only. */
+  issueTicket(input: IssueTicketInput): Promise<IssueTicketResult>;
+
+  // Reviews (21.3, 21.8)
+  /** Newest first. Hidden reviews only with includeHidden (staff, or the author's own order). */
+  listReviews(filter?: ReviewFilter): Promise<ProductReview[]>;
+  /** The member reviews a dish of an order they picked up; sending again edits it. */
+  submitReview(input: SubmitReviewInput): Promise<SubmitReviewResult>;
+  /** Staff only. */
+  moderateReview(input: ModerateReviewInput): Promise<{ ok: true } | { ok: false; message: string }>;
+
   // Coupons (21.2, 21.15)
   /** The member's own wallet, newest first. */
   listMemberCoupons(memberId: string): Promise<MemberCoupon[]>;
@@ -169,6 +202,29 @@ export interface Repo {
   issueCoupon(input: IssueCouponInput): Promise<IssueCouponResult>;
   /** Admin overview: every coupon with how many were handed out and used. */
   listCoupons(): Promise<{ coupon: Coupon; issued: number; used: number }[]>;
+
+  // Preorders (US-12.1)
+  /** Campaigns shoppers can see (active ones); `all` (admins) includes paused ones. */
+  listPreorderCampaigns(opts?: { all?: boolean }): Promise<PreorderCampaign[]>;
+  getPreorderCampaign(id: string): Promise<PreorderCampaign | null>;
+  placePreorder(input: PlacePreorderInput): Promise<PlacePreorderResult>;
+  /** Admins only. */
+  savePreorderCampaign(input: SavePreorderInput): Promise<{ ok: true; id: string } | { ok: false; message: string }>;
+  setPreorderActive(id: string, active: boolean, staffId: string): Promise<{ ok: true } | { ok: false; message: string }>;
+
+  // Bundles and add-ons (US-12.2)
+  /** Active offers for checkout; `all` (admins) includes paused ones. */
+  listAddonOffers(opts?: { all?: boolean }): Promise<AddonOffer[]>;
+  /** Admins only. */
+  saveAddonOffer(input: { slug: string; addonPrice: number; maxQty: number; isActive: boolean; staffId: string }): Promise<{ ok: true } | { ok: false; message: string }>;
+
+  // Promotions (6.3)
+  /** Running promotions for the cart and checkout; `all` (admins) includes ended and paused ones. */
+  listPromotions(opts?: { all?: boolean }): Promise<Promotion[]>;
+  /** Admins only. */
+  savePromotion(input: SavePromotionInput): Promise<SavePromotionResult>;
+  /** Admins only: pause or resume a promotion. */
+  setPromotionActive(id: string, active: boolean, staffId: string): Promise<{ ok: true } | { ok: false; message: string }>;
 
   // Members & points (package B1)
   findMemberByPhone(phone: string): Promise<Member | null>;

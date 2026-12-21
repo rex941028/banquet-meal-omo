@@ -154,3 +154,28 @@ export function sortTickets<T extends { state: TicketState }>(list: T[], deadlin
 export function passHref(orderId: string): string {
   return `/account/wallet?tab=pass&show=${orderId}#pass-${orderId}`;
 }
+
+export type WalletKind = 'pass' | 'ticket' | 'coupon';
+
+/** The second row of the wallet: usable (incl. about to expire and not started yet), used, or void (expired, refunded, switched off). */
+export type WalletStatus = 'usable' | 'used' | 'void';
+export const WALLET_STATUSES: WalletStatus[] = ['usable', 'used', 'void'];
+const USED_LABEL: Record<WalletKind, string> = { pass: '已取貨', ticket: '已兌換', coupon: '已使用' };
+
+export function statusLabel(kind: WalletKind, status: WalletStatus): string {
+  return status === 'usable' ? '可使用' : status === 'used' ? USED_LABEL[kind] : '已失效';
+}
+
+export function statusOf(state: TicketState): WalletStatus {
+  return state === 'used' ? 'used' : state === 'invalid' ? 'void' : 'usable';
+}
+
+export function walletStatus(raw: string | undefined): WalletStatus {
+  return raw === 'used' || raw === 'void' ? raw : 'usable';
+}
+
+export function countByStatus(states: TicketState[]): Record<WalletStatus, number> {
+  const out: Record<WalletStatus, number> = { usable: 0, used: 0, void: 0 };
+  for (const s of states) out[statusOf(s)] += 1;
+  return out;
+}

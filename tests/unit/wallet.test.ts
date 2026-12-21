@@ -173,3 +173,17 @@ describe('[32.1] demo data driver mirrors redeem_ticket and issue_ticket', () =>
     expect(new Set(codes).size).toBe(4);
   });
 });
+
+describe('[32.1] usable / used / void row', () => {
+  it('[32.1][AC-1] states fall into three groups, each counted; unknown URL values mean usable', async () => {
+    const { countByStatus, statusLabel, statusOf, walletStatus } = await import('@/lib/wallet/wallet');
+    expect(['expiring', 'valid', 'upcoming'].map((s) => statusOf(s as never))).toEqual(['usable', 'usable', 'usable']);
+    expect(statusOf('used')).toBe('used');
+    expect(statusOf('invalid')).toBe('void');
+    expect(countByStatus(['valid', 'expiring', 'used', 'invalid', 'invalid'])).toEqual({ usable: 2, used: 1, void: 2 });
+    expect(walletStatus('used')).toBe('used');
+    expect(walletStatus('nope')).toBe('usable');
+    expect(walletStatus(undefined)).toBe('usable');
+    expect([statusLabel('pass', 'used'), statusLabel('ticket', 'used'), statusLabel('coupon', 'used'), statusLabel('coupon', 'void')]).toEqual(['已取貨', '已兌換', '已使用', '已失效']);
+  });
+});

@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import type { MemberCoupon, Order } from '@/types/domain';
-import { canPresent, passHref, pickupPasses, walletCoupons, walletTab } from '@/lib/wallet/wallet';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { MemberCoupon, Order, RedemptionTicket } from '@/types/domain';
+import { canPresent, normalizeTicketCode, passHref, pickupPasses, walletCoupons, walletTab, walletTickets } from '@/lib/wallet/wallet';
+import { memoryRepo, resetMemoryStore } from '@/lib/data/memory';
+import { DEMO_MEMBERS } from '@/lib/data/seed';
 
 const now = new Date('2026-12-21T04:00:00Z');
 const h = (hours: number) => new Date(now.getTime() + hours * 3_600_000).toISOString();
@@ -103,5 +105,71 @@ describe('[32.1] ticket wallet', () => {
 
   it('[32.1][AC-3] other pages link to the pass in the wallet instead of drawing a QR', () => {
     expect(passHref('o1')).toBe('/account/wallet?tab=pass&show=o1#pass-o1');
+  });
+});
+
+describe('[32.1] redemption tickets (兌換券)', () => {
+  const ticket = (id: string, extra: Partial<RedemptionTicket> = {}): RedemptionTicket => ({
+    id,
+    memberId: 'm1',
+    code: `RD00000${id.slice(-1)}`,
+    title: id,
+    description: '',
+    startsAt: h(-10),
+    endsAt: h(200),
+    status: 'available',
+    usedAt: null,
+    createdAt: h(-10),
+    ...extra,
+  });
+
+  it('[32.1][AC-1] tickets sort about to expire, usable, not started, used, expired', () => {
+    const rows = walletTickets(
+      [ticket('t1', { status: 'used', usedAt: h(-1) }), ticket('t2'), ticket('t3', { endsAt: h(5) }), ticket('t4', { endsAt: h(-1) }), ticket('t5', { startsAt: h(3) })],
+      now,
+    );
+    expect(rows.map((r) => [r.ticket.id, r.state, r.note])).toEqual([
+      ['t3', 'expiring', null],
+      ['t2', 'valid', null],
+      ['t5', 'upcoming', '尚未開始'],
+      ['t1', 'used', null],
+      ['t4', 'invalid', '已過期'],
+    ]);
+  });
+
+  it('[32.1][AC-2] only RD + 6 digits is a ticket code; pickup codes are not', () => {
+    expect(normalizeTicketCode(' rd123456 ')).toBe('RD123456');
+    expect(normalizeTicketCode('123456')).toBeNull();
+    expect(normalizeTicketCode('RD12345')).toBeNull();
+    expect(normalizeTicketCode(null)).toBeNull();
+  });
+});
+
+describe('[32.1] demo data driver mirrors redeem_ticket and issue_ticket', () => {
+  beforeEach(() => resetMemoryStore());
+  const [shopper, staff, admin] = DEMO_MEMBERS;
+
+  it('[32.1][AC-1] the demo member holds three tickets and staff redeem a valid one once', async () => {
+    expect((await memoryRepo.listMemberTickets(shopper!.id)).map((t) => t.code).sort()).toEqual(['RD260001', 'RD260002', 'RD260003']);
+    expect(await memoryRepo.listMemberTickets(staff!.id)).toEqual([]);
+    expect((await memoryRepo.redeemTicket('rd260001', staff!.id, false)).status).toBe('ok');
+    expect((await memoryRepo.redeemTicket('RD260001', staff!.id, true)).status).toBe('ok');
+    const again = await memoryRepo.redeemTicket('RD260001', staff!.id, true);
+    expect(again.status).toBe('already');
+    expect(again.status !== 'not_found' && again.ticket.usedAt).toBeTruthy();
+  });
+
+  it('[32.1][AC-2] expired or unknown tickets are refused', async () => {
+    expect((await memoryRepo.redeemTicket('RD260003', staff!.id, true)).status).toBe('expired');
+    expect((await memoryRepo.redeemTicket('RD999999', staff!.id, true)).status).toBe('not_found');
+  });
+
+  it('[32.1][AC-3] customers cannot redeem; only admins hand out tickets, each with its own code', async () => {
+    await expect(memoryRepo.redeemTicket('RD260002', shopper!.id, true)).rejects.toThrow('forbidden');
+    await expect(memoryRepo.issueTicket({ title: 'x', description: '', endsAt: new Date(Date.now() + 86_400_000).toISOString(), staffId: staff!.id })).rejects.toThrow('forbidden');
+    expect(await memoryRepo.issueTicket({ title: '來店禮', description: '', endsAt: new Date(Date.now() - 60_000).toISOString(), staffId: admin!.id })).toMatchObject({ ok: false });
+    expect(await memoryRepo.issueTicket({ title: '來店禮', description: '', endsAt: new Date(Date.now() + 86_400_000).toISOString(), phone: '0912345678', staffId: admin!.id })).toEqual({ ok: true, issued: 1 });
+    const codes = (await memoryRepo.listMemberTickets(shopper!.id)).map((t) => t.code);
+    expect(new Set(codes).size).toBe(4);
   });
 });

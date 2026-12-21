@@ -1,7 +1,7 @@
 // Cross-domain contracts between package A (transactions & inventory) and
 // package B (members & store pickup). Change only with the architect's review.
 import type { InvoiceInput } from '@/lib/orders/invoice';
-import type { Order, ReturnCondition, ReturnDisposition, ReturnRecord, StorageType } from './domain';
+import type { RedemptionTicket, Order, ReturnCondition, ReturnDisposition, ReturnRecord, StorageType } from './domain';
 
 export interface CartLine {
   slug: string;
@@ -261,3 +261,18 @@ export interface ReviewFilter {
   includeHidden?: boolean;
   limit?: number;
 }
+
+/** 32.1: what the store sees after scanning a redemption ticket. */
+export type TicketLookup =
+  | { status: 'not_found' }
+  | { status: 'ok' | 'already' | 'not_started' | 'expired'; ticket: RedemptionTicket; memberName: string };
+
+/** 32.1: admins hand a ticket to every customer, or to one phone number. */
+export interface IssueTicketInput {
+  title: string;
+  description: string;
+  endsAt: string;
+  phone?: string;
+  staffId: string;
+}
+export type IssueTicketResult = { ok: true; issued: number } | { ok: false; message: string };

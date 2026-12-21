@@ -5,7 +5,7 @@ import { requireRole } from '@/lib/auth/session';
 import { cn, formatDate, formatDateTime } from '@/lib/utils';
 import { lastPickupDay } from '@/lib/orders/pickup-deadline';
 import { COUPON_RULES, describeCouponTerms, describeCouponValue } from '@/lib/coupons/rules';
-import { canPresent, pickupPasses, STATE_LABEL, walletCoupons, walletTab, WALLET_TABS, type TicketState } from '@/lib/wallet/wallet';
+import { canPresent, pickupPasses, STATE_LABEL, walletCoupons, walletTab, walletTickets, WALLET_TABS, type TicketState } from '@/lib/wallet/wallet';
 import { SITE } from '@/lib/content/site';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
@@ -35,7 +35,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
   const params = await searchParams;
   const tab = walletTab(params.tab);
   const repo = getRepo();
-  const [orders, coupons] = await Promise.all([repo.listMemberOrders(member.id), repo.listMemberCoupons(member.id)]);
+  const [orders, coupons, tickets] = await Promise.all([repo.listMemberOrders(member.id), repo.listMemberCoupons(member.id), repo.listMemberTickets(member.id)]);
   const now = new Date();
   const passes = pickupPasses(
     orders.filter((o) => o.memberId === member.id),
@@ -45,9 +45,13 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
     coupons.filter((c) => c.memberId === member.id),
     now,
   );
+  const ticketRows = walletTickets(
+    tickets.filter((t) => t.memberId === member.id),
+    now,
+  );
   const counts: Record<string, number> = {
     pass: passes.filter((p) => canPresent(p.state)).length,
-    redeem: 0,
+    redeem: ticketRows.filter((t) => canPresent(t.state)).length,
     coupon: couponRows.filter((c) => canPresent(c.state)).length,
   };
   const presentable = passes.filter((p) => canPresent(p.state));
@@ -136,7 +140,49 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
         )
       ) : null}
 
-      {tab === 'redeem' ? <Empty title="目前沒有兌換券" body="會館發放兌換券（例如到店兌換的贈品）時，會放進這裡。" /> : null}
+      {tab === 'redeem' ? (
+        <>
+          {ticketRows.length === 0 ? (
+            <Empty title="目前沒有兌換券" body="會館發放兌換券（例如到店兌換的小菜或伴手禮）時，會放進這裡。" />
+          ) : (
+            <ul className="flex flex-col gap-2.5" aria-label="兌換券">
+              {ticketRows.map(({ ticket: t, state, note }) => (
+                <li key={t.id} id={`ticket-${t.code}`} className="scroll-mt-24">
+                  <Card className={cn('gap-1.5', !canPresent(state) && 'opacity-75')}>
+                    <div className="flex items-start justify-between gap-2">
+                      <CardTitle className="mb-0">{t.title}</CardTitle>
+                      <Badge tone={TONE[state]}>{note ?? STATE_LABEL[state]}</Badge>
+                    </div>
+                    {t.description ? <p className="text-sm">{t.description}</p> : null}
+                    <p className={cn('text-[13px] text-muted', state === 'expiring' && 'font-bold text-primary-hover')}>
+                      有效期限 {formatDate(t.startsAt)} – {formatDate(t.endsAt)}
+                      {state === 'used' && t.usedAt ? `・${formatDateTime(t.usedAt)} 已兌換` : ''}
+                    </p>
+                    {canPresent(state) ? (
+                      <>
+                        <details className="group">
+                          <summary className={buttonClass('primary', 'md', 'w-full list-none group-open:hidden')}>出示兌換 QR</summary>
+                          <div className="flex flex-col items-center gap-2 pt-1 text-center">
+                            <QrCode value={t.code} size={200} label={`兌換券 QR code，券號 ${t.code}`} />
+                            <p className="text-[15px]">
+                              券號 <strong className="tracking-[0.15em]">{t.code}</strong>
+                            </p>
+                          </div>
+                        </details>
+                        <p className="text-[13px] text-muted">
+                          可用地點：{SITE.storeName} 櫃檯・每張限用一次，門市掃碼後就會變成已兌換
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-sm text-muted">{state === 'used' ? '這張券已兌換，不能再用。' : '這張券目前不能兌換。'}</p>
+                    )}
+                  </Card>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : null}
 
       {tab === 'coupon' ? (
         <>

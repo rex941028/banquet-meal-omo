@@ -22,6 +22,7 @@ import type {
   ProductWithStock,
   StockAdjustment,
   ProductReview,
+  RedemptionTicket,
 } from '@/types/domain';
 import type {
   CancelOrderResult,
@@ -54,6 +55,9 @@ import type {
   SubmitReviewResult,
   ModerateReviewInput,
   ReviewFilter,
+  TicketLookup,
+  IssueTicketInput,
+  IssueTicketResult,
 } from '@/types/contracts';
 import type { AnalyticsSource, TableStat } from '@/types/analytics';
 import type { SendOutcome } from '@/lib/notifications/delivery';
@@ -174,6 +178,14 @@ export interface Repo {
   claimNotificationDeliveries(limit: number, now?: Date): Promise<ClaimedDelivery[]>;
   /** Sender job: report one attempt; returns the delivery's new status. */
   recordNotificationDelivery(id: string, outcome: SendOutcome, now?: Date): Promise<NotificationDelivery['status'] | 'not_found'>;
+
+  // Redemption tickets (32.1 兌換券)
+  /** The member's own tickets, newest first. */
+  listMemberTickets(memberId: string): Promise<RedemptionTicket[]>;
+  /** Store staff: look a ticket up (commit false) or redeem it once (commit true). */
+  redeemTicket(code: string, staffId: string, commit: boolean): Promise<TicketLookup>;
+  /** Admins only. */
+  issueTicket(input: IssueTicketInput): Promise<IssueTicketResult>;
 
   // Reviews (21.3, 21.8)
   /** Newest first. Hidden reviews only with includeHidden (staff, or the author's own order). */

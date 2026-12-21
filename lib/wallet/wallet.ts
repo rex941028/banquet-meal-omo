@@ -1,7 +1,7 @@
 // Ticket wallet (32.1, #19): one place for every ticket a member holds. It reads
 // the existing records (orders for pickup passes, member coupons for coupons)
 // and keeps no copy of its own, so other pages only link here (AC-3).
-import type { MemberCoupon, Order } from '@/types/domain';
+import type { MemberCoupon, Order, RedemptionTicket } from '@/types/domain';
 import { couponTimeBlock, COUPON_BLOCK_LABEL } from '@/lib/coupons/rules';
 
 export type WalletTab = 'pass' | 'redeem' | 'coupon';
@@ -105,6 +105,37 @@ export function walletCoupons(coupons: MemberCoupon[], now: Date): WalletCoupon[
       return { coupon: mc, state: expiring(mc.coupon.endsAt, now) ? 'expiring' : 'valid', note: null };
     }),
     (c) => c.coupon.coupon.endsAt,
+  );
+}
+
+/** 兌換券 codes are RD + 6 digits; pickup codes are 6 digits, so one scanner field takes both. Mirrors redemption_tickets.code. */
+export const TICKET_CODE = /^RD\d{6}$/;
+
+/** Trims and upper-cases what staff typed or the scanner sent; null if it is not a ticket code. */
+export function normalizeTicketCode(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const code = raw.trim().toUpperCase();
+  return TICKET_CODE.test(code) ? code : null;
+}
+
+export interface WalletTicket {
+  ticket: RedemptionTicket;
+  state: TicketState;
+  note: string | null;
+}
+
+/** Mirrors redeem_ticket's status order: used, not started, ended, then usable. */
+export function ticketState(t: Pick<RedemptionTicket, 'status' | 'startsAt' | 'endsAt'>, now: Date): { state: TicketState; note: string | null } {
+  if (t.status === 'used') return { state: 'used', note: null };
+  if (now < new Date(t.startsAt)) return { state: 'upcoming', note: '尚未開始' };
+  if (now >= new Date(t.endsAt)) return { state: 'invalid', note: '已過期' };
+  return { state: expiring(t.endsAt, now) ? 'expiring' : 'valid', note: null };
+}
+
+export function walletTickets(tickets: RedemptionTicket[], now: Date): WalletTicket[] {
+  return sortTickets(
+    tickets.map((ticket) => ({ ticket, ...ticketState(ticket, now) })),
+    (t) => t.ticket.endsAt,
   );
 }
 

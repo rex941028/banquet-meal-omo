@@ -69,6 +69,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[32.1][AC-1]` 票夾從會員中心進入，分憑證／兌換券／優惠券三頁，依即將到期（48 小時內）→可使用→已使用→已失效排序；憑證詳情顯示該訂單唯一的取貨 QR、有效期限、可用地點與使用規則 | #19 | `tests/unit/wallet.test.ts`、`tests/e2e/wallet.spec.ts` |
 | `[32.1][AC-2]` 已使用的憑證標示使用時間、逾期或退款的標示失效原因，都不再顯示 QR 與取貨碼；過期、停用的優惠券不標可使用；兌換券沒有資料時顯示空狀態 | #19 | `tests/unit/wallet.test.ts`、`tests/e2e/wallet.spec.ts` |
 | `[32.1][AC-3]` 他人的票夾看不到這張憑證；訂單頁與結帳完成頁只連到票夾，不自己產生 QR | #19 | `tests/unit/wallet.test.ts`、`tests/e2e/wallet.spec.ts`、`tests/e2e/store-pickup.spec.ts` |
+| `[32.1][AC-1]` 兌換券：示範會員有 3 張（2 張可用、1 張過期）；管理者發給一位或全部顧客、每張號碼不同（RD＋6 位數）；票夾顯示 QR、期限、地點；門市掃碼（自取核銷的掃描欄也收）後兌換 | #19 | `tests/unit/wallet.test.ts`、`supabase/tests/database/redemption-tickets.test.sql`、`tests/e2e/wallet.spec.ts` |
+| `[32.1][AC-2]` 兌換券只能兌換一次；過期、尚未開始、查無券號都拒絕；已兌換的券在票夾標「已使用」且不再顯示 QR | #19 | `tests/unit/wallet.test.ts`、`supabase/tests/database/redemption-tickets.test.sql`、`tests/e2e/wallet.spec.ts` |
+| `[32.1][AC-3]` 他人看不到別人的兌換券；顧客不能兌換、不能繞過 redeem_ticket 改狀態；只有管理者能發券 | #19 | `tests/unit/wallet.test.ts`、`supabase/tests/database/redemption-tickets.test.sql` |
 | `[21.3][AC-1]` 已取貨（含取貨後退貨）的會員在訂單頁送出 1～5 星與文字，評價出現在商品頁與評價看板，平均星等更新；顯示遮罩後的名字 | #87 | `tests/unit/reviews.test.ts`、`supabase/tests/database/product-reviews.test.sql`、`tests/e2e/reviews.spec.ts` |
 | `[21.3][AC-2]` 沒買過、尚未取貨、或商品不在訂單中時拒絕並說明取貨後才能評價；不能繞過 submit_review 直接寫入 | #87 | `tests/unit/reviews.test.ts`、`supabase/tests/database/product-reviews.test.sql`、`tests/e2e/reviews.spec.ts` |
 | `[21.3][AC-3]` 同訂單同商品只保留一則（再送出就是修改）；超過 300 字或星等不在 1～5 拒絕；後台隱藏（21.8）後不顯示也不算平均，作者修改也不會解除隱藏；只有管理者能隱藏與回覆 | #87 | `tests/unit/reviews.test.ts`、`supabase/tests/database/product-reviews.test.sql`、`tests/e2e/reviews.spec.ts` |

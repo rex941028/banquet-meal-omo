@@ -709,6 +709,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"redemption_tickets": {
+                  Row: {
+                    "code": string,"created_at": string,"description": string,"ends_at": string,"id": string,"member_id": string,"starts_at": string,"status": string,"title": string,"used_at": string | null,"used_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"created_at"?: string,"description"?: string,"ends_at": string,"id"?: string,"member_id": string,"starts_at"?: string,"status"?: string,"title": string,"used_at"?: string | null,"used_by"?: string | null
+                  }
+                  Update: {
+                    "code"?: string,"created_at"?: string,"description"?: string,"ends_at"?: string,"id"?: string,"member_id"?: string,"starts_at"?: string,"status"?: string,"title"?: string,"used_at"?: string | null,"used_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "redemption_tickets_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "redemption_tickets_used_by_fkey"
+      columns: ["used_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"stock_adjustments": {
                   Row: {
                     "actor_id": string | null,"created_at": string,"delta": number,"id": string,"lot_id": string,"reason": string
@@ -910,6 +936,9 @@ isOneToOne: false
 "_money_share":
 { Args: { "p_subtotal": number,"p_total": number,"p_value": number }; Returns: number
                            },
+"_new_ticket_code":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "_next_order_number":
 { Args: { "p_prefix"?: string }; Returns: string
                            },
@@ -985,6 +1014,9 @@ isOneToOne: false
 "issue_coupon":
 { Args: { "p_coupon": Json,"p_phone"?: string }; Returns: Json
                            },
+"issue_ticket":
+{ Args: { "p": Json,"p_phone"?: string }; Returns: Json
+                           },
 "log_chat_turn":
 { Args: { "p_answer": string,"p_intent": string,"p_latency_ms": number,"p_member": string,"p_needs_followup": boolean,"p_question": string,"p_session": string,"p_tier": number }; Returns: string
                            },
@@ -1025,6 +1057,9 @@ isOneToOne: false
                            },
 "redeem_pickup":
 { Args: { "p_commit"?: boolean,"p_location": string,"p_token": string }; Returns: Json
+                           },
+"redeem_ticket":
+{ Args: { "p_code": string,"p_commit"?: boolean }; Returns: Json
                            },
 "register_return":
 { Args: { "p_lines": Json,"p_order": string,"p_reason": string,"p_request_key": string }; Returns: Json

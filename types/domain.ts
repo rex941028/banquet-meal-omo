@@ -60,6 +60,54 @@ export interface Product {
 export interface ProductWithStock extends Product {
   available: number;
   availableByLocation: Record<string, number>;
+  /** US-12.2: set for a bundle; its stock comes from these components. */
+  bundleItems?: BundleItem[];
+  /** US-12.1: an open preorder campaign that sells this product. */
+  preorder?: { campaignId: string; title: string; closesAt: string; remaining: number };
+}
+
+/** US-12.1: one product of a preorder campaign. */
+export interface PreorderItem {
+  productId: string;
+  slug: string;
+  name: string;
+  price: number;
+  earlyPrice: number | null;
+  quota: number;
+  sold: number;
+}
+
+/** US-12.1: a preorder campaign (年節預購). */
+export interface PreorderCampaign {
+  id: string;
+  title: string;
+  opensAt: string;
+  closesAt: string;
+  earlyUntil: string | null;
+  /** YYYY-MM-DD, Taipei. */
+  pickupFrom: string;
+  pickupTo: string;
+  isActive: boolean;
+  items: PreorderItem[];
+}
+
+/** US-12.2: one component of a bundle. */
+export interface BundleItem {
+  productId: string;
+  slug: string;
+  name: string;
+  qty: number;
+}
+
+/** US-12.2: a product offered at an add-on price at checkout. */
+export interface AddonOffer {
+  productId: string;
+  slug: string;
+  name: string;
+  price: number;
+  addonPrice: number;
+  maxQty: number;
+  isActive: boolean;
 }
 
 export interface Location {
@@ -92,6 +140,36 @@ export interface OrderItem {
   name: string;
   qty: number;
   unitPrice: number;
+  /** US-12.2: what a bundle line contained when ordered. */
+  components?: { name: string; qty: number }[] | null;
+  /** US-12.2: units of this line bought at the add-on price. */
+  addonQty?: number;
+}
+
+/** Spec 6.3: an automatic cart promotion. */
+export interface Promotion {
+  id: string;
+  title: string;
+  kind: 'spend_off' | 'qty_off' | 'spend_gift';
+  /** TWD for spend kinds, number of items for qty_off. */
+  threshold: number;
+  /** TWD off; 0 for a gift. */
+  value: number;
+  giftProductId: string | null;
+  giftName: string | null;
+  giftQty: number;
+  /** Product category it counts; null for every product. */
+  category: string | null;
+  startsAt: string;
+  endsAt: string;
+  isActive: boolean;
+}
+
+/** Spec 6.3: the free gift an order came with. */
+export interface OrderGift {
+  productId: string;
+  name: string;
+  qty: number;
 }
 
 /** Spec 21.2: a coupon definition. */
@@ -140,6 +218,14 @@ export interface Order {
   paymentMethod: PaymentMethod | null;
   subtotal: number;
   pointsUsed: number;
+  /** Spec 6.3: the automatic promotion, applied before the coupon. */
+  promotionTitle: string | null;
+  promotionDiscount: number;
+  gifts: OrderGift[];
+  /** US-12.2: what the add-on prices saved. */
+  addonDiscount: number;
+  /** US-12.1: set for a preorder; pickupOn is YYYY-MM-DD (Taipei). */
+  preorder?: { campaignId: string; title: string; pickupOn: string } | null;
   /** Spec 21.15: coupon discount, applied before points. */
   discount: number;
   total: number;
@@ -158,6 +244,42 @@ export interface Order {
   termsVersion?: string | null;
   termsAcceptedAt?: string | null;
   items: OrderItem[];
+}
+
+/** 32.1: a redemption ticket (兌換券) the member shows at the store counter. */
+export interface RedemptionTicket {
+  id: string;
+  memberId: string;
+  /** RD + 6 digits; the QR carries this. */
+  code: string;
+  title: string;
+  description: string;
+  startsAt: string;
+  endsAt: string;
+  status: 'available' | 'used';
+  usedAt: string | null;
+  createdAt: string;
+}
+
+/** 21.3: a member's review of a dish from an order they picked up; 21.8: staff may hide it and reply. */
+export interface ProductReview {
+  id: string;
+  orderId: string;
+  productId: string;
+  productSlug: string;
+  productName: string;
+  memberId: string;
+  /** Masked name shown to others (「陳**」). */
+  authorLabel: string;
+  /** 1–5. */
+  rating: number;
+  body: string;
+  isHidden: boolean;
+  hiddenReason: string | null;
+  reply: string | null;
+  repliedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** earn/refund/adjust credits open an expiring balance; redeem/expire/clawback spend it. */
@@ -203,6 +325,48 @@ export interface NotificationDelivery {
   lastError: string | null;
   nextAttemptAt: string | null;
   sentAt: string | null;
+  createdAt: string;
+}
+
+/** 12.10 (#45): the traceability record of one product lot, shown by 31.3. */
+export interface TraceRecord {
+  id: string;
+  productId: string;
+  productSlug: string;
+  productName: string;
+  lotNo: string;
+  origin: string;
+  supplier: string;
+  receivedOn: string;
+  allergens: string[];
+  documentName: string;
+  documentType: string;
+  published: boolean;
+  updatedAt: string;
+}
+
+/** US-07: a product that can be ordered in bulk as a wedding gift box. */
+export interface GiftBox {
+  product: ProductWithStock;
+  minOrderQty: number;
+  leadDays: number;
+  /** Boxes the venue can still promise, over every location. */
+  supply: number;
+}
+
+/** US-07.3: a request the venue confirms by hand; no online payment. */
+export interface GiftRequest {
+  id: string;
+  number: string;
+  productName: string;
+  qty: number;
+  unitPrice: number;
+  subtotal: number;
+  wantedOn: string;
+  contactName: string;
+  contactPhone: string;
+  note: string;
+  status: 'pending' | 'confirmed' | 'declined';
   createdAt: string;
 }
 

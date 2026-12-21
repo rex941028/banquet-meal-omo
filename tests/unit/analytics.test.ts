@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InventoryLot, Order, PointEntry, Product, Refund } from '@/types/domain';
 import type { AnalyticsSource } from '@/types/analytics';
+import type { StockAlert } from '@/lib/inventory/alerts';
 import { computeReport, netOrder, parseDays, parseRange, periodOf, rangeOf, tpeDay } from '@/lib/analytics/metrics';
 import { coPurchase, topPairs } from '@/lib/analytics/co-purchase';
 import { reportToCsv, parseSection } from '@/lib/analytics/csv';
@@ -40,8 +41,36 @@ const order = (o: Partial<Order> & { day: string; lines: [string, number][] }): 
 
 const lot = (id: string, productId: string, expiresOn: string, qty: number): InventoryLot => ({ id, productId, locationId: 'store', lotNo: id.toUpperCase(), expiresOn, qty });
 
+/** 30.3 alerts as stock_alert_snapshot returns them (the rules themselves are tested in stock-alerts.test.ts). */
+const lotAlert = (l: InventoryLot, daysLeft: number): StockAlert => ({
+  kind: daysLeft < 0 ? 'expired' : 'expiring',
+  level: daysLeft < 0 ? 'expired' : daysLeft <= 7 ? 'd7' : 'd30',
+  productId: l.productId,
+  productName: P.find((p) => p.id === l.productId)!.name,
+  lotId: l.id,
+  lotNo: l.lotNo,
+  locationId: l.locationId,
+  qty: l.qty,
+  safetyStock: null,
+  expiresOn: l.expiresOn,
+  daysLeft,
+});
+const stockAlert = (productId: string, qty: number, safetyStock = 3): StockAlert => ({
+  kind: 'low_stock',
+  level: qty <= 0 ? 'out' : 'low',
+  productId,
+  productName: P.find((p) => p.id === productId)!.name,
+  lotId: null,
+  lotNo: null,
+  locationId: 'store',
+  qty,
+  safetyStock,
+  expiresOn: null,
+  daysLeft: null,
+});
+
 function source(extra: Partial<AnalyticsSource> = {}): AnalyticsSource {
-  return { sample: false, orders: [], products: P, lots: [], pointEntries: [], returns: [], refunds: [], openChatFollowups: 0, ...extra };
+  return { sample: false, orders: [], products: P, lots: [], pointEntries: [], returns: [], refunds: [], openChatFollowups: 0, stockAlerts: [], ...extra };
 }
 
 afterEach(() => {
@@ -150,7 +179,9 @@ describe('補充 US-13.1 sales report', () => {
   it('[補充][US-13.3][AC-2] flags lots expiring within 30 days and slow movers with stock', () => {
     const lots = [lot('a', 'p1', '2026-12-24', 3), lot('b', 'p2', '2027-06-01', 9), lot('c', 'p4', '2027-01-10', 5), lot('d', 'p3', '2026-12-20', 0)];
     const orders = [order({ day: '2026-12-19', lines: [['p1', 2], ['p2', 3]] })];
-    const r = computeReport(source({ orders, lots }), 7, NOW);
+    // Lot d has nothing left, and b is more than 30 days away: 30.3 lists only a and c.
+    const stockAlerts = [lotAlert(lots[2]!, 22), lotAlert(lots[0]!, 5)];
+    const r = computeReport(source({ orders, lots, stockAlerts }), 7, NOW);
     expect(r.inventory.onHand).toBe(17);
     expect(r.inventory.expiring.map((l) => [l.lotNo, l.daysLeft])).toEqual([
       ['A', 5],
@@ -215,18 +246,40 @@ describe('補充 US-13.4 today overview', () => {
         order({ day: '2026-12-18', lines: [['p1', 1]], status: 'ready_for_pickup', pickupDueAt: '2026-12-23T15:59:00Z' }),
       ],
       lots: [lot('a', 'p1', '2026-12-22', 4), lot('b', 'p2', '2027-05-01', 1)],
+      // 30.3 decides what is low (per-product safety stock) and what expires; the overview only counts.
+      stockAlerts: [
+        lotAlert(lot('a', 'p1', '2026-12-22', 4), 3),
+        lotAlert(lot('x', 'p4', '2026-12-18', 2), -1),
+        lotAlert(lot('c', 'p3', '2027-01-10', 5), 22), // 30 days out: on the report, not today's list
+        stockAlert('p2', 1),
+        stockAlert('p3', 0),
+        stockAlert('p4', 4, 5),
+      ],
       openChatFollowups: 2,
     });
     const alerts = todayAlerts(src, NOW);
     expect(alerts.map((a) => [a.key, a.count])).toEqual([
       ['pending', 1],
       ['due', 1],
+      ['expired', 1],
       ['expiry', 1],
       ['low', 3],
       ['ready', 1],
       ['chat', 2],
     ]);
+    expect(alerts.find((a) => a.key === 'low')).toMatchObject({ href: '/admin/alerts', detail: expect.stringContaining('1 項已售完') });
     expect(alerts[0]).toMatchObject({ tone: 'danger', href: '/admin/orders?status=pending_payment' });
+  });
+
+  it('[補充][US-13.4][AC-1] counts the same expiry and low-stock alerts as the 30.3 alerts page', async () => {
+    resetMemoryStore();
+    const src = await memoryRepo.getAnalyticsSource(new Date(Date.now() - 365 * 86_400_000).toISOString());
+    const page = await memoryRepo.listStockAlerts();
+    const n = (levels: string[]) => page.filter((a) => levels.includes(a.level)).length;
+    const today = new Map(todayAlerts(src).map((a) => [a.key, a.count]));
+    expect(today.get('low') ?? 0).toBe(n(['out', 'low']));
+    expect(today.get('expiry') ?? 0).toBe(n(['d7']));
+    expect(today.get('expired') ?? 0).toBe(n(['expired']));
   });
 
   it('[補充][US-13.4][AC-2] has nothing to show when there is nothing to do', () => {

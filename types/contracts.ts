@@ -1,7 +1,7 @@
 // Cross-domain contracts between package A (transactions & inventory) and
 // package B (members & store pickup). Change only with the architect's review.
 import type { InvoiceInput } from '@/lib/orders/invoice';
-import type { Order, ReturnCondition, ReturnDisposition, ReturnRecord, StorageType } from './domain';
+import type { RedemptionTicket, Order, ReturnCondition, ReturnDisposition, ReturnRecord, StorageType } from './domain';
 
 export interface CartLine {
   slug: string;
@@ -18,6 +18,8 @@ export interface CreateOrderInput {
   slotId?: string;
   /** Spec 21.15: a coupon from the member's own wallet (member_coupons.id). */
   memberCouponId?: string;
+  /** US-12.2: checkout add-ons, priced by addon_offers. */
+  addons?: CartLine[];
   /** Spec 11.10: defaults to the member carrier when omitted. */
   invoice?: InvoiceInput;
 }
@@ -30,7 +32,9 @@ export type CreateOrderErrorCode =
   | 'EMPTY_CART'
   | 'OUT_OF_STOCK'
   | 'PRODUCT_UNAVAILABLE'
-  | 'POINTS_EXCEEDED';
+  | 'POINTS_EXCEEDED'
+  | 'ADDON_INVALID'
+  | 'ADDON_NEEDS_MAIN';
 
 export type CreateOrderResult =
   | { ok: true; order: Order }
@@ -121,6 +125,48 @@ export type RescheduleResult =
   | { ok: true; alreadyThere: boolean }
   | { ok: false; reason: 'NOT_FOUND' | 'NOT_CHANGEABLE' | 'SLOT_INVALID' | 'SLOT_FULL' };
 
+/** US-12.1: a member places a preorder. */
+export interface PlacePreorderInput {
+  memberId: string;
+  campaignId: string;
+  lines: CartLine[];
+  pickupOn: string;
+  invoice?: InvoiceInput;
+  termsVersion?: string;
+}
+
+export type PlacePreorderResult =
+  | { ok: true; order: Order }
+  | { ok: false; code: 'PREORDER_CLOSED' | 'PREORDER_FULL' | 'PICKUP_DATE_INVALID' | 'PRODUCT_UNAVAILABLE' | 'INVALID_INVOICE' | 'EMPTY_CART'; message: string; slug?: string; remaining?: number };
+
+/** US-12.1: an admin creates a preorder campaign. */
+export interface SavePreorderInput {
+  title: string;
+  opensAt: string;
+  closesAt: string;
+  earlyUntil: string | null;
+  pickupFrom: string;
+  pickupTo: string;
+  items: { slug: string; earlyPrice: number | null; quota: number }[];
+  staffId: string;
+}
+
+/** Spec 6.3: an admin creates a promotion. */
+export interface SavePromotionInput {
+  title: string;
+  kind: 'spend_off' | 'qty_off' | 'spend_gift';
+  threshold: number;
+  value: number;
+  giftSlug: string | null;
+  giftQty: number;
+  category: string | null;
+  startsAt: string;
+  endsAt: string;
+  staffId: string;
+}
+
+export type SavePromotionResult = { ok: true; id: string } | { ok: false; message: string };
+
 /** Spec 21.2: an admin hands a coupon to every customer, or to one phone number. */
 export interface IssueCouponInput {
   code: string;
@@ -148,3 +194,85 @@ export interface ClaimedDelivery {
 }
 
 export type RetryDeliveryResult = { ok: true; already: boolean } | { ok: false; reason: 'NOT_FOUND' | 'ALREADY_SENT' };
+
+/** 12.10: an admin saves the record of one product lot; the file is required the first time. */
+export interface SaveTraceInput {
+  productSlug: string;
+  lotNo: string;
+  origin: string;
+  supplier: string;
+  receivedOn: string;
+  allergens: string[];
+  published: boolean;
+  document: { name: string; type: string; bytes: Uint8Array } | null;
+  staffId: string;
+}
+
+export type SaveTraceResult =
+  | { ok: true; id: string }
+  | { ok: false; code: 'PRODUCT_NOT_FOUND' | 'LOT_NOT_FOUND' | 'INVALID' | 'DOCUMENT_REQUIRED' | 'UPLOAD_FAILED'; message: string };
+
+/** The certificate of a published record: bytes in demo mode, a short-lived link with Supabase. */
+export type TraceDocument = { kind: 'bytes'; name: string; type: string; bytes: Uint8Array } | { kind: 'url'; url: string };
+
+/** US-07.3: a gift box request; requestKey makes a resubmitted form return the same request. */
+export interface GiftRequestInput {
+  requestKey: string;
+  productSlug: string;
+  qty: string;
+  wantedOn: string;
+  contactName: string;
+  contactPhone: string;
+  note: string;
+  memberId: string | null;
+}
+
+export type GiftRequestResult =
+  | { ok: true; already: boolean; number: string; wantedOn: string; qty: number; subtotal: number }
+  | { ok: false; code: 'NOT_AVAILABLE' | 'LABEL_INCOMPLETE' | 'QTY_TOO_LOW' | 'QTY_TOO_HIGH' | 'DATE_INVALID' | 'CONTACT_REQUIRED' | 'INVALID'; message: string; supply?: number };
+
+/** 21.3: the member's id comes from the verified session, never from the form. */
+export interface SubmitReviewInput {
+  memberId: string;
+  orderId: string;
+  productId: string;
+  rating: number;
+  body: string;
+}
+
+export type SubmitReviewResult =
+  | { ok: true; id: string; created: boolean }
+  | { ok: false; code: 'NOT_FOUND' | 'NOT_PICKED_UP' | 'NOT_IN_ORDER' | 'INVALID' | 'TOO_LONG'; message: string };
+
+/** 21.8: staff hide or show a review and set or clear the reply (empty clears it). */
+export interface ModerateReviewInput {
+  id: string;
+  hidden: boolean;
+  reason: string;
+  reply: string;
+  staffId: string;
+}
+
+export interface ReviewFilter {
+  productId?: string;
+  orderId?: string;
+  memberId?: string;
+  /** Staff, and the author on their own order; shoppers never get hidden ones. */
+  includeHidden?: boolean;
+  limit?: number;
+}
+
+/** 32.1: what the store sees after scanning a redemption ticket. */
+export type TicketLookup =
+  | { status: 'not_found' }
+  | { status: 'ok' | 'already' | 'not_started' | 'expired'; ticket: RedemptionTicket; memberName: string };
+
+/** 32.1: admins hand a ticket to every customer, or to one phone number. */
+export interface IssueTicketInput {
+  title: string;
+  description: string;
+  endsAt: string;
+  phone?: string;
+  staffId: string;
+}
+export type IssueTicketResult = { ok: true; issued: number } | { ok: false; message: string };

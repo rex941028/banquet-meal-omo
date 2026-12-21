@@ -15,12 +15,20 @@ import { OtpForm } from '@/components/features/account/otp-form';
 import { CheckoutStepper } from '@/components/common/checkout-stepper';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { CheckoutForm, type CheckoutLine } from '@/components/features/checkout/checkout-form';
+import { cartPromotion } from '@/lib/promotions/cart';
 
 export const metadata: Metadata = { title: '結帳' };
 
 export default async function CheckoutPage() {
   const repo = getRepo();
-  const [member, cart, products, slots] = await Promise.all([getSession(), readCart(), repo.listProducts(), repo.listPickupSlots(resolveStoreLocationId())]);
+  const [member, cart, products, slots, promotions] = await Promise.all([
+    getSession(),
+    readCart(),
+    repo.listProducts(),
+    repo.listPickupSlots(resolveStoreLocationId()),
+    repo.listPromotions(),
+  ]);
+  const offers = await repo.listAddonOffers();
   const coupons = member ? await repo.listMemberCoupons(member.id) : [];
   const now = new Date();
   const slotOptions = slots.map((s) => ({ id: s.id, label: formatSlot(s), full: slotState(s, now) !== 'open', left: Math.max(s.capacity - s.booked, 0) }));
@@ -29,6 +37,15 @@ export default async function CheckoutPage() {
     return p ? [{ slug: p.slug, name: p.name, qty: l.qty, unitPrice: p.price, available: p.available, category: p.category }] : [];
   });
   const inCart = products.filter((p) => cart.some((l) => l.slug === p.slug));
+  const promo = cartPromotion(
+    promotions,
+    cart.flatMap((l) => {
+      const p = products.find((x) => x.slug === l.slug);
+      return p ? [{ product: p, qty: l.qty }] : [];
+    }),
+    products,
+    now,
+  );
   const hasFrozen = inCart.some((p) => p.storageType === 'frozen');
   const hasOther = inCart.some((p) => p.storageType !== 'frozen');
   if (lines.length === 0) return <EmptyState title="購物車是空的" body="先挑選商品再結帳。" actionHref="/" actionLabel="回到首頁" />;
@@ -61,7 +78,10 @@ export default async function CheckoutPage() {
           {hasOther ? <li>常溫禮盒與小物享 7 天鑑賞期；退貨或逾期未取時，會在 {REFUND_DAYS} 天內退款到你的轉帳帳戶。</li> : null}
         </ul>
       </Card>
-      <CheckoutForm lines={lines} signedIn={Boolean(member)} points={member?.points ?? 0} slots={slotOptions} coupons={coupons.filter((c) => c.status === 'available')} />
+      <CheckoutForm lines={lines} signedIn={Boolean(member)} points={member?.points ?? 0} slots={slotOptions} coupons={coupons.filter((c) => c.status === 'available')} promotion={promo.applied}
+        giftShort={promo.giftShort}
+        addons={offers.map((o) => ({ ...o, available: Math.max((products.find((p) => p.id === o.productId)?.available ?? 0) - (cart.find((l) => l.slug === o.slug)?.qty ?? 0), 0) }))}
+      />
     </>
   );
 }

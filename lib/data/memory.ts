@@ -1947,6 +1947,7 @@ export const memoryRepo: Repo = {
       ].filter(since),
       refunds: clone(s.refunds.filter((r) => r.refundedAt === null)),
       openChatFollowups: s.chatTurns.filter((t) => t.needsFollowup && !t.followedUpAt).length,
+      stockAlerts: stockAlerts(s, new Date()),
     };
   },
 

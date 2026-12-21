@@ -117,7 +117,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[補充][US-13.1][AC-2]` 起訖日期顛倒或超過 366 天時提示且不查詢；區間無資料顯示空狀態 | US-13.1 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.1][AC-3]` 扣除退貨份數與金額、逾期常溫品退款、已退款訂單；非管理者不能看報表或下載 CSV | US-13.1 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.3][AC-1]`～`[AC-4]` 新客與回購、即期與滯銷、取貨／逾期／退貨率與點數、常一起買 | US-13.3（待開 issue） | `tests/unit/analytics.test.ts` |
-| `[補充][US-13.4][AC-1]` `[AC-2]` 今日總覽警示依急迫排序、只列有數量的、無事項時空狀態；後台首頁導向總覽 | US-13.4 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
+| `[補充][US-13.4][AC-1]` `[AC-2]` 今日總覽警示依急迫排序、只列有數量的、無事項時空狀態；效期與低庫存件數與 30.3 警示頁一致；後台首頁導向總覽 | US-13.4 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.5][AC-1]` 經營指標都有目標、樣本數、來源表；樣本不足不判斷 | US-13.5 | `tests/unit/analytics.test.ts` |
 | `[補充][US-13.6][AC-1]` `[AC-2]` 營運模擬三情境與損益兩平；不合理輸入夾在範圍內 | US-13.6 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.7][AC-1]`～`[AC-3]` 沒有 Gemini 金鑰用規則；只送彙總數字；AI 失敗時退回規則 | US-13.7 | `tests/unit/analytics.test.ts` |

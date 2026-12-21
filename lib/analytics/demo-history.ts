@@ -96,6 +96,7 @@ export function demoHistory(products: Product[], now = new Date()): DemoHistory 
         promotionTitle: null,
         promotionDiscount: 0,
         gifts: [],
+        addonDiscount: 0,
         discount: 0,
         total: subtotal - pointsUsed,
         pickupLocationId: null,

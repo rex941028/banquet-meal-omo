@@ -31,6 +31,8 @@ export interface QuoteInput {
   usePoints: boolean;
   /** Spec 6.3: promotion discount, applied first. */
   promotionDiscount?: number;
+  /** US-12.2: what add-on prices save, taken off with the promotion. */
+  addonDiscount?: number;
   /** Spec 21.15: coupon discount, applied after the promotion and before points. */
   discount?: number;
 }
@@ -38,6 +40,7 @@ export interface QuoteInput {
 export interface Quote {
   subtotal: number;
   promotionDiscount: number;
+  addonDiscount: number;
   discount: number;
   pointsMax: number;
   pointsUsed: number;
@@ -65,7 +68,9 @@ export function computeQuote(input: QuoteInput): Quote {
   const subtotal = input.lines.reduce((sum, l) => sum + l.unitPrice * l.qty, 0);
   const promotionDiscount = Math.min(input.promotionDiscount ?? 0, subtotal);
   assertInt('promotionDiscount', promotionDiscount);
-  const afterPromotion = subtotal - promotionDiscount;
+  const addonDiscount = Math.min(input.addonDiscount ?? 0, subtotal - promotionDiscount);
+  assertInt('addonDiscount', addonDiscount);
+  const afterPromotion = subtotal - promotionDiscount - addonDiscount;
   const discount = Math.min(input.discount ?? 0, afterPromotion);
   assertInt('discount', discount);
   // Integer math only: 20% of the subtotal after the promotion, and never more than what the coupon left.
@@ -73,5 +78,5 @@ export function computeQuote(input: QuoteInput): Quote {
   const pointsUsed = input.usePoints ? pointsMax : 0;
   const total = afterPromotion - discount - pointsUsed;
 
-  return { subtotal, promotionDiscount, discount, pointsMax, pointsUsed, total, pointsEarned: pointsEarnedFor(total) };
+  return { subtotal, promotionDiscount, addonDiscount, discount, pointsMax, pointsUsed, total, pointsEarned: pointsEarnedFor(total) };
 }

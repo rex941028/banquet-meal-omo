@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addFromCard, confirmTransferAsAdmin, placeTransferOrder, signIn, switchAccount } from './helpers';
+import { addFromCard, confirmTransferAsAdmin, placeTransferOrder, readPickupCode, signIn, switchAccount } from './helpers';
 
 // CPA art. 19-2: a registered return shows up as a refund due in 15 days; staff mark it paid and the customer sees it.
 test('[31.4][AC-4] a return becomes a refund the store marks as paid', async ({ page }) => {
@@ -12,7 +12,7 @@ test('[31.4][AC-4] a return becomes a refund the store marks as paid', async ({ 
   const order = await placeTransferOrder(page);
   await confirmTransferAsAdmin(page, order.number);
   await switchAccount(page, '0911555777', `/account/orders/${order.id}`);
-  const code = (await page.locator('strong.tracking-\\[0\\.2em\\]').textContent())!.trim();
+  const code = await readPickupCode(page);
 
   await switchAccount(page, '0922000111', '/store');
   await page.getByLabel(/掃描取貨 QR/).fill(code);

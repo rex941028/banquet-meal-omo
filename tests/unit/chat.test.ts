@@ -179,11 +179,13 @@ describe('22.10 reviewing what customers asked', () => {
   });
 
   it('[22.10][AC-3] logs turns and lets staff close a follow-up exactly once', async () => {
+    // The demo store already holds a few open follow-ups from its sample chat history.
+    const before = (await memoryRepo.listChatTurns({ followupOnly: true })).length;
     await memoryRepo.logChatTurn({ sessionId: crypto.randomUUID(), memberId: null, question: '找真人', answer: 'LINE', intent: 'handoff', tier: 3, needsFollowup: true, latencyMs: 5 });
-    const [open] = await memoryRepo.listChatTurns({ followupOnly: true });
+    const open = (await memoryRepo.listChatTurns({ followupOnly: true })).find((t) => t.question === '找真人');
     expect(open?.intent).toBe('handoff');
     expect(await memoryRepo.markChatFollowedUp(open!.id, other.id)).toBe(true);
     expect(await memoryRepo.markChatFollowedUp(open!.id, other.id)).toBe(false);
-    expect(await memoryRepo.listChatTurns({ followupOnly: true })).toHaveLength(0);
+    expect(await memoryRepo.listChatTurns({ followupOnly: true })).toHaveLength(before);
   });
 });

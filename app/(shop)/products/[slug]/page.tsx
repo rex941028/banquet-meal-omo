@@ -1,9 +1,12 @@
+import Link from 'next/link';
+import { closesIn } from '@/lib/preorders/rules';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getRepo } from '@/lib/data';
 import { readCart } from '@/lib/cart/cookie';
 import { formatTWD } from '@/lib/utils';
 import { withdrawalNotice } from '@/lib/refunds/rules';
+import { DIET_TYPE_LABEL, additivesText } from '@/lib/products/label';
 import { ProductVisual } from '@/components/common/product-visual';
 import { StickyActionBar } from '@/components/common/sticky-action-bar';
 import { AddToCart } from '@/components/features/catalog/add-to-cart';
@@ -11,6 +14,7 @@ import { Card, CardTitle } from '@/components/ui/card';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { StockBadge } from '@/components/features/catalog/stock-badge';
 import { RelatedProducts } from '@/components/features/catalog/related-products';
+import { ProductReviews } from '@/components/features/reviews/product-reviews';
 import { relatedProducts } from '@/lib/recommend/related';
 import { coPurchasesFor } from '@/lib/recommend/source';
 
@@ -25,7 +29,8 @@ export default async function ProductPage({ params }: Props) {
   const { slug } = await params;
   const [product, cart, menu] = await Promise.all([getRepo().getProduct(slug), readCart(), getRepo().listProducts()]);
   if (!product || !product.isActive) notFound();
-  const related = relatedProducts(product, menu, await coPurchasesFor(product.id));
+  const [coPurchases, reviews] = await Promise.all([coPurchasesFor(product.id), getRepo().listReviews({ productId: product.id })]);
+  const related = relatedProducts(product, menu, coPurchases);
   const inCart = cart.find((l) => l.slug === slug)?.qty ?? 0;
   const atMax = inCart >= product.available;
 
@@ -47,6 +52,35 @@ export default async function ProductPage({ params }: Props) {
           </p>
         </div>
 
+        {product.preorder ? (
+          <Card aria-label="預購">
+            <CardTitle>{product.preorder.title}</CardTitle>
+            <p className="text-[15px]">
+              {closesIn(product.preorder.closesAt, new Date())}・{product.preorder.remaining > 0 ? `預購剩 ${product.preorder.remaining} 份` : '預購已額滿'}
+            </p>
+            <Link href={`/preorder/${product.preorder.campaignId}`} className="font-bold">
+              {product.preorder.remaining > 0 ? '選取貨日預購' : '看預購檔期'}
+            </Link>
+          </Card>
+        ) : null}
+
+        {product.bundleItems ? (
+          <Card aria-label="組合內容">
+            <CardTitle>組合內容</CardTitle>
+            <ul className="flex flex-col gap-1.5 text-[15px]">
+              {product.bundleItems.map((b) => (
+                <li key={b.slug} className="flex justify-between gap-2">
+                  <Link href={`/products/${b.slug}`}>{b.name}</Link>
+                  <span>× {b.qty}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[13px] text-muted">
+              {product.available > 0 ? `組成商品都有貨，目前可訂 ${product.available} 組。` : '有組成商品已售完，這個組合暫時不能訂。'}
+            </p>
+          </Card>
+        ) : null}
+
         <Card>
           <CardTitle>加熱方式</CardTitle>
           <ol className="flex flex-col gap-2">
@@ -61,7 +95,7 @@ export default async function ProductPage({ params }: Props) {
 
         <Card>
           <CardTitle>食品標示</CardTitle>
-          <dl className="grid grid-cols-[84px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[15px]">
+          <dl className="grid grid-cols-[84px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[15px] [overflow-wrap:anywhere]">
             <dt className="text-muted">內容物</dt>
             <dd>{product.ingredients.join('、')}</dd>
             <dt className="text-muted">過敏原</dt>
@@ -78,6 +112,24 @@ export default async function ProductPage({ params }: Props) {
             <dd>{product.storage}</dd>
             <dt className="text-muted">有效期限</dt>
             <dd>{product.shelfLifeDays} 天，日期見包裝</dd>
+            <dt className="text-muted">葷素</dt>
+            <dd>{product.dietType ? DIET_TYPE_LABEL[product.dietType] : ''}</dd>
+            <dt className="text-muted">食品添加物</dt>
+            <dd>{additivesText(product.additives)}</dd>
+            <dt className="text-muted">原料原產地</dt>
+            <dd>{product.ingredientOrigin}</dd>
+            <dt className="text-muted">製造地</dt>
+            <dd>{product.madeIn}</dd>
+            <dt className="text-muted">廠商名稱</dt>
+            <dd>{product.makerName}</dd>
+            <dt className="text-muted">廠商電話</dt>
+            <dd>{product.makerPhone}</dd>
+            <dt className="text-muted">廠商地址</dt>
+            <dd>{product.makerAddress}</dd>
+            <dt className="text-muted">產品責任險</dt>
+            <dd>{product.liabilityInsuranceNo}</dd>
+            <dt className="text-muted">登錄字號</dt>
+            <dd>{product.foodBusinessRegNo}</dd>
             <dt className="text-muted">退貨</dt>
             <dd>{withdrawalNotice(product.storageType)}</dd>
             {product.nutrition ? (
@@ -95,6 +147,7 @@ export default async function ProductPage({ params }: Props) {
         </StickyActionBar>
       </div>
     </article>
+    <ProductReviews slug={product.slug} reviews={reviews} />
     <RelatedProducts items={related} />
     </>
   );

@@ -15,6 +15,43 @@ export const SITE = {
   lineUrl: 'https://line.me/R/ti/p/@609gshdb',
 } as const;
 
+/**
+ * US-11.2 / spec 12.19: the business operator, shown in the footer, the guide page and every
+ * product label. null means the venue has not given us the value yet: the page shows 「待確認」
+ * instead of an invented one. Replace with the real company record before going live.
+ */
+export const OPERATOR: {
+  company: string | null;
+  taxId: string | null;
+  phone: string | null;
+  serviceHours: string;
+  address: string;
+  liabilityInsurance: string | null;
+  foodBusinessRegNo: string | null;
+} = {
+  company: null,
+  taxId: null,
+  phone: null,
+  serviceHours: '每日 10:00–21:00（示意）',
+  address: SITE.address,
+  liabilityInsurance: null,
+  foodBusinessRegNo: null,
+};
+
+export const PENDING = '待確認';
+
+/** The value, or 「待確認」 when it has not been provided. */
+export function orPending(value: string | null | undefined): string {
+  return value && value.trim() ? value : PENDING;
+}
+
+/** tel: link for a Taiwan phone number such as 02-2905-2000, or null when there is none. */
+export function telHref(phone: string | null): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/[^\d+]/g, '');
+  return digits ? `tel:${digits}` : null;
+}
+
 /** The venue's other branches. They host banquets but are not pickup points yet (see issue #18). */
 export const OTHER_BRANCHES = [
   { name: '台北忠孝館', address: '台北市大安區忠孝東路四段 100 號', hours: '10:00–21:00' },

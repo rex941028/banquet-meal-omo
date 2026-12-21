@@ -14,6 +14,7 @@ import { Card, CardTitle } from '@/components/ui/card';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { StockBadge } from '@/components/features/catalog/stock-badge';
 import { RelatedProducts } from '@/components/features/catalog/related-products';
+import { ProductReviews } from '@/components/features/reviews/product-reviews';
 import { relatedProducts } from '@/lib/recommend/related';
 import { coPurchasesFor } from '@/lib/recommend/source';
 
@@ -28,7 +29,8 @@ export default async function ProductPage({ params }: Props) {
   const { slug } = await params;
   const [product, cart, menu] = await Promise.all([getRepo().getProduct(slug), readCart(), getRepo().listProducts()]);
   if (!product || !product.isActive) notFound();
-  const related = relatedProducts(product, menu, await coPurchasesFor(product.id));
+  const [coPurchases, reviews] = await Promise.all([coPurchasesFor(product.id), getRepo().listReviews({ productId: product.id })]);
+  const related = relatedProducts(product, menu, coPurchases);
   const inCart = cart.find((l) => l.slug === slug)?.qty ?? 0;
   const atMax = inCart >= product.available;
 
@@ -145,6 +147,7 @@ export default async function ProductPage({ params }: Props) {
         </StickyActionBar>
       </div>
     </article>
+    <ProductReviews slug={product.slug} reviews={reviews} />
     <RelatedProducts items={related} />
     </>
   );

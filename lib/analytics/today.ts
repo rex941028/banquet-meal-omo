@@ -7,9 +7,9 @@ import { daysBetween, tpeDay } from './metrics';
  */
 export function todayAlerts(src: AnalyticsSource, now = new Date()): TodayAlert[] {
   const today = tpeDay(now);
-  const out: TodayAlert[] = [];
+  const list: TodayAlert[] = [];
   const add = (a: TodayAlert) => {
-    if (a.count > 0) out.push(a);
+    if (a.count > 0) list.push(a);
   };
 
   const pending = src.orders.filter((o) => o.status === 'pending_payment');
@@ -38,16 +38,22 @@ export function todayAlerts(src: AnalyticsSource, now = new Date()): TodayAlert[
   const refundsDue = src.refunds.filter((r) => r.refundedAt === null && daysBetween(today, tpeDay(r.dueAt)) <= 3);
   add({ key: 'refunds', tone: 'danger', title: '3 天內到期的退款', detail: '依消保法要在 15 天內退款，退完到門市頁標記', count: refundsDue.length, href: '/store/refunds' });
 
-  const lots7 = src.lots.filter((l) => l.qty > 0 && daysBetween(today, l.expiresOn) <= 7);
-  add({ key: 'expiry', tone: 'warning', title: '7 天內到期的批號', detail: '考慮促銷或下架，到期後不能出貨', count: lots7.length, href: '/admin/inventory' });
-
-  const stock = new Map<string, number>();
-  for (const l of src.lots) stock.set(l.productId, (stock.get(l.productId) ?? 0) + Math.max(0, l.qty));
-  const low = src.products.filter((p) => p.isActive && (stock.get(p.id) ?? 0) <= 2);
-  add({ key: 'low', tone: 'warning', title: '低庫存商品', detail: '全部地點合計 2 份以下，記得補貨', count: low.length, href: '/admin/inventory' });
+  // 30.3: the same alerts as the 效期與庫存警示 page, so the two never disagree.
+  const count = (levels: string[]) => src.stockAlerts.filter((a) => levels.includes(a.level)).length;
+  add({ key: 'expired', tone: 'danger', title: '已過期的批號', detail: '已不能出貨，到警示頁確認後報廢', count: count(['expired']), href: '/admin/alerts' });
+  add({ key: 'expiry', tone: 'warning', title: '7 天內到期的批號', detail: '考慮促銷或下架，到期後不能出貨', count: count(['d7']), href: '/admin/alerts' });
+  const out = count(['out']);
+  add({
+    key: 'low',
+    tone: 'warning',
+    title: '低於安全庫存',
+    detail: out ? `其中 ${out} 項已售完；安全庫存可在警示頁調整` : '門市可賣的份數低於安全庫存，記得補貨',
+    count: count(['out', 'low']),
+    href: '/admin/alerts',
+  });
 
   add({ key: 'chat', tone: 'info', title: 'AI 客服待跟進', detail: '小約答不出來、顧客要找真人的對話', count: src.openChatFollowups, href: '/admin/chat' });
 
   const rank = { danger: 0, warning: 1, info: 2, success: 3 } as const;
-  return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
+  return list.sort((a, b) => rank[a.tone] - rank[b.tone]);
 }

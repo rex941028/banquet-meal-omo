@@ -380,3 +380,9 @@ update public.products set
   liability_insurance_no = '示意 0000-000000（非真實字號）',
   food_business_reg_no = '示意 F-000000000-00000-0（非真實字號）'
 where diet_type = '';
+
+-- 32.1 (#19): demo redemption tickets in 小美's wallet; keep in sync with lib/data/seed.ts.
+insert into public.redemption_tickets (member_id, code, title, description, starts_at, ends_at) values
+  ('22222222-0000-4000-8000-000000000001', 'RD260001', '喜宴小菜兌換券', '到門市櫃檯兌換當日小菜一份（冷盤或滷味，依門市當天供應）。', now() - interval '1 day', now() + interval '60 days'),
+  ('22222222-0000-4000-8000-000000000001', 'RD260002', '新人伴手禮兌換券', '到門市兌換綠豆椪一個，數量有限，換完為止。', now() - interval '1 day', now() + interval '30 days'),
+  ('22222222-0000-4000-8000-000000000001', 'RD260003', '中秋月餅兌換券', '中秋檔期的兌換券，示範已過期的樣子。', now() - interval '90 days', now() - interval '1 day');

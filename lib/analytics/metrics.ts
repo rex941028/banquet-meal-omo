@@ -197,20 +197,19 @@ export function computeReport(src: AnalyticsSource, period: AnalyticsDays | Repo
   const repeaters = [...perMember.values()].filter((n) => n >= 2).length;
 
   // Inventory: all locations, FEFO alerts within 30 days.
-  const today = tpeDay(now);
   const onHand = src.lots.reduce((s, l) => s + Math.max(0, l.qty), 0);
   const soldUnits = ranked.reduce((s, r) => s + r.qty, 0);
-  const expiring: LotAlert[] = src.lots
-    .filter((l) => l.qty > 0)
-    .map((l) => ({
-      lotId: l.id,
-      productName: productById.get(l.productId)?.name ?? '',
-      lotNo: l.lotNo,
-      expiresOn: l.expiresOn,
-      qty: l.qty,
-      daysLeft: daysBetween(today, l.expiresOn),
+  // 30.3 lot alerts (expired and within 30 days), the same list as the 效期與庫存警示 page.
+  const expiring: LotAlert[] = src.stockAlerts
+    .filter((a) => a.lotId !== null && a.daysLeft !== null)
+    .map((a) => ({
+      lotId: a.lotId as string,
+      productName: a.productName,
+      lotNo: a.lotNo ?? '',
+      expiresOn: a.expiresOn ?? '',
+      qty: a.qty,
+      daysLeft: a.daysLeft as number,
     }))
-    .filter((l) => l.daysLeft <= 30)
     .sort((a, b) => a.daysLeft - b.daysLeft || a.productName.localeCompare(b.productName, 'zh-Hant'));
   const stockByProduct = new Map<string, number>();
   for (const l of src.lots) stockByProduct.set(l.productId, (stockByProduct.get(l.productId) ?? 0) + Math.max(0, l.qty));

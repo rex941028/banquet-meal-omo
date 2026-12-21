@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addFromCard, confirmTransferAsAdmin, placeTransferOrder, signIn, switchAccount } from './helpers';
+import { addFromCard, confirmTransferAsAdmin, placeTransferOrder, readPickupCode, signIn, switchAccount } from './helpers';
 
 // Spec 31.4: after pickup, the clerk registers a frozen return; it goes to the disposal pool only once.
 test('[31.4][AC-1] store staff register a frozen return into the disposal pool', async ({ page }) => {
@@ -11,7 +11,7 @@ test('[31.4][AC-1] store staff register a frozen return into the disposal pool',
   await confirmTransferAsAdmin(page, order.number);
   await switchAccount(page, '0911555666', `/account/orders/${order.id}`);
   await expect(page.getByText(/請在 .* 前取貨/)).toBeVisible();
-  const code = (await page.locator('strong.tracking-\\[0\\.2em\\]').textContent())!.trim();
+  const code = await readPickupCode(page);
 
   await switchAccount(page, '0922000111', '/store');
   await page.getByLabel(/掃描取貨 QR/).fill(code);

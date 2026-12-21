@@ -298,3 +298,91 @@ select public._add_points('22222222-0000-4000-8000-000000000001', 120, '門市�
 
 -- Room-temperature gift boxes (31.4 return rules); keep in sync with lib/data/catalog-seed.ts.
 update public.products set storage_type = 'ambient' where storage like '常溫%';
+
+-- 31.7 (#18): open 14 days of pickup slots for the seeded stores.
+select public.ensure_pickup_slots();
+
+-- 21.2 / 21.15 (#41, #42): demo coupons in 小美's wallet; keep in sync with lib/data/seed.ts.
+insert into public.coupons (id, code, title, kind, value, max_discount, min_subtotal, category, starts_at, ends_at) values
+  ('33333333-0000-4000-8000-000000000001', 'WELCOME100', '新會員見面禮 NT$100', 'amount', 100, null, 1000, null, now() - interval '1 day', now() + interval '90 days'),
+  ('33333333-0000-4000-8000-000000000002', 'MAIN90', '主菜 9 折（最多折 NT$300）', 'percent', 10, 300, 0, '主菜', now() - interval '1 day', now() + interval '30 days'),
+  ('33333333-0000-4000-8000-000000000003', 'AUTUMN50', '秋季回饋 NT$50（已過期）', 'amount', 50, null, 0, null, now() - interval '60 days', now() - interval '1 day');
+insert into public.member_coupons (member_id, coupon_id)
+  select '22222222-0000-4000-8000-000000000001', id from public.coupons where code in ('WELCOME100', 'MAIN90', 'AUTUMN50');
+
+-- 6.3: demo promotions; keep in sync with lib/data/seed.ts seedPromotions.
+insert into public.promotions (id, title, kind, threshold, value, gift_product_id, gift_qty, category, starts_at, ends_at) values
+  ('44444444-0000-4000-8000-000000000001', '滿 NT$6,000 折 NT$300', 'spend_off', 6000, 300, null, 1, null, now() - interval '1 day', now() + interval '60 days'),
+  ('44444444-0000-4000-8000-000000000002', '火鍋任選 2 件折 NT$150', 'qty_off', 2, 150, null, 1, '火鍋', now() - interval '1 day', now() + interval '60 days'),
+  ('44444444-0000-4000-8000-000000000003', '滿 NT$8,000 送綠豆椪禮盒', 'spend_gift', 8000, 0, (select id from public.products where slug = 'ec-bakery-003'), 1, null, now() - interval '1 day', now() + interval '60 days'),
+  ('44444444-0000-4000-8000-000000000004', '中秋滿 NT$1,000 折 NT$100（已結束）', 'spend_off', 1000, 100, null, 1, null, now() - interval '90 days', now() - interval '30 days');
+
+-- US-07 (#31–#33): the three room-temperature gift boxes can be ordered in bulk; keep in sync with lib/data/seed.ts.
+insert into public.gift_box_settings (product_id, min_order_qty, lead_days)
+  select id, 20, 7 from public.products where slug in ('ec-bakery-001', 'ec-bakery-002', 'ec-bakery-003');
+
+-- US-12.2: demo bundles and add-on offers; keep in sync with lib/data/seed.ts SEED_BUNDLES / SEED_ADDONS.
+-- A bundle copies its first dish's row, then lists every component in its label.
+insert into public.products
+select (jsonb_populate_record(null::public.products, to_jsonb(p) || jsonb_build_object(
+    'id', b.id, 'slug', b.slug, 'name', b.name, 'category', '組合', 'description', b.description, 'price', b.price,
+    'servings', b.n || ' 道，約 4 人份', 'nutrition', '各組成商品的營養標示見單品頁。', 'created_at', now() + interval '2 seconds'))).*
+from (values
+  ('11111111-0000-4000-8000-000000000201'::uuid, 'ec-set-001', '團圓三喜組合（花膠雞湯＋中封肉＋油飯）', 1580, 3, 'ec-sp-001',
+   E'一湯一菜一主食，年節圍爐或家裡請客直接上桌。\n\n內含花膠雞湯、筍乾中封肉與招牌油飯各一份，分開單買合計 NT$1,780。'),
+  ('11111111-0000-4000-8000-000000000202'::uuid, 'ec-set-002', '雙湯暖心組（黑蒜雞湯＋魚翅羹）', 1780, 2, 'ec-sp-003',
+   E'兩道招牌湯品一次帶回家，天冷時輪流上桌。\n\n內含黑蒜頭燉跑山雞湯與招牌魚翅羹各一份，分開單買合計 NT$1,960。')
+) as b(id, slug, name, price, n, base, description)
+join public.products p on p.slug = b.base;
+insert into public.bundle_items (bundle_id, product_id, qty)
+  select '11111111-0000-4000-8000-000000000201'::uuid, id, 1 from public.products where slug in ('ec-sp-001', 'ec-mt-001', 'ec-rc-002')
+  union all
+  select '11111111-0000-4000-8000-000000000202'::uuid, id, 1 from public.products where slug in ('ec-sp-002', 'ec-sp-003');
+update public.products b set
+  net_weight_g = (select sum(p.net_weight_g) from public.bundle_items i join public.products p on p.id = i.product_id where i.bundle_id = b.id),
+  ingredients = (select array_agg(p.name || '（' || array_to_string(p.ingredients, '、') || '）' order by p.slug)
+    from public.bundle_items i join public.products p on p.id = i.product_id where i.bundle_id = b.id),
+  allergens = (select coalesce(array_agg(distinct a) filter (where a <> '無'), array['無'])
+    from public.bundle_items i join public.products p on p.id = i.product_id, unnest(p.allergens) a where i.bundle_id = b.id),
+  shelf_life_days = (select min(p.shelf_life_days) from public.bundle_items i join public.products p on p.id = i.product_id where i.bundle_id = b.id)
+where b.id in ('11111111-0000-4000-8000-000000000201', '11111111-0000-4000-8000-000000000202');
+insert into public.addon_offers (product_id, addon_price, max_qty)
+  select id, case slug when 'ec-rc-001' then 299 else 249 end, case slug when 'ec-rc-001' then 2 else 1 end
+  from public.products where slug in ('ec-rc-001', 'ec-rc-003');
+
+-- US-12.1: demo preorder campaigns; keep in sync with lib/data/seed.ts seedPreorders.
+insert into public.preorder_campaigns (id, title, opens_at, closes_at, early_until, pickup_from, pickup_to) values
+  ('55555555-0000-4000-8000-000000000001', '2027 春節年菜預購', now() - interval '1 day', now() + interval '30 days', now() + interval '10 days',
+   (now() at time zone 'Asia/Taipei')::date + 35, (now() at time zone 'Asia/Taipei')::date + 40),
+  ('55555555-0000-4000-8000-000000000002', '2026 中秋禮盒預購（已截止）', now() - interval '90 days', now() - interval '60 days', null,
+   (now() at time zone 'Asia/Taipei')::date - 55, (now() at time zone 'Asia/Taipei')::date - 50);
+insert into public.preorder_items (campaign_id, product_id, early_price, quota)
+  select '55555555-0000-4000-8000-000000000001'::uuid, id, case slug when 'ec-hotpot-001' then 1080 when 'ec-hotpot-002' then 620 else 799 end,
+    case slug when 'ec-hotpot-001' then 50 when 'ec-hotpot-002' then 30 else 2 end
+  from public.products where slug in ('ec-hotpot-001', 'ec-hotpot-002', 'ec-bakery-002')
+  union all
+  select '55555555-0000-4000-8000-000000000002'::uuid, id, null, 100 from public.products where slug = 'ec-bakery-001';
+
+-- 12.19 法定食品資訊（示意資料，跟 lib/data/legal-label-seed.ts 一致）。
+-- 虛構店家：廠商資料、產品責任險字號、食品業者登錄字號都不是真的，正式販售前要換成會館提供的資料。
+-- 只補還沒填的商品，所以之後新增的商品也會拿到同一組示意值。
+update public.products set
+  diet_type = case when slug in ('ec-bakery-001', 'ec-bakery-002') then 'lacto_ovo'
+                   when slug = 'ec-ds-001' then 'lacto'
+                   when slug = 'ec-ds-002' then 'vegan'
+                   else 'meat' end,
+  ingredient_origin = '臺灣（示意）',
+  made_in = '臺灣新北市新莊區（示意）',
+  additives = case when slug = 'ec-mt-003' then array['亞硫酸鹽'] else array['無'] end,
+  maker_name = '喜宴好味 新莊創始店（示意）',
+  maker_phone = '02-0000-0000（示意，非真實電話）',
+  maker_address = '242062 新北市新莊區中正路 510 號（輔仁大學校區內，示意）',
+  liability_insurance_no = '示意 0000-000000（非真實字號）',
+  food_business_reg_no = '示意 F-000000000-00000-0（非真實字號）'
+where diet_type = '';
+
+-- 32.1 (#19): demo redemption tickets in 小美's wallet; keep in sync with lib/data/seed.ts.
+insert into public.redemption_tickets (member_id, code, title, description, starts_at, ends_at) values
+  ('22222222-0000-4000-8000-000000000001', 'RD260001', '喜宴小菜兌換券', '到門市櫃檯兌換當日小菜一份（冷盤或滷味，依門市當天供應）。', now() - interval '1 day', now() + interval '60 days'),
+  ('22222222-0000-4000-8000-000000000001', 'RD260002', '新人伴手禮兌換券', '到門市兌換綠豆椪一個，數量有限，換完為止。', now() - interval '1 day', now() + interval '30 days'),
+  ('22222222-0000-4000-8000-000000000001', 'RD260003', '中秋月餅兌換券', '中秋檔期的兌換券，示範已過期的樣子。', now() - interval '90 days', now() - interval '1 day');

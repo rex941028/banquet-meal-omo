@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 
 // 16px text prevents iOS from zooming into focused inputs.
 const control =
-  'w-full rounded-[10px] border border-input bg-card px-3.5 text-base text-foreground placeholder:text-muted/70 aria-[invalid=true]:border-primary';
+  'w-full rounded-2xl border border-input bg-card px-3.5 text-base text-foreground placeholder:text-muted/70 aria-[invalid=true]:border-primary';
 
 export function Label({ className, ...props }: LabelHTMLAttributes<HTMLLabelElement>) {
   return <label className={cn('mb-1 block text-sm font-medium text-muted', className)} {...props} />;

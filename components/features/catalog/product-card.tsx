@@ -12,17 +12,22 @@ export function stockText(available: number): string {
 export function ProductCard({ product }: { product: ProductWithStock }) {
   const soldOut = product.available <= 0;
   return (
-    <article className="flex flex-col overflow-hidden rounded-[14px] border border-border bg-card">
-      <Link href={`/products/${product.slug}`} className="block h-28 md:h-40" aria-label={`查看 ${product.name}`}>
-        <ProductVisual product={product} />
+    <article className="group flex flex-col overflow-hidden rounded-3xl bg-card shadow-[0_1px_0_var(--border)]">
+      <Link href={`/products/${product.slug}`} className="block aspect-[4/3] overflow-hidden" aria-label={`查看 ${product.name}`}>
+        <ProductVisual product={product} className="transition-transform duration-300 group-hover:scale-[1.03]" />
       </Link>
       <div className="flex flex-1 flex-col gap-1.5 px-3 pt-2.5 pb-3">
-        <Link href={`/products/${product.slug}`} className="font-bold text-foreground hover:text-primary">
+        <Link href={`/products/${product.slug}`} className="font-serif text-[17px] leading-snug text-foreground hover:text-primary">
           {product.name}
         </Link>
         <span className={soldOut || product.available <= 3 ? 'text-[13px] text-primary-hover' : 'text-[13px] text-muted'}>
           {product.servings}・{stockText(product.available)}
         </span>
+        {product.preorder ? (
+          <Link href={`/preorder/${product.preorder.campaignId}`} className="text-[13px] font-bold text-primary-hover">
+            預購中・{product.preorder.remaining > 0 ? `剩 ${product.preorder.remaining} 份` : '已額滿'}
+          </Link>
+        ) : null}
         <div className="mt-auto flex items-center justify-between">
           <strong className="text-lg">{formatTWD(product.price)}</strong>
           <AddToCart slug={product.slug} name={product.name} compact disabled={soldOut} />
@@ -34,7 +39,7 @@ export function ProductCard({ product }: { product: ProductWithStock }) {
 
 export function ProductGrid({ products }: { products: ProductWithStock[] }) {
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
       {products.map((p) => (
         <ProductCard key={p.id} product={p} />
       ))}

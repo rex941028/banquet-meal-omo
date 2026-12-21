@@ -25,6 +25,11 @@ export async function signInTo(page: Page, phone: string, path: string) {
 export async function switchAccount(page: Page, phone: string, next: string) {
   await page.goto(`/login?denied=1&next=${encodeURIComponent(next)}`);
   await signIn(page, phone);
+  // Wait for the sign-in redirect, or a click on the next page can race with it.
+  const path = new URL(next, 'http://x').pathname;
+  await page.waitForURL((u) => u.pathname === path);
+  // The client router can still be finishing that redirect; a click before it settles is dropped.
+  await page.waitForLoadState('networkidle');
 }
 
 export async function addFromCard(page: Page, name: string) {
@@ -48,4 +53,13 @@ export async function confirmTransferAsAdmin(page: Page, orderNumber: string) {
   const row = page.getByRole('row').filter({ hasText: orderNumber });
   await row.getByRole('button', { name: '確認入帳' }).click();
   await expect(page.getByText('已確認入帳，顧客會收到取貨 QR。')).toBeVisible();
+}
+
+/** From the order page, open the pickup pass in the wallet (32.1) and read its 6-digit code. */
+export async function readPickupCode(page: Page) {
+  await page.getByRole('link', { name: '到票夾出示取貨 QR' }).click();
+  await expect(page).toHaveURL(/\/account\/wallet\?tab=pass&show=/);
+  const code = (await page.locator('strong.tracking-\\[0\\.2em\\]').textContent())!.trim();
+  expect(code).toMatch(/^\d{6}$/);
+  return code;
 }

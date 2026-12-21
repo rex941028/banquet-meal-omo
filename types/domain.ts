@@ -246,6 +246,42 @@ export interface Order {
   items: OrderItem[];
 }
 
+/** 32.1: a redemption ticket (兌換券) the member shows at the store counter. */
+export interface RedemptionTicket {
+  id: string;
+  memberId: string;
+  /** RD + 6 digits; the QR carries this. */
+  code: string;
+  title: string;
+  description: string;
+  startsAt: string;
+  endsAt: string;
+  status: 'available' | 'used';
+  usedAt: string | null;
+  createdAt: string;
+}
+
+/** 21.3: a member's review of a dish from an order they picked up; 21.8: staff may hide it and reply. */
+export interface ProductReview {
+  id: string;
+  orderId: string;
+  productId: string;
+  productSlug: string;
+  productName: string;
+  memberId: string;
+  /** Masked name shown to others (「陳**」). */
+  authorLabel: string;
+  /** 1–5. */
+  rating: number;
+  body: string;
+  isHidden: boolean;
+  hiddenReason: string | null;
+  reply: string | null;
+  repliedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** earn/refund/adjust credits open an expiring balance; redeem/expire/clawback spend it. */
 export type PointKind = 'earn' | 'redeem' | 'refund' | 'expire' | 'clawback' | 'adjust';
 

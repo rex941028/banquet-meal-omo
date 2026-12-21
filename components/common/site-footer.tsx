@@ -8,6 +8,7 @@ const LINKS = [
   { href: '/guide', label: '訂購與取貨說明' },
   { href: '/faq', label: '常見問題' },
   { href: '/column', label: '專欄' },
+  { href: '/reviews', label: '顧客評價' },
 ];
 
 const POLICY_LINKS = [

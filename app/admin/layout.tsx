@@ -20,6 +20,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             // Desktop only: a fifth item wraps the phone nav onto a second row (see PR notes).
             { href: '/admin/chat', label: 'AI 客服紀錄', desktopOnly: true },
             { href: '/admin/coupons', label: '優惠券', desktopOnly: true },
+            { href: '/admin/tickets', label: '兌換券', desktopOnly: true },
             { href: '/admin/promotions', label: '滿額活動', desktopOnly: true },
             { href: '/admin/bundles', label: '組合與加購', desktopOnly: true },
             { href: '/admin/preorders', label: '年節預購', desktopOnly: true },
@@ -27,6 +28,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             { href: '/admin/trace', label: '產銷履歷', desktopOnly: true },
             { href: '/admin/gifts', label: '禮盒需求', desktopOnly: true },
             { href: '/admin/alerts', label: '庫存警示', desktopOnly: true },
+            { href: '/admin/reviews', label: '商品評價', desktopOnly: true },
           ]}
         />
       </aside>

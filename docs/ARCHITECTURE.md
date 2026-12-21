@@ -194,6 +194,10 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
 優惠券（21.2、21.15）：`coupons` 存券的內容（固定金額或折扣比例＋上限、門檻、期間、限定分類），`member_coupons` 是會員票夾，每人每券一張。下單時 `p_options.member_coupon_id` 鎖住該列，檢查本人、未使用、期間、門檻、有適用商品後，和訂單同一交易標成已使用；取消與 24 小時逾期由 `_release_coupon` 退回一次，逾期未取不退。`orders.discount` 重新加回，`total = subtotal - discount - points_used`。暫定政策（待會館確認）：券和點數可併用，先折券，點數最多折小計 20% 且不超過折券後金額。後台 `/admin/coupons` 用 `issue_coupon` 發給全部會員或單一手機。規則在 `lib/coupons/rules.ts` 與 SQL 同步。
 
+商品評價（21.3、21.8）：`product_reviews` 每筆訂單每個商品一則（`unique (order_id, product_id)`），1～5 星、文字最多 300 字，`author_label` 存遮罩後的名字（「陳**」）。只能透過 `submit_review` 寫入：本人訂單、已取貨（`picked_up`／`returned`）、商品在訂單內；再送一次就是修改，修改不會解除隱藏。RLS：沒隱藏的大家都看得到，隱藏的只有作者和門市人員看得到；平均星等只算沒隱藏的。管理者在 `/admin/reviews` 用 `moderate_review` 隱藏與回覆。規則在 `lib/reviews/rules.ts` 與 SQL 同步。
+
+兌換券（32.1）：`redemption_tickets` 每張券屬於一位會員，號碼 `RD`＋6 位數（取貨碼是 6 位數，同一個掃描欄就分得出來），有開始與到期時間。管理者在 `/admin/tickets` 用 `issue_ticket` 發給全部顧客或單一手機；門市在 `/store/tickets`（或自取核銷的掃描欄）用 `redeem_ticket` 查詢與兌換，`for update` 鎖列，每張只能兌換一次。兌換券不扣庫存。票夾 `/account/wallet` 直接讀訂單（取貨憑證）、`member_coupons`、`redemption_tickets`，不另存一份票券。
+
 通知與 LINE（4.1）：站內通知 `notifications` 仍是唯一來源（每個事件一則，靠既有唯一索引）。觸發器替每則通知排一筆 `notification_deliveries`：會員沒連結 LINE 就記「未發送」與原因。每 5 分鐘的排程用 `claim_notification_deliveries`（skip locked、每次算一次嘗試、租約 10 分鐘）取出、`lib/notifications/line.ts` 呼叫 LINE Messaging API、再用 `record_notification_delivery` 回報；失敗在 5／30／120 分鐘後重試，第 4 次失敗停下，後台 `/admin/notifications` 可按重試。沒設 `LINE_CHANNEL_ACCESS_TOKEN` 時一律記為未發送，不會堆積重試。會員在 `/account/notifications` 看全部通知。
 
 產銷履歷（12.10，供 31.3 查詢）：`trace_records` 每個「商品＋批號」一份，批號必須存在於 `inventory_lots`。證明檔（PDF／JPG／PNG、5 MB，暫定）放私有 bucket `trace-docs`：伺服器先上傳，`save_trace_record` 拒絕就把檔案刪掉，換檔時刪舊檔。只有已發布的紀錄對外可見（RLS），證明檔由 `/api/trace/[id]/document` 產生 10 分鐘簽名連結。包裝 QR 指向 `/trace/<商品>/<批號>`，後台 `/admin/trace` 上傳並顯示 QR。Server Action 上限調到 6 MB（next.config.ts）。

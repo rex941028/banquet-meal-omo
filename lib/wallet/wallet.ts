@@ -1,7 +1,7 @@
 // Ticket wallet (32.1, #19): one place for every ticket a member holds. It reads
 // the existing records (orders for pickup passes, member coupons for coupons)
 // and keeps no copy of its own, so other pages only link here (AC-3).
-import type { MemberCoupon, Order } from '@/types/domain';
+import type { MemberCoupon, Order, RedemptionTicket } from '@/types/domain';
 import { couponTimeBlock, COUPON_BLOCK_LABEL } from '@/lib/coupons/rules';
 
 export type WalletTab = 'pass' | 'redeem' | 'coupon';
@@ -108,6 +108,37 @@ export function walletCoupons(coupons: MemberCoupon[], now: Date): WalletCoupon[
   );
 }
 
+/** 兌換券 codes are RD + 6 digits; pickup codes are 6 digits, so one scanner field takes both. Mirrors redemption_tickets.code. */
+export const TICKET_CODE = /^RD\d{6}$/;
+
+/** Trims and upper-cases what staff typed or the scanner sent; null if it is not a ticket code. */
+export function normalizeTicketCode(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const code = raw.trim().toUpperCase();
+  return TICKET_CODE.test(code) ? code : null;
+}
+
+export interface WalletTicket {
+  ticket: RedemptionTicket;
+  state: TicketState;
+  note: string | null;
+}
+
+/** Mirrors redeem_ticket's status order: used, not started, ended, then usable. */
+export function ticketState(t: Pick<RedemptionTicket, 'status' | 'startsAt' | 'endsAt'>, now: Date): { state: TicketState; note: string | null } {
+  if (t.status === 'used') return { state: 'used', note: null };
+  if (now < new Date(t.startsAt)) return { state: 'upcoming', note: '尚未開始' };
+  if (now >= new Date(t.endsAt)) return { state: 'invalid', note: '已過期' };
+  return { state: expiring(t.endsAt, now) ? 'expiring' : 'valid', note: null };
+}
+
+export function walletTickets(tickets: RedemptionTicket[], now: Date): WalletTicket[] {
+  return sortTickets(
+    tickets.map((ticket) => ({ ticket, ...ticketState(ticket, now) })),
+    (t) => t.ticket.endsAt,
+  );
+}
+
 /** By state group, then the earliest deadline first; tickets without a deadline go last in their group. */
 export function sortTickets<T extends { state: TicketState }>(list: T[], deadline: (t: T) => string | null): T[] {
   return [...list].sort((a, b) => {
@@ -122,4 +153,29 @@ export function sortTickets<T extends { state: TicketState }>(list: T[], deadlin
 /** Where other pages send the member to show a pickup pass (AC-3: they never draw the QR themselves). */
 export function passHref(orderId: string): string {
   return `/account/wallet?tab=pass&show=${orderId}#pass-${orderId}`;
+}
+
+export type WalletKind = 'pass' | 'ticket' | 'coupon';
+
+/** The second row of the wallet: usable (incl. about to expire and not started yet), used, or void (expired, refunded, switched off). */
+export type WalletStatus = 'usable' | 'used' | 'void';
+export const WALLET_STATUSES: WalletStatus[] = ['usable', 'used', 'void'];
+const USED_LABEL: Record<WalletKind, string> = { pass: '已取貨', ticket: '已兌換', coupon: '已使用' };
+
+export function statusLabel(kind: WalletKind, status: WalletStatus): string {
+  return status === 'usable' ? '可使用' : status === 'used' ? USED_LABEL[kind] : '已失效';
+}
+
+export function statusOf(state: TicketState): WalletStatus {
+  return state === 'used' ? 'used' : state === 'invalid' ? 'void' : 'usable';
+}
+
+export function walletStatus(raw: string | undefined): WalletStatus {
+  return raw === 'used' || raw === 'void' ? raw : 'usable';
+}
+
+export function countByStatus(states: TicketState[]): Record<WalletStatus, number> {
+  const out: Record<WalletStatus, number> = { usable: 0, used: 0, void: 0 };
+  for (const s of states) out[statusOf(s)] += 1;
+  return out;
 }

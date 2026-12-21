@@ -1,5 +1,6 @@
 // Back-office analytics (補充 US-13). Money is integer TWD; rates are 0–1.
 import type { InventoryLot, Order, PointEntry, Product, Refund } from '@/types/domain';
+import type { StockAlert } from '@/lib/inventory/alerts';
 
 export type AnalyticsDays = 7 | 30 | 90;
 
@@ -23,6 +24,8 @@ export interface AnalyticsSource {
   refunds: Refund[];
   /** Chat turns waiting for a human (count only). */
   openChatFollowups: number;
+  /** 30.3 low-stock and lot-expiry alerts as they stand now (safety stock per product, expired lots excluded). */
+  stockAlerts: StockAlert[];
 }
 
 export interface DailyPoint {

@@ -23,6 +23,11 @@ export function ProductCard({ product }: { product: ProductWithStock }) {
         <span className={soldOut || product.available <= 3 ? 'text-[13px] text-primary-hover' : 'text-[13px] text-muted'}>
           {product.servings}・{stockText(product.available)}
         </span>
+        {product.preorder ? (
+          <Link href={`/preorder/${product.preorder.campaignId}`} className="text-[13px] font-bold text-primary-hover">
+            預購中・{product.preorder.remaining > 0 ? `剩 ${product.preorder.remaining} 份` : '已額滿'}
+          </Link>
+        ) : null}
         <div className="mt-auto flex items-center justify-between">
           <strong className="text-lg">{formatTWD(product.price)}</strong>
           <AddToCart slug={product.slug} name={product.name} compact disabled={soldOut} />

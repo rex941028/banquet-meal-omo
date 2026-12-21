@@ -23,6 +23,66 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[11.9][AC-1]` `[11.9][AC-2]` 後台訂單依關鍵字、狀態、台北日期篩選；不合法條件忽略 | #55 | `tests/unit/admin-orders.test.ts` |
 | `[11.9][AC-3]` 匯出 CSV 只含篩選結果、BOM、整數金額、防公式 | #55 | `tests/unit/admin-orders.test.ts`、`tests/e2e/admin-orders.spec.ts` |
 | `[11.9][AC-4]` 訪客不能下載訂單匯出 | #55 | `tests/e2e/admin-orders.spec.ts` |
+| `[11.10][AC-1]` 結帳選會員載具、手機條碼、自然人憑證、統編或捐贈，格式正確就和訂單一起保存 | #43 | `tests/unit/invoice.test.ts`、`supabase/tests/database/invoice.test.sql` |
+| `[11.10][AC-2]` 號碼缺漏或格式錯誤（含統編檢查碼）即時提示，後端也拒絕 | #43 | `tests/unit/invoice.test.ts`、`supabase/tests/database/invoice.test.sql` |
+| `[11.10][AC-3]` 切換到捐贈只保存受贈團體代碼，清除載具與統編 | #43 | `tests/unit/invoice.test.ts`、`supabase/tests/database/invoice.test.sql` |
+| `[31.7][AC-1]` 結帳選取貨時段，和訂單同一交易保存並增加已預約數；自取免運；時段晚於 5 天規則時期限延到該日結束 | #18 | `tests/unit/pickup-slots.test.ts`、`supabase/tests/database/pickup-slots.test.sql`、`tests/e2e/pickup-slots.spec.ts` |
+| `[31.7][AC-2]` 額滿或已開始的時段標「已額滿」不能選，後端拒絕超額預約 | #18 | `tests/unit/pickup-slots.test.ts`、`supabase/tests/database/pickup-slots.test.sql` |
+| `[31.7][AC-3]` 期限內改到有名額的時段（原子轉移）；逾期不可改；取消與 24 小時逾期只回補一次 | #18 | `tests/unit/pickup-slots.test.ts`、`supabase/tests/database/pickup-slots.test.sql` |
+| `[21.2][AC-1]` 票夾優惠券頁顯示折抵內容、門檻、期限、適用範圍與規則；後台發券每人一張 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
+| `[21.2][AC-2]` 過期、已用或不適用時顯示不可用原因 | #41 | `tests/unit/coupons.test.ts` |
+| `[21.2][AC-3]` 無券空狀態；看不到他人的券；門市人員不能發券 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |
+| `[21.15][AC-1]` 選券後伺服器重算折抵與總額（先折券再折點數），券與建單同一交易 | #42 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
+| `[21.15][AC-2]` 過期、非本人、已用、門檻不足或無適用商品，後端拒絕且不建單 | #42 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |
+| `[21.15][AC-3]` 同券不能用在兩單；取消或 24 小時未轉帳只退回一次 | #42 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |
+| `[4.1][AC-1]` 訂單異動或提醒時通知正確會員，含時間、原因與訂單連結，並排一則 LINE | #44 | `tests/unit/notification-deliveries.test.ts`、`supabase/tests/database/notification-deliveries.test.sql`、`tests/e2e/notifications.spec.ts` |
+| `[4.1][AC-2]` 未連結 LINE 記下原因；失敗保存原因並在 5／30／120 分鐘後重試，第 4 次停下等人工重試；同一事件不重複 | #44 | `tests/unit/notification-deliveries.test.ts`、`supabase/tests/database/notification-deliveries.test.sql` |
+| `[4.1][AC-3]` 看不到他人的通知；顧客不能讀或重試發送紀錄 | #44 | `tests/unit/notification-deliveries.test.ts`、`supabase/tests/database/notification-deliveries.test.sql` |
+| `[12.10][AC-1]` 管理者上傳批號履歷（產地、供應商、驗收日期、過敏原、證明檔），發布後包裝 QR 頁可查 | #45 | `tests/unit/traceability.test.ts`、`supabase/tests/database/traceability.test.sql`、`tests/e2e/traceability.spec.ts` |
+| `[12.10][AC-2]` 檔案格式／大小不符、批號或商品不存在、缺檔、未來日期都拒絕並說明，不留半成品；換檔會刪舊檔 | #45 | `tests/unit/traceability.test.ts`、`supabase/tests/database/traceability.test.sql` |
+| `[12.10][AC-3]` 非管理者不能改；顧客只看得到該批號已發布的資料；證明檔放私有 bucket | #45 | `tests/unit/traceability.test.ts`、`supabase/tests/database/traceability.test.sql` |
+| `[US-07.1][AC-1]` 禮盒頁顯示內容、份量、標示、單價與最低訂購量 | #31 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql`、`tests/e2e/gift-boxes.spec.ts` |
+| `[US-07.1][AC-2]` 標示不完整的禮盒不提供訂購並提示洽詢 | #31 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql` |
+| `[US-07.1][AC-3]` 停售或不是禮盒的連結顯示不可訂購與其他商品入口 | #31 | `supabase/tests/database/gift-boxes.test.sql`、`tests/e2e/gift-boxes.spec.ts` |
+| `[US-07.2][AC-1]` `[US-07.2][AC-2]` 選數量即時顯示整數小計；低於最低量或非整數不能送出 | #32 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql`、`tests/e2e/gift-boxes.spec.ts` |
+| `[US-07.2][AC-3]` 超過可供應量提示上限、請聯絡會館 | #32 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql` |
+| `[US-07.3][AC-1]` 送出後顯示需求編號、交貨日期與待會館確認，不需線上付款；門市確認承接 | #33 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql`、`tests/e2e/gift-boxes.spec.ts` |
+| `[US-07.3][AC-2]` 早於備貨期或超過 120 天的日期被拒 | #33 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql` |
+| `[6.3][AC-1]` 達到滿額／滿件門檻自動顯示並套用優惠（整數金額），贈品隨訂單保留庫存；未達門檻顯示差額；只有管理者能建立活動，顧客只看得到進行中的活動 | 6.3 | `tests/unit/promotions.test.ts`、`supabase/tests/database/promotions.test.sql`、`tests/e2e/promotions.spec.ts` |
+| `[6.3][AC-2]` 同時符合多個活動只套用最划算的一個；過期、未開始或暫停的活動不套用 | 6.3 | `tests/unit/promotions.test.ts`、`supabase/tests/database/promotions.test.sql`、`tests/e2e/promotions.spec.ts` |
+| `[6.3][AC-3]` 贈品不足時不贈送並提示、改套下一個活動；總額最低為 0，點數上限依活動後小計重算；取消訂單一併釋放贈品 | 6.3 | `tests/unit/promotions.test.ts`、`supabase/tests/database/promotions.test.sql` |
+| `[補充][US-12.1][AC-1]` 檔期開放且未額滿時選取貨日下單，訂單記錄檔期與取貨日；早鳥期間用早鳥價、之後用原價；不占用現貨；取貨期限從取貨日起算；商品頁標示預購 | US-12.1 | `tests/unit/preorders.test.ts`、`supabase/tests/database/preorders.test.sql`、`tests/e2e/preorders.spec.ts` |
+| `[補充][US-12.1][AC-2]` 已截止或已額滿時前台顯示並禁用，後端在交易內再次檢查不超賣；取消退回份數 | US-12.1 | `tests/unit/preorders.test.ts`、`supabase/tests/database/preorders.test.sql`、`tests/e2e/preorders.spec.ts` |
+| `[補充][US-12.1][AC-3]` 檔期範圍外或今天的取貨日、檔期外的商品被拒；最後一份最多成功一次；取貨日要在截止之後 | US-12.1 | `tests/unit/preorders.test.ts`、`supabase/tests/database/preorders.test.sql` |
+| `[補充][US-12.2][AC-1]` 組合以組合價計價、保留各組成商品庫存、訂單明細列出組成內容；商品頁顯示組合內容 | US-12.2 | `tests/unit/bundles-addons.test.ts`、`supabase/tests/database/bundles-addons.test.sql`、`tests/e2e/bundles-addons.spec.ts` |
+| `[補充][US-12.2][AC-2]` 任一組成商品不足時組合顯示售完；後端拒絕且不保留任何組成商品；單品與組合合併計算不超賣 | US-12.2 | `tests/unit/bundles-addons.test.ts`、`supabase/tests/database/bundles-addons.test.sql` |
+| `[補充][US-12.2][AC-3]` 加購超過每單上限的份數用原價；沒有主商品不能加購；未設定的商品不能加購；只有管理者能設定加購價（低於原價） | US-12.2 | `tests/unit/bundles-addons.test.ts`、`supabase/tests/database/bundles-addons.test.sql`、`tests/e2e/bundles-addons.spec.ts` |
+| `[補充][US-12.5][AC-1]` 會員訂單頁按「再買一次」，可售商品依原數量放進購物車（已在購物車的會累加、同商品多行合併）並前往購物車頁 | #89 | `tests/unit/reorder.test.ts`、`tests/e2e/reorder.spec.ts` |
+| `[補充][US-12.5][AC-2]` 下架、售完或庫存不足只加入可售部分（不超過每行 99 份），購物車頁列出未加入或減量的商品與原因 | #89 | `tests/unit/reorder.test.ts` |
+| `[補充][US-12.5][AC-3]` 對他人的訂單按再買一次被拒，只顯示「找不到這筆訂單」，購物車不會加入任何商品 | #89 | `tests/e2e/reorder.spec.ts` |
+| `[補充][US-08.1][AC-1]` 輸入部分或完整菜名（按 Enter 或搜尋鈕）只列出名稱包含關鍵字的商品；「・」與空白不影響比對，多個詞要全部符合 | #10 | `tests/unit/product-search.test.ts`、`tests/e2e/product-search.spec.ts` |
+| `[補充][US-08.1][AC-2]` 去除前後空白（網址也跟著整理）；空白搜尋顯示全部商品；全形字轉半形、最多 30 字 | #10 | `tests/unit/product-search.test.ts`、`tests/e2e/product-search.spec.ts` |
+| `[補充][US-08.1][AC-3]` 沒有符合的商品時顯示「找不到符合」與清除搜尋 | #10 | `tests/unit/product-search.test.ts`、`tests/e2e/product-search.spec.ts` |
+| `[補充][US-08.2][AC-1]` 搜尋結果切換分類時同時套用菜名與分類並保留搜尋字；分類標籤顯示各分類符合數 | #34 | `tests/unit/product-search.test.ts`、`tests/e2e/product-search.spec.ts` |
+| `[補充][US-08.2][AC-2]` 指定分類沒有符合時說明其他分類有幾項，提供「看全部分類」與「清除搜尋」；不存在的分類忽略 | #34 | `tests/unit/product-search.test.ts`、`tests/e2e/product-search.spec.ts` |
+| `[補充][US-08.2][AC-3]` 網址保存搜尋字與分類，重新整理結果一致；清除搜尋回到該分類的完整列表 | #34 | `tests/unit/product-search.test.ts`、`tests/e2e/product-search.spec.ts` |
+| `[補充][US-08.3][AC-1]` 進階搜尋可選「菜名、介紹與食材都搜」，例如打「干貝」也找到食材有干貝的菜 | #10 | `tests/unit/catalog-filters.test.ts`、`tests/e2e/product-search.spec.ts` |
+| `[補充][US-08.3][AC-2]` 篩選價格區間、只看有現貨、只看素食、保存方式、不要含有的過敏原，可以同時套用並和分類疊加；沒有符合時說明並提供清除篩選 | #34 | `tests/unit/catalog-filters.test.ts`、`tests/e2e/product-search.spec.ts` |
+| `[補充][US-08.3][AC-3]` 排序：推薦、價格低到高、價格高到低、有現貨優先；同價依菜單順序；切換分類保留排序 | #34 | `tests/unit/catalog-filters.test.ts`、`tests/e2e/product-search.spec.ts` |
+| `[補充][US-08.3][AC-4]` 網址保存全部條件，重新整理一致；每個條件顯示成可個別取消的標籤；網址亂填的值會被忽略、價格顛倒會對調 | #34 | `tests/unit/catalog-filters.test.ts`、`tests/e2e/product-search.spec.ts` |
+| `[32.1][AC-1]` 票夾從會員中心進入，分憑證／兌換券／優惠券三頁（分頁上用實心圓圈白字標可使用張數），第二列再分可使用／已使用（憑證叫已取貨、兌換券叫已兌換）／已失效並顯示各類張數，預設可使用；依即將到期（48 小時內）→可使用→已使用→已失效排序；憑證詳情顯示該訂單唯一的取貨 QR、有效期限、可用地點與使用規則 | #19 | `tests/unit/wallet.test.ts`、`tests/e2e/wallet.spec.ts` |
+| `[32.1][AC-2]` 已使用的憑證標示使用時間、逾期或退款的標示失效原因，都不再顯示 QR 與取貨碼；過期、停用的優惠券不標可使用；兌換券沒有資料時顯示空狀態 | #19 | `tests/unit/wallet.test.ts`、`tests/e2e/wallet.spec.ts` |
+| `[32.1][AC-3]` 他人的票夾看不到這張憑證；訂單頁與結帳完成頁只連到票夾，不自己產生 QR | #19 | `tests/unit/wallet.test.ts`、`tests/e2e/wallet.spec.ts`、`tests/e2e/store-pickup.spec.ts` |
+| `[32.1][AC-1]` 兌換券：示範會員有 3 張（2 張可用、1 張過期）；管理者發給一位或全部顧客、每張號碼不同（RD＋6 位數）；票夾顯示 QR、期限、地點；門市掃碼（自取核銷的掃描欄也收）後兌換 | #19 | `tests/unit/wallet.test.ts`、`supabase/tests/database/redemption-tickets.test.sql`、`tests/e2e/wallet.spec.ts` |
+| `[32.1][AC-2]` 兌換券只能兌換一次；過期、尚未開始、查無券號都拒絕；已兌換的券在票夾標「已使用」且不再顯示 QR | #19 | `tests/unit/wallet.test.ts`、`supabase/tests/database/redemption-tickets.test.sql`、`tests/e2e/wallet.spec.ts` |
+| `[32.1][AC-3]` 他人看不到別人的兌換券；顧客不能兌換、不能繞過 redeem_ticket 改狀態；只有管理者能發券 | #19 | `tests/unit/wallet.test.ts`、`supabase/tests/database/redemption-tickets.test.sql` |
+| `[21.3][AC-1]` 已取貨（含取貨後退貨）的會員在訂單頁送出 1～5 星與文字，評價出現在商品頁與評價看板，平均星等更新；顯示遮罩後的名字 | #87 | `tests/unit/reviews.test.ts`、`supabase/tests/database/product-reviews.test.sql`、`tests/e2e/reviews.spec.ts` |
+| `[21.3][AC-2]` 沒買過、尚未取貨、或商品不在訂單中時拒絕並說明取貨後才能評價；不能繞過 submit_review 直接寫入 | #87 | `tests/unit/reviews.test.ts`、`supabase/tests/database/product-reviews.test.sql`、`tests/e2e/reviews.spec.ts` |
+| `[21.3][AC-3]` 同訂單同商品只保留一則（再送出就是修改）；超過 300 字或星等不在 1～5 拒絕；後台隱藏（21.8）後不顯示也不算平均，作者修改也不會解除隱藏；只有管理者能隱藏與回覆 | #87 | `tests/unit/reviews.test.ts`、`supabase/tests/database/product-reviews.test.sql`、`tests/e2e/reviews.spec.ts` |
+| `[30.3][AC-1]` 門市可售量低於安全庫存（預設 3、0 為不提醒）或批號 30 天內到期時，後台列出商品、批號、剩餘量與到期日；只有管理者能改安全庫存 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql`、`tests/e2e/stock-alerts.spec.ts` |
+| `[30.3][AC-2]` 過期批號（台北日期隔天起）不計入可售量，標為已過期並建議報廢 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |
+| `[30.3][AC-3]` 每日排程重跑不重複通知，同一品項同一級別只記一次；沒有警示時顯示一切正常 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |
+| `[US-07.3][AC-3]` 聯絡資料缺漏要求補齊；重複送出不新增第二筆 | #33 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql` |
 | `[31.4][AC-1]` 依商品類型退貨：報廢池、合格品回補、記錄處理人與原因、點數依比例調整 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql`、`tests/e2e/store-returns.spec.ts` |
 | `[31.4][AC-2]` 冷凍品、已拆封、損壞品不可回補；不可超退、原因必填 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |
 | `[31.4][AC-3]` 重複提交只處理一次、紀錄不可修改或刪除 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql` |
@@ -57,7 +117,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[補充][US-13.1][AC-2]` 起訖日期顛倒或超過 366 天時提示且不查詢；區間無資料顯示空狀態 | US-13.1 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.1][AC-3]` 扣除退貨份數與金額、逾期常溫品退款、已退款訂單；非管理者不能看報表或下載 CSV | US-13.1 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.3][AC-1]`～`[AC-4]` 新客與回購、即期與滯銷、取貨／逾期／退貨率與點數、常一起買 | US-13.3（待開 issue） | `tests/unit/analytics.test.ts` |
-| `[補充][US-13.4][AC-1]` `[AC-2]` 今日總覽警示依急迫排序、只列有數量的、無事項時空狀態；後台首頁導向總覽 | US-13.4 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
+| `[補充][US-13.4][AC-1]` `[AC-2]` 今日總覽警示依急迫排序、只列有數量的、無事項時空狀態；效期與低庫存件數與 30.3 警示頁一致；後台首頁導向總覽 | US-13.4 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.5][AC-1]` 經營指標都有目標、樣本數、來源表；樣本不足不判斷 | US-13.5 | `tests/unit/analytics.test.ts` |
 | `[補充][US-13.6][AC-1]` `[AC-2]` 營運模擬三情境與損益兩平；不合理輸入夾在範圍內 | US-13.6 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.7][AC-1]`～`[AC-3]` 沒有 Gemini 金鑰用規則；只送彙總數字；AI 失敗時退回規則 | US-13.7 | `tests/unit/analytics.test.ts` |

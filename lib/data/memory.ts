@@ -71,6 +71,7 @@ import { authorLabel, canReview, checkReviewInput, HIDE_REASON_MAX_LENGTH, REPLY
 import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo, StockAlertLogEntry } from './repo';
 import type { AnalyticsSource, TableStat } from '@/types/analytics';
 import { demoHistory } from '@/lib/analytics/demo-history';
+import { demoChatHistory } from './demo-chat';
 import { STATUS_TABLES } from '@/lib/analytics/tables';
 
 interface Reservation {
@@ -157,7 +158,7 @@ function createStore(): Store {
     adjustments: [],
     payments: new Set(),
     orderSeq: 0,
-    chatTurns: [],
+    chatTurns: demoChatHistory(),
     slots: [],
     deliveries: [],
     safetyStock: new Map(),

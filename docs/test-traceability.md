@@ -105,6 +105,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[22.8][AC-1]` `[22.8][AC-2]` `[22.8][AC-3]` 讀出人數與預算、配湯品主菜主食、超出預算時說明 | Epic 22 | `tests/unit/chat.test.ts` |
 | `[22.10][AC-1]` `[22.10][AC-2]` `[22.10][AC-3]` 客服統計、紀錄遮罩個資、門市結案待跟進一次 | Epic 22 | `tests/unit/chat.test.ts`、`supabase/tests/database/chat.test.sql`、`tests/e2e/chat.spec.ts` |
 | `[22.12][AC-1]` 轉真人一定附 LINE 官方帳號連結 | Epic 22 | `tests/unit/chat.test.ts` |
+| `[22.13][AC-1]` 展示模式帶兩週小約示範對話，每次啟動相同 | Epic 22（待開 issue） | `tests/unit/mcp.test.ts` |
+| `[22.13][AC-2]` `[22.13][AC-3]` MCP 六個工具唯讀、呼叫後資料不變、不回電話與姓名 | Epic 22（待開 issue） | `tests/unit/mcp.test.ts` |
+| `[22.13][AC-4]` `[22.13][AC-5]` 數字與後台報表一致、常一起買、升級門檻、日期區間錯誤 | Epic 22（待開 issue） | `tests/unit/mcp.test.ts` |
 | `[US-04.3][AC-1]` 點數帳本、12 個月到期、每日到期只處理一次 | #23 | `tests/unit/points.test.ts`、`tests/unit/memory-repo.test.ts`、`supabase/tests/database/points.test.sql` |
 | `[US-04.3][AC-2]` 沒有點數紀錄時顯示空狀態 | #23 | `tests/unit/memory-repo.test.ts` |
 | `[US-04.3][AC-3]` 其他會員讀不到點數帳本 | #23 | `supabase/tests/database/points.test.sql` |

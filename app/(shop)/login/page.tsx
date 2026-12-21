@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth/session';
 import { isDemo } from '@/lib/env';
@@ -33,6 +34,13 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <Card>
         <p className="text-sm text-muted">線上與門市消費都累積到同一個點數帳戶。</p>
         <OtpForm next={target} demo={isDemo()} />
+        <p className="text-[13px] leading-5 text-muted" data-testid="privacy-notice">
+          手機號碼只用來驗證身分、通知取貨與累積點數，不會提供給第三方行銷。詳見
+          <Link href="/privacy" className="mx-1 font-bold underline underline-offset-4">
+            隱私權政策
+          </Link>
+          。
+        </p>
       </Card>
       {isDemo() ? (
         <Card className="gap-2">

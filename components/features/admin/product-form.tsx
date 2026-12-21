@@ -4,14 +4,15 @@ import { PRODUCT_CATEGORIES } from '@/lib/products/categories';
 import type { Product, StorageType } from '@/types/domain';
 import { STORAGE_TYPE_LABEL } from '@/lib/returns/rules';
 import { saveProduct, type FormState } from '@/app/actions/admin';
-import { LABEL_FIELDS, missingLabelFields, splitList } from '@/lib/products/label';
+import { DIET_TYPE_LABEL, LABEL_FIELDS, missingLabelFields, splitList } from '@/lib/products/label';
+import type { DietType } from '@/types/domain';
 import { Badge } from '@/components/ui/badge';
 import { Input, Label, Select, Textarea } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
 import { SubmitButton } from '@/components/common/submit-button';
 import { IconCheck } from '@/components/common/icons';
 
-/** US-2.3 / US-8.3: the publish button stays disabled until the food label is complete. */
+/** US-2.3 / US-8.3 / 12.19: the publish button stays disabled until the food label, legal fields included, is complete. */
 export function ProductForm({ product }: { product: Product }) {
   const [state, action] = useActionState<FormState, FormData>(saveProduct, null);
   const [label, setLabel] = useState({
@@ -20,6 +21,15 @@ export function ProductForm({ product }: { product: Product }) {
     netWeightG: product.netWeightG?.toString() ?? '',
     storage: product.storage,
     shelfLifeDays: product.shelfLifeDays?.toString() ?? '',
+    dietType: product.dietType as string,
+    ingredientOrigin: product.ingredientOrigin,
+    madeIn: product.madeIn,
+    additives: product.additives.join('、'),
+    makerName: product.makerName,
+    makerPhone: product.makerPhone,
+    makerAddress: product.makerAddress,
+    liabilityInsuranceNo: product.liabilityInsuranceNo,
+    foodBusinessRegNo: product.foodBusinessRegNo,
   });
   const missing = missingLabelFields({
     ingredients: splitList(label.ingredients),
@@ -27,8 +37,18 @@ export function ProductForm({ product }: { product: Product }) {
     netWeightG: label.netWeightG ? Number(label.netWeightG) : null,
     storage: label.storage,
     shelfLifeDays: label.shelfLifeDays ? Number(label.shelfLifeDays) : null,
+    dietType: label.dietType as DietType,
+    ingredientOrigin: label.ingredientOrigin,
+    madeIn: label.madeIn,
+    additives: splitList(label.additives),
+    makerName: label.makerName,
+    makerPhone: label.makerPhone,
+    makerAddress: label.makerAddress,
+    liabilityInsuranceNo: label.liabilityInsuranceNo,
+    foodBusinessRegNo: label.foodBusinessRegNo,
   });
-  const set = (k: keyof typeof label) => (e: React.ChangeEvent<HTMLInputElement>) => setLabel((s) => ({ ...s, [k]: e.target.value }));
+  const set = (k: keyof typeof label) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setLabel((s) => ({ ...s, [k]: e.target.value }));
 
   return (
     <form action={action} className="flex flex-col gap-5">
@@ -52,7 +72,7 @@ export function ProductForm({ product }: { product: Product }) {
       {state ? <Notice tone={state.ok ? 'success' : 'danger'}>{state.message}</Notice> : null}
 
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-        <section className="flex min-w-0 flex-1 flex-col gap-4 rounded-[14px] border border-border bg-card p-6">
+        <section className="flex min-w-0 flex-1 flex-col gap-4 rounded-3xl border border-border bg-card p-6">
           <h2 className="text-lg font-bold">基本資料</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -103,16 +123,34 @@ export function ProductForm({ product }: { product: Product }) {
                 <Label htmlFor={f.key} className="text-foreground">
                   {f.label}
                 </Label>
-                <Input
-                  id={f.key}
-                  name={f.key}
-                  value={label[f.key]}
-                  onChange={set(f.key)}
-                  placeholder={f.hint}
-                  inputMode={numeric ? 'numeric' : undefined}
-                  aria-invalid={empty}
-                  aria-describedby={empty ? `${f.key}-hint` : undefined}
-                />
+                {f.key === 'dietType' ? (
+                  <Select
+                    id={f.key}
+                    name={f.key}
+                    value={label.dietType}
+                    onChange={set(f.key)}
+                    aria-invalid={empty}
+                    aria-describedby={empty ? `${f.key}-hint` : undefined}
+                  >
+                    <option value="">請選擇</option>
+                    {(Object.keys(DIET_TYPE_LABEL) as (keyof typeof DIET_TYPE_LABEL)[]).map((d) => (
+                      <option key={d} value={d}>
+                        {DIET_TYPE_LABEL[d]}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <Input
+                    id={f.key}
+                    name={f.key}
+                    value={label[f.key]}
+                    onChange={set(f.key)}
+                    placeholder={f.hint}
+                    inputMode={numeric ? 'numeric' : undefined}
+                    aria-invalid={empty}
+                    aria-describedby={empty ? `${f.key}-hint` : undefined}
+                  />
+                )}
                 {empty ? (
                   <p id={`${f.key}-hint`} className="mt-1 text-[13px] text-primary-hover">
                     必填：{f.hint}
@@ -122,7 +160,7 @@ export function ProductForm({ product }: { product: Product }) {
             );
           })}
         </section>
-        <aside className="flex flex-col gap-3 rounded-[14px] border border-border bg-card p-5 lg:w-72">
+        <aside className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-5 lg:w-72">
           <h2 className="font-bold">上架檢查</h2>
           <p className="text-sm text-muted">全部打勾才能上架；商品頁會原文顯示這些資訊。</p>
           <ul className="flex flex-col gap-2">

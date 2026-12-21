@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { getRepo } from '@/lib/data';
 import { requireRole } from '@/lib/auth/session';
-import { splitList } from '@/lib/products/label';
+import { LABEL_FIELDS, missingLabelFields, splitList } from '@/lib/products/label';
 
 export type FormState = { ok: boolean; message: string } | null;
 
@@ -23,6 +23,15 @@ const productSchema = z.object({
   shelfLifeDays: optionalInt,
   heating: z.string(),
   storageType: z.enum(['frozen', 'ambient', 'goods']).default('frozen'),
+  dietType: z.enum(['', 'meat', 'vegan', 'ovo', 'lacto', 'lacto_ovo', 'five_pungent']).default(''),
+  ingredientOrigin: z.string().trim().max(200).default(''),
+  madeIn: z.string().trim().max(100).default(''),
+  additives: z.string().default(''),
+  makerName: z.string().trim().max(100).default(''),
+  makerPhone: z.string().trim().max(40).default(''),
+  makerAddress: z.string().trim().max(200).default(''),
+  liabilityInsuranceNo: z.string().trim().max(100).default(''),
+  foodBusinessRegNo: z.string().trim().max(60).default(''),
 });
 
 export async function saveProduct(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -44,11 +53,25 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     shelfLifeDays: v.shelfLifeDays,
     heating: v.heating.split('\n').map((s) => s.trim()).filter(Boolean),
     storageType: v.storageType,
+    dietType: v.dietType,
+    ingredientOrigin: v.ingredientOrigin,
+    madeIn: v.madeIn,
+    additives: splitList(v.additives),
+    makerName: v.makerName,
+    makerPhone: v.makerPhone,
+    makerAddress: v.makerAddress,
+    liabilityInsuranceNo: v.liabilityInsuranceNo,
+    foodBusinessRegNo: v.foodBusinessRegNo,
   });
   if (formData.get('intent') === 'publish') {
     const res = await getRepo().setProductActive(slug, true);
     revalidatePath('/', 'layout');
-    return res.ok ? { ok: true, message: '已上架，商品頁已更新' } : { ok: false, message: res.message ?? '無法上架' };
+    if (!res.ok) {
+      const missing = missingLabelFields(product);
+      const names = LABEL_FIELDS.filter((f) => missing.includes(f.key)).map((f) => f.label);
+      return { ok: false, message: names.length ? `無法上架，還缺：${names.join('、')}` : (res.message ?? '無法上架') };
+    }
+    return { ok: true, message: '已上架，商品頁已更新' };
   }
   revalidatePath('/', 'layout');
   return { ok: true, message: product.status === 'ready' ? '已儲存，可以上架' : '已儲存草稿' };

@@ -5,10 +5,11 @@
 // 來源與對照見 docs/nutrition-sources.md。這不是本商品的檢驗數據，正式販售前要送驗並換成檢驗結果。
 // 照片：8 個商品沿用 verbum-wedding 商城的示意照片（Supabase Storage 公開網址），其餘用 Gemini 生成的示意照片，放在 public/products/。
 // 節慶商品（火鍋 2 款、禮盒 3 款）在 verbum 是預購，這裡沒有預購功能，先以預購名額當作庫存。
+// 12.19 法定食品資訊（葷素、產地、廠商、字號）由 legal-label-seed.ts 補上。
 // 跟 supabase/seed.sql 保持一致。
-import type { Product } from '@/types/domain';
+import type { SeedProduct } from './legal-label-seed';
 
-export const VERBUM_PRODUCTS: Product[] = [
+export const VERBUM_PRODUCTS: SeedProduct[] = [
   {
     id: "11111111-0000-4000-8000-000000000101",
     slug: "ec-sp-001",

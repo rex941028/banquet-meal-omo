@@ -22,7 +22,7 @@ const sizes: Record<ButtonSize, string> = {
 /** Shared classes so links can look like buttons. Minimum touch target 44px. */
 export function buttonClass(variant: ButtonVariant = 'primary', size: ButtonSize = 'md', className?: string): string {
   return cn(
-    'inline-flex items-center justify-center gap-2 rounded-xl font-bold transition-colors disabled:cursor-not-allowed',
+    'inline-flex items-center justify-center gap-2 rounded-full font-bold transition-colors disabled:cursor-not-allowed',
     variants[variant],
     sizes[size],
     className,

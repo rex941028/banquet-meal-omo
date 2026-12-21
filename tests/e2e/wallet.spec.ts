@@ -44,7 +44,11 @@ test('[32.1][AC-1] [AC-2] [AC-3] the wallet shows the pickup pass with its QR, t
   await expect(page.getByText('核銷完成')).toBeVisible();
 
   // AC-2: a used pass shows when it was used and no QR or code.
+  // The second row sorts tickets into usable / used / void; the used pass moves to 「已取貨」.
   await switchAccount(page, '0911888001', '/account/wallet?tab=pass');
+  await expect(page.locator(`#pass-${order.id}`)).toHaveCount(0);
+  await page.getByRole('navigation', { name: '票券狀態' }).getByRole('link', { name: /^已取貨/ }).click();
+  await expect(page).toHaveURL(/tab=pass&status=used$/);
   const used = page.locator(`#pass-${order.id}`);
   await expect(used.getByText('已使用', { exact: true })).toBeVisible();
   await expect(used.getByText(/已取貨・使用時間/)).toBeVisible();
@@ -55,13 +59,23 @@ test('[32.1][AC-1] [AC-2] [AC-3] the wallet shows the pickup pass with its QR, t
 test('[32.1][AC-2] expired tickets and coupons are not shown as usable; an empty tab says so', async ({ page }) => {
   await page.goto('/login?next=%2Faccount%2Fwallet%3Ftab%3Dredeem');
   await signIn(page, '0912345678');
+  // The tab shows how many can be used as a filled dot; the usable group is first.
+  const tabs = page.getByRole('navigation', { name: '票券分類' });
+  await expect(tabs.getByRole('link', { name: '兌換券 2 張可使用' })).toBeVisible();
+  const statuses = page.getByRole('navigation', { name: '票券狀態' });
+  await expect(statuses.getByRole('link', { name: /^可使用/ })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('listitem').filter({ hasText: '喜宴小菜兌換券' }).getByText('出示兌換 QR')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: '中秋月餅兌換券' })).toHaveCount(0);
+  await statuses.getByRole('link', { name: /^已失效/ }).click();
   const old = page.getByRole('listitem').filter({ hasText: '中秋月餅兌換券' });
   await expect(old.getByText('已過期', { exact: true })).toBeVisible();
   await expect(old.getByText('出示兌換 QR')).toHaveCount(0);
-  await expect(page.getByRole('listitem').filter({ hasText: '喜宴小菜兌換券' }).getByText('出示兌換 QR')).toBeVisible();
+  await statuses.getByRole('link', { name: /^已兌換/ }).click();
+  await expect(page.getByText('沒有已兌換的兌換券')).toBeVisible();
 
   await page.getByRole('navigation', { name: '票券分類' }).getByRole('link', { name: /優惠券/ }).click();
-  await expect(page).toHaveURL(/tab=coupon/);
+  await expect(page).toHaveURL(/tab=coupon$/);
+  await page.getByRole('navigation', { name: '票券狀態' }).getByRole('link', { name: /^已失效/ }).click();
   const expired = page.getByRole('listitem').filter({ hasText: '秋季回饋 NT$50（已過期）' });
   await expect(expired.getByText('已過期', { exact: true })).toBeVisible();
   await expect(expired.getByText('可使用', { exact: true })).toHaveCount(0);
@@ -103,7 +117,7 @@ test('[32.1][AC-1] [AC-2] [AC-3] an issued redemption ticket is shown as a QR an
   await page.getByRole('button', { name: '查詢' }).click();
   await expect(page.getByText('這張券已兌換過')).toBeVisible();
 
-  await switchAccount(page, '0911888003', '/account/wallet?tab=redeem');
+  await switchAccount(page, '0911888003', '/account/wallet?tab=redeem&status=used');
   const used = page.getByRole('listitem').filter({ hasText: '來店禮兌換券' });
   await expect(used.getByText('已使用', { exact: true })).toBeVisible();
   await expect(used.getByText('出示兌換 QR')).toHaveCount(0);

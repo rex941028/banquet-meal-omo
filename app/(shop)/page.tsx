@@ -5,6 +5,7 @@ import { SITE } from '@/lib/content/site';
 import { ProductGrid } from '@/components/features/catalog/product-card';
 import { ProductVisual } from '@/components/common/product-visual';
 import { buttonClass } from '@/components/ui/button';
+import { StorePhoto } from '@/components/common/store-photo';
 
 const STEPS = [
   { title: '線上挑菜', body: '加入購物車、送出訂單，商品先為你保留 24 小時。' },
@@ -85,6 +86,7 @@ export default async function HomePage() {
         </div>
         <div className="flex flex-col gap-2 rounded-[32px] bg-card px-6 py-7">
           <h2 className="text-2xl">取貨門市</h2>
+          <StorePhoto className="rounded-2xl" sizes="(min-width: 768px) 480px, 100vw" />
           <dl className="grid grid-cols-[4.5em_minmax(0,1fr)] gap-y-1.5 text-[15px] leading-6">
             <dt className="text-muted">門市</dt>
             <dd>{SITE.storeName}</dd>

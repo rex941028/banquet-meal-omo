@@ -1,7 +1,7 @@
 // Cross-domain contracts between package A (transactions & inventory) and
 // package B (members & store pickup). Change only with the architect's review.
 import type { InvoiceInput } from '@/lib/orders/invoice';
-import type { Order, ReturnCondition, ReturnDisposition, ReturnRecord, StorageType } from './domain';
+import type { RedemptionTicket, Order, ReturnCondition, ReturnDisposition, ReturnRecord, StorageType } from './domain';
 
 export interface CartLine {
   slug: string;
@@ -230,3 +230,49 @@ export interface GiftRequestInput {
 export type GiftRequestResult =
   | { ok: true; already: boolean; number: string; wantedOn: string; qty: number; subtotal: number }
   | { ok: false; code: 'NOT_AVAILABLE' | 'LABEL_INCOMPLETE' | 'QTY_TOO_LOW' | 'QTY_TOO_HIGH' | 'DATE_INVALID' | 'CONTACT_REQUIRED' | 'INVALID'; message: string; supply?: number };
+
+/** 21.3: the member's id comes from the verified session, never from the form. */
+export interface SubmitReviewInput {
+  memberId: string;
+  orderId: string;
+  productId: string;
+  rating: number;
+  body: string;
+}
+
+export type SubmitReviewResult =
+  | { ok: true; id: string; created: boolean }
+  | { ok: false; code: 'NOT_FOUND' | 'NOT_PICKED_UP' | 'NOT_IN_ORDER' | 'INVALID' | 'TOO_LONG'; message: string };
+
+/** 21.8: staff hide or show a review and set or clear the reply (empty clears it). */
+export interface ModerateReviewInput {
+  id: string;
+  hidden: boolean;
+  reason: string;
+  reply: string;
+  staffId: string;
+}
+
+export interface ReviewFilter {
+  productId?: string;
+  orderId?: string;
+  memberId?: string;
+  /** Staff, and the author on their own order; shoppers never get hidden ones. */
+  includeHidden?: boolean;
+  limit?: number;
+}
+
+/** 32.1: what the store sees after scanning a redemption ticket. */
+export type TicketLookup =
+  | { status: 'not_found' }
+  | { status: 'ok' | 'already' | 'not_started' | 'expired'; ticket: RedemptionTicket; memberName: string };
+
+/** 32.1: admins hand a ticket to every customer, or to one phone number. */
+export interface IssueTicketInput {
+  title: string;
+  description: string;
+  endsAt: string;
+  phone?: string;
+  staffId: string;
+}
+export type IssueTicketResult = { ok: true; issued: number } | { ok: false; message: string };

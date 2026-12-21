@@ -25,6 +25,11 @@ export async function signInTo(page: Page, phone: string, path: string) {
 export async function switchAccount(page: Page, phone: string, next: string) {
   await page.goto(`/login?denied=1&next=${encodeURIComponent(next)}`);
   await signIn(page, phone);
+  // Wait for the sign-in redirect, or a click on the next page can race with it.
+  const path = new URL(next, 'http://x').pathname;
+  await page.waitForURL((u) => u.pathname === path);
+  // The client router can still be finishing that redirect; a click before it settles is dropped.
+  await page.waitForLoadState('networkidle');
 }
 
 export async function addFromCard(page: Page, name: string) {

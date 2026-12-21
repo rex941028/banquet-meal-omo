@@ -2,6 +2,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   ProductReview,
+  RedemptionTicket,
   ChatTurn,
   Coupon,
   Promotion,
@@ -28,6 +29,8 @@ import type {
 } from '@/types/domain';
 import type {
   SubmitReviewResult,
+  TicketLookup,
+  IssueTicketResult,
   PlacePreorderResult,
   CancelOrderResult,
   CommitResult,
@@ -60,6 +63,21 @@ const TRACE_BUCKET = 'trace-docs';
 type Row = Record<string, unknown>;
 
 const ORDER_SELECT = '*, order_items(product_id, name, qty, unit_price, components, addon_qty), order_gifts(product_id, name, qty), pickup_slots(id, starts_at, ends_at), preorder_campaigns(title)';
+
+function toTicket(r: Row): RedemptionTicket {
+  return {
+    id: r.id as string,
+    memberId: r.member_id as string,
+    code: r.code as string,
+    title: r.title as string,
+    description: r.description as string,
+    startsAt: r.starts_at as string,
+    endsAt: r.ends_at as string,
+    status: r.status as RedemptionTicket['status'],
+    usedAt: (r.used_at as string | null) ?? null,
+    createdAt: r.created_at as string,
+  };
+}
 
 function toReview(r: Row): ProductReview {
   const p = (r.products as Row | null) ?? null;
@@ -696,6 +714,30 @@ export const supabaseRepo: Repo = {
       p_now: now.toISOString(),
     });
     return must(res) as NotificationDelivery['status'] | 'not_found';
+  },
+
+  async listMemberTickets(memberId) {
+    // RLS limits the rows to the signed-in member (or staff).
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('redemption_tickets').select('*').eq('member_id', memberId).order('created_at', { ascending: false })) as Row[];
+    return rows.map(toTicket);
+  },
+
+  async redeemTicket(code, _staffId, commit): Promise<TicketLookup> {
+    // Runs as the signed-in staff member; redeem_ticket checks the role and uses the ticket once.
+    const sb = await createServerSupabase();
+    const res = must(await sb.rpc('redeem_ticket', { p_code: code, p_commit: commit })) as Row;
+    if (res.status === 'not_found') return { status: 'not_found' };
+    return { status: res.status as Exclude<TicketLookup['status'], 'not_found'>, ticket: toTicket(res.ticket as Row), memberName: (res.member_name as string) ?? '' };
+  },
+
+  async issueTicket(input): Promise<IssueTicketResult> {
+    // Runs as the signed-in admin; issue_ticket checks the role itself.
+    const sb = await createServerSupabase();
+    const res = must(
+      await sb.rpc('issue_ticket', { p: { title: input.title, description: input.description, ends_at: input.endsAt }, p_phone: input.phone || null }),
+    ) as Row;
+    return res.ok ? { ok: true, issued: res.issued as number } : { ok: false, message: res.message as string };
   },
 
   async listReviews(filter = {}) {

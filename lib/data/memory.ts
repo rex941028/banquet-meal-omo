@@ -24,6 +24,7 @@ import type {
   ReturnRecord,
   StockAdjustment,
   ProductReview,
+  RedemptionTicket,
 } from '@/types/domain';
 import type {
   CancelOrderResult,
@@ -44,6 +45,8 @@ import type {
   RetryDeliveryResult,
   ReturnableOrder,
   SubmitReviewResult,
+  TicketLookup,
+  IssueTicketResult,
 } from '@/types/contracts';
 import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
 import { isLabelComplete } from '@/lib/products/label';
@@ -59,10 +62,11 @@ import { DEFAULT_SAFETY_STOCK, daysUntil, lotExpired, lotLevel, stockLevel, type
 import { afterFailure, CLAIM_LEASE_MIN, NOT_LINKED } from '@/lib/notifications/delivery';
 import { SLOT_CAPACITY, slotBookable, slotDayEnd, slotTimes } from '@/lib/orders/pickup-slots';
 import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/rules';
-import { DEMO_MEMBERS, SEED_GIFT_SETTINGS, SEED_LOCATIONS, SEED_PRODUCTS, SEED_ADDONS, SEED_BUNDLES, seedCoupons, seedLots, seedPreorders, seedPromotions } from './seed';
+import { DEMO_MEMBERS, SEED_GIFT_SETTINGS, SEED_LOCATIONS, SEED_PRODUCTS, SEED_ADDONS, SEED_BUNDLES, seedCoupons, seedLots, seedPreorders, seedPromotions, seedTickets } from './seed';
 import { checkGiftContact, checkGiftDate, checkGiftQty, giftOrderable, taipeiDate } from '@/lib/gifts/rules';
 import { couponBlock, couponDiscount, eligibleAmount, COUPON_BLOCK_LABEL } from '@/lib/coupons/rules';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
+import { normalizeTicketCode, ticketState } from '@/lib/wallet/wallet';
 import { authorLabel, canReview, checkReviewInput, HIDE_REASON_MAX_LENGTH, REPLY_MAX_LENGTH, REVIEW_ERROR } from '@/lib/reviews/rules';
 import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo, StockAlertLogEntry } from './repo';
 import type { AnalyticsSource, TableStat } from '@/types/analytics';
@@ -132,6 +136,7 @@ interface Store {
   giftSettings: { productId: string; minOrderQty: number; leadDays: number }[];
   giftRequests: (GiftRequest & { requestKey: string; productId: string; memberId: string | null })[];
   reviews: Omit<ProductReview, 'productSlug' | 'productName'>[];
+  tickets: (RedemptionTicket & { usedBy: string | null })[];
   traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
 }
 
@@ -164,6 +169,7 @@ function createStore(): Store {
     giftRequests: [],
     traces: [],
     reviews: [],
+    tickets: seedTickets().map((t) => ({ ...t, usedBy: null })),
     coupons: seedCoupons(),
     preorders: seedPreorders().map((c) => ({
       ...c,
@@ -187,6 +193,13 @@ function createStore(): Store {
       usedAt: null,
     })),
   };
+}
+
+/** A ticket as members and staff see it (without who redeemed it). */
+function publicTicket(t: RedemptionTicket & { usedBy: string | null }): RedemptionTicket {
+  const copy: Partial<typeof t> = structuredClone(t);
+  delete copy.usedBy;
+  return copy as RedemptionTicket;
 }
 
 function seedCredit(memberId: string, delta: number, earnedAt: Date): PointEntry {
@@ -1199,6 +1212,63 @@ export const memoryRepo: Repo = {
         : { lastError: outcome.error, nextAttemptAt: next.nextAttemptAt.toISOString() });
     }
     return d.status;
+  },
+
+  async listMemberTickets(memberId) {
+    const s = db();
+    return s.tickets
+      .filter((t) => t.memberId === memberId)
+      .map((t) => publicTicket(t))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+
+  async redeemTicket(code, staffId, commit): Promise<TicketLookup> {
+    const s = db();
+    const staff = s.members.find((m) => m.id === staffId);
+    // Mirrors redeem_ticket: store staff and admins only.
+    if (!staff || staff.role === 'customer') throw new Error('forbidden');
+    const normalized = normalizeTicketCode(code);
+    const t = normalized ? s.tickets.find((x) => x.code === normalized) : undefined;
+    if (!t) return { status: 'not_found' };
+    const { state } = ticketState(t, new Date());
+    const status = state === 'used' ? 'already' : state === 'upcoming' ? 'not_started' : state === 'invalid' ? 'expired' : 'ok';
+    if (status === 'ok' && commit) Object.assign(t, { status: 'used', usedAt: new Date().toISOString(), usedBy: staffId });
+    return { status, ticket: publicTicket(t), memberName: s.members.find((m) => m.id === t.memberId)?.displayName ?? '' };
+  },
+
+  async issueTicket(input): Promise<IssueTicketResult> {
+    const s = db();
+    const admin = s.members.find((m) => m.id === input.staffId);
+    // Mirrors issue_ticket: admins only.
+    if (!admin || admin.role !== 'admin') throw new Error('forbidden');
+    const title = input.title.trim();
+    const description = input.description.trim();
+    if ([...title].length < 1 || [...title].length > 40 || [...description].length > 200) return { ok: false, message: '名稱 1～40 字、說明最多 200 字' };
+    const now = new Date();
+    const ends = new Date(input.endsAt);
+    if (Number.isNaN(ends.getTime()) || ends <= now) return { ok: false, message: '到期時間要晚於現在與開始時間' };
+    const phone = input.phone?.trim();
+    const to = s.members.filter((m) => m.role === 'customer' && (!phone || m.phone === phone));
+    if (to.length === 0) return { ok: false, message: '找不到這個手機號碼的會員' };
+    for (const m of to) {
+      let code: string;
+      do code = `RD${String(randomInt(0, 1_000_000)).padStart(6, '0')}`;
+      while (s.tickets.some((t) => t.code === code));
+      s.tickets.push({
+        id: randomUUID(),
+        memberId: m.id,
+        code,
+        title,
+        description,
+        startsAt: now.toISOString(),
+        endsAt: ends.toISOString(),
+        status: 'available',
+        usedAt: null,
+        createdAt: now.toISOString(),
+        usedBy: null,
+      });
+    }
+    return { ok: true, issued: to.length };
   },
 
   async listReviews(filter = {}) {

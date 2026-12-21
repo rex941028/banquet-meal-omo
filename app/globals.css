@@ -1,25 +1,27 @@
 @import 'tailwindcss';
 
-/* Design tokens (ARCHITECTURE §6). Primary red passes WCAG AA on white (6.5:1);
+/* Design tokens (ARCHITECTURE §6): 「溫暖家常手作」 — kraft paper, brick red, dark coffee.
+   Brick red passes WCAG AA as text on the kraft background (5.2:1) and under white text (6.0:1);
    gold is decoration only, never text. */
 :root {
-  --background: #fbf7f0;
-  --foreground: #231f1c;
-  --card: #ffffff;
-  --muted: #5f5650;
-  --border: #e7ded3;
-  --input: #cfc4b7;
-  --primary: #b4232a;
-  --primary-hover: #8e1b21;
-  --primary-soft: #fbedee;
-  --primary-line: #e8b4b7;
-  --accent: #b8892d;
-  --success: #1f7a4d;
-  --success-soft: #e3f2ea;
+  --background: #f6eddc;
+  --foreground: #3b2a1c;
+  --card: #fffaf0;
+  --muted: #6b5644;
+  --border: #e6d6ba;
+  --input: #c9b08a;
+  --primary: #a4462b;
+  --primary-hover: #833518;
+  --primary-soft: #f7e1d3;
+  --primary-line: #e2b39b;
+  --accent: #c8923c;
+  --success: #3f6d3e;
+  --success-soft: #e4eedb;
   --warning: #7a5300;
-  --warning-soft: #fff4d6;
-  --subtle: #f3efea;
-  --radius: 12px;
+  --warning-soft: #fbedc6;
+  --subtle: #efe2c9;
+  --kraft: #e2c9a0;
+  --radius: 24px;
 }
 
 @theme inline {
@@ -39,9 +41,12 @@
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
   --color-subtle: var(--subtle);
+  --color-kraft: var(--kraft);
   --radius-card: var(--radius);
   --font-sans: 'Noto Sans TC', system-ui, -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
-  --font-serif: 'Noto Serif TC', 'Songti TC', serif;
+  /* Huninn (粉圓) is the rounded display face; it has one weight, so headings never fake-bold it. */
+  --font-serif: 'Huninn', 'Noto Sans TC', system-ui, sans-serif;
+  --font-round: 'Huninn', 'Noto Sans TC', system-ui, sans-serif;
 }
 
 html {
@@ -54,6 +59,14 @@ body {
   font-family: var(--font-sans);
   font-size: 16px;
   line-height: 1.5;
+}
+
+h1,
+h2,
+.font-serif {
+  font-family: var(--font-serif);
+  font-synthesis: none;
+  letter-spacing: 0.01em;
 }
 
 :focus-visible {

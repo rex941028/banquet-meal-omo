@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { memoryRepo, resetMemoryStore } from '@/lib/data/memory';
 import { VERBUM_LOTS, VERBUM_PRODUCTS } from '@/lib/data/catalog-seed';
+import { withLegalLabel } from '@/lib/data/legal-label-seed';
 import { isLabelComplete } from '@/lib/products/label';
 
 beforeEach(() => resetMemoryStore());
@@ -9,7 +10,7 @@ describe('[US-02.2] Verbum food products in the demo catalog', () => {
   it('[US-02.2][AC-1] all 15 products are on sale with a complete food label and nutrition facts', () => {
     expect(VERBUM_PRODUCTS).toHaveLength(15);
     for (const p of VERBUM_PRODUCTS) {
-      expect(isLabelComplete(p), p.slug).toBe(true);
+      expect(isLabelComplete(withLegalLabel(p)), p.slug).toBe(true);
       expect(p.status).toBe('ready');
       expect(p.isActive).toBe(true);
       expect(p.nutrition, p.slug).toMatch(/^每 100 公克：熱量 [\d.]+ 大卡/);

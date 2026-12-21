@@ -2,8 +2,8 @@
 // (_pickup_due_from and process_pickup_deadlines in supabase/migrations); this
 // module mirrors it for the demo data driver and the order pages.
 
-/** Days the customer has to pick up after the transfer is confirmed (to be confirmed with the venue). */
-export const PICKUP_DAYS = 3;
+/** Days the customer has to pick up after the transfer is confirmed (7-ELEVEN frozen pickup and Shopee use 5). */
+export const PICKUP_DAYS = 5;
 /** The reminder goes out in the last 24 hours before the deadline. */
 export const REMINDER_HOURS = 24;
 

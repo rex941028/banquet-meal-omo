@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { signIn } from './helpers';
 
 // US-8.2: back-office routes are role-gated.
-test('guests and customers cannot open the store or admin screens', async ({ page }) => {
+test('[1.2][AC-2] guests and customers cannot open the store or admin screens', async ({ page }) => {
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
   await signIn(page, '0911999000');

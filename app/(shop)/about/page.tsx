@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { OTHER_BRANCHES, SITE } from '@/lib/content/site';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { buttonClass } from '@/components/ui/button';
+import { StorePhoto } from '@/components/common/store-photo';
 
 export const metadata: Metadata = { title: '品牌故事', description: '喜宴好味是聖言之約 VERBUM 婚宴會館的調理包品牌，從新莊創始店出發，把宴席上的招牌菜帶回家。' };
 
@@ -47,6 +48,7 @@ export default function AboutPage() {
             </div>
           </section>
         ))}
+        <StorePhoto />
         <section className="grid gap-3 md:grid-cols-3">
           <div className="rounded-3xl bg-primary p-5 text-white">
             <p className="text-sm opacity-90">創始店・調理包取貨</p>

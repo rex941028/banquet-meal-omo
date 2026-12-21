@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addFromCard, confirmTransferAsAdmin, placeTransferOrder, signIn, switchAccount } from './helpers';
+import { addFromCard, confirmTransferAsAdmin, placeTransferOrder, readPickupCode, signIn, switchAccount } from './helpers';
 
 // Journey 3: order → transfer confirmed → staff redeems → picked_up; a second scan is refused.
 test('[31.3][AC-1] store pickup redemption', async ({ page }) => {
@@ -10,7 +10,7 @@ test('[31.3][AC-1] store pickup redemption', async ({ page }) => {
   const order = await placeTransferOrder(page);
   await confirmTransferAsAdmin(page, order.number);
   await switchAccount(page, '0911777888', `/account/orders/${order.id}`);
-  const code = (await page.locator('strong.tracking-\\[0\\.2em\\]').textContent())!.trim();
+  const code = await readPickupCode(page);
   expect(code).toMatch(/^\d{6}$/);
 
   // Switch to the store clerk account.

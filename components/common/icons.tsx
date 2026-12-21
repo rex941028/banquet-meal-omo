@@ -47,6 +47,9 @@ export const IconCheck = (p: P) => (
 export const IconX = (p: P) => (
   <svg {...base({ strokeWidth: 2.4, ...p })}><path d="M6 6l12 12M18 6L6 18" /></svg>
 );
+export const IconSearch = (p: P) => (
+  <svg {...base({ strokeWidth: 2.2, ...p })}><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
+);
 export const IconAlert = (p: P) => (
   <svg {...base(p)}><circle cx="12" cy="12" r="9" /><path d="M12 7v6M12 16.5v.5" /></svg>
 );

@@ -72,3 +72,12 @@ export function nextExpiring(credits: OpenCredit[], now: Date): { points: number
   const points = open.filter((c) => c.expiresAt.slice(0, 10) === day).reduce((sum, c) => sum + c.remaining, 0);
   return { points, expiresAt: first.expiresAt };
 }
+
+/** Credits that expire within the reminder window (30 days) and still have points left. */
+export function creditsToRemind<T extends OpenCredit>(credits: T[], now: Date): T[] {
+  const until = now.getTime() + PRICING_RULES.pointsReminderDays * DAY_MS;
+  return credits.filter((c) => {
+    const at = new Date(c.expiresAt).getTime();
+    return c.remaining > 0 && at > now.getTime() && at <= until;
+  });
+}

@@ -42,4 +42,9 @@ test('[6.1][AC-1] the about and guide pages name the Xinzhuang founding store', 
   await page.goto('/guide');
   await expect(page.getByRole('main').getByText('喜宴好味 新莊創始店')).toBeVisible();
   await expect(page.getByRole('main').getByText('捷運新莊線「輔大站」1 號出口', { exact: false })).toBeVisible();
+  // The storefront picture, marked as an illustration since the store is fictional.
+  const photo = page.getByRole('main').getByRole('img', { name: /新莊創始店的店面/ });
+  await expect(photo).toBeVisible();
+  expect(await photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  await expect(page.getByRole('main').getByText('示意圖', { exact: true })).toBeVisible();
 });

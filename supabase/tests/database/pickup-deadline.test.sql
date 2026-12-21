@@ -1,6 +1,6 @@
 -- 31.6 (#37): pickup reminder and overdue handling by the daily job.
 begin;
-select plan(18);
+select plan(22);
 
 create temp table t (k text primary key, v jsonb) on commit drop;
 grant all on t to authenticated, service_role;
@@ -22,8 +22,8 @@ insert into t select 'oid', v -> 'order_id' from t where k = 'o';
 insert into t select 'pid', v -> 'order_id' from t where k = 'p';
 
 select is((select pickup_due_at from public.orders where id = (select (v #>> '{}')::uuid from t where k = 'oid')),
-  (((now() at time zone 'Asia/Taipei')::date + 4)::timestamp) at time zone 'Asia/Taipei',
-  '[31.6][AC-1] the deadline is the end of the 3rd day after confirmation (Taipei time)');
+  (((now() at time zone 'Asia/Taipei')::date + 6)::timestamp) at time zone 'Asia/Taipei',
+  '[31.6][AC-1] the deadline is the end of the 5th day after confirmation (Taipei time)');
 
 -- Two days before the deadline nothing happens.
 set local role service_role;
@@ -59,6 +59,16 @@ select is((select qty from public.inventory_lots where id = 'lot-ec-sp-002-s'), 
 select is((select available from public.product_availability()
   where product_id = '11111111-0000-4000-8000-000000000102' and location_id = 'st-hall'), 40,
   '[31.6][AC-2] the small item is sellable again');
+-- Frozen food is not refunded; the small item that went back on sale is.
+select is((select amount from public.order_refunds where source = 'overdue'
+  and order_id = (select (v #>> '{}')::uuid from t where k = 'oid')), 680,
+  '[31.6][AC-4] only the item that goes back on sale is refunded, not the frozen one');
+select ok((select due_at = (select pickup_due_at + interval '1 hour 15 days' from public.orders where id = (select (v #>> '{}')::uuid from t where k = 'oid'))
+  from public.order_refunds where source = 'overdue' and order_id = (select (v #>> '{}')::uuid from t where k = 'oid')),
+  '[31.6][AC-4] the refund is due 15 days after the order became overdue');
+select is((select delta from public.point_ledger where kind = 'clawback'
+  and order_id = (select (v #>> '{}')::uuid from t where k = 'oid')), -6,
+  '[31.6][AC-4] the points earned on the refunded item are taken back (19 × 680 / 1,960)');
 select is((select count(*)::int from public.notifications where kind = 'pickup_overdue'
   and order_id = (select (v #>> '{}')::uuid from t where k = 'oid')), 1, '[31.6][AC-2] the customer is told');
 
@@ -74,6 +84,7 @@ set local role service_role;
 select is(public.process_pickup_deadlines(now() + interval '10 days') ->> 'overdue', '0', '[31.6][AC-3] a rerun processes nothing twice');
 reset role;
 select is((select count(*)::int from public.stock_disposals where source = 'overdue'), 1, '[31.6][AC-3] a rerun adds no disposal');
+select is((select count(*)::int from public.order_refunds where source = 'overdue'), 1, '[31.6][AC-3] a rerun adds no refund');
 select is((select qty from public.inventory_lots where id = 'lot-ec-sp-003-s'), 29, '[31.6][AC-3] a rerun does not deduct again');
 set local role authenticated;
 select throws_ok($$ select public.process_pickup_deadlines() $$, '42501', null,

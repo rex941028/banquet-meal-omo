@@ -39,9 +39,9 @@ describe('[US-02.2] Verbum food products in the demo catalog', () => {
   });
 
   it('[US-02.2][AC-1] the menu has 28 dishes and every one on sale has a photo', async () => {
+    const all = await memoryRepo.listProducts({ includeInactive: true });
     // US-12.2 bundles (category 組合) are listed too but are not menu dishes.
-    const all = (await memoryRepo.listProducts({ includeInactive: true })).filter((p) => p.category !== '組合');
-    expect(all).toHaveLength(28);
+    expect(all.filter((p) => p.category !== '組合')).toHaveLength(28);
     const onSale = all.filter((p) => p.isActive);
     for (const p of onSale) {
       expect(p.imageUrl, p.slug).toBeTruthy();

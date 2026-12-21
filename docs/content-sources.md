@@ -9,6 +9,7 @@
 | 品牌介紹、創立故事 | `app/(shop)/about/page.tsx` | verbum-wedding `db/seeds/site_contents_brand.sql` |
 | 常見問題 | `lib/content/faq.ts` | 聊天機器人 FAQ 草稿（AI 功能端） |
 | 專欄文章 | `lib/content/columns.ts` | 專欄文章草稿 |
+| 新莊創始店店面照片 | `public/stores/xinzhuang.jpg`、`components/common/store-photo.tsx` | 使用者以 Gemini 生成（2026-12-21），虛構店面；網站上標「示意圖」 |
 
 ## 注意
 - 聖言之約 VERBUM 與新莊創始店是課程專題虛構的店，營業時間沿用其他兩館，網站上標「示意」。

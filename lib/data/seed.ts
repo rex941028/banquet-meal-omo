@@ -1,7 +1,7 @@
 // Demo data — illustrative only. Dishes, prices and labels must be replaced
 // with the venue's real records (see the dish-to-product skill). Keep this in
 // sync with supabase/seed.sql.
-import type { Coupon, InventoryLot, Location, Member, Product, Promotion } from '@/types/domain';
+import type { Coupon, InventoryLot, Location, Member, Product, Promotion, RedemptionTicket } from '@/types/domain';
 import { VERBUM_LOTS, VERBUM_PRODUCTS } from './catalog-seed';
 import { type SeedProduct, withLegalLabel } from './legal-label-seed';
 
@@ -222,3 +222,15 @@ export const SEED_GIFT_SETTINGS: { slug: string; minOrderQty: number; leadDays: 
   { slug: 'ec-bakery-002', minOrderQty: 20, leadDays: 7 },
   { slug: 'ec-bakery-003', minOrderQty: 20, leadDays: 7 },
 ];
+
+/** 32.1: demo redemption tickets in 小美's wallet; keep in sync with supabase/seed.sql. */
+export function seedTickets(now = new Date()): RedemptionTicket[] {
+  const at = (days: number) => new Date(now.getTime() + days * DAY).toISOString();
+  const memberId = DEMO_MEMBERS[0]!.id;
+  const base = { memberId, status: 'available' as const, usedAt: null, createdAt: at(-1) };
+  return [
+    { ...base, id: '55555555-0000-4000-8000-000000000001', code: 'RD260001', title: '喜宴小菜兌換券', description: '到門市櫃檯兌換當日小菜一份（冷盤或滷味，依門市當天供應）。', startsAt: at(-1), endsAt: at(60) },
+    { ...base, id: '55555555-0000-4000-8000-000000000002', code: 'RD260002', title: '新人伴手禮兌換券', description: '到門市兌換綠豆椪一個，數量有限，換完為止。', startsAt: at(-1), endsAt: at(30) },
+    { ...base, id: '55555555-0000-4000-8000-000000000003', code: 'RD260003', title: '中秋月餅兌換券', description: '中秋檔期的兌換券，示範已過期的樣子。', startsAt: at(-90), endsAt: at(-1) },
+  ];
+}

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { passHref } from '@/lib/wallet/wallet';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { getRepo } from '@/lib/data';
@@ -89,7 +90,7 @@ export default async function ResultPage({ searchParams }: { searchParams: Promi
         </div>
       </Card>
       <div className="flex w-full max-w-md flex-col gap-2">
-        <Link href={`/account/orders/${order.id}`} className={buttonClass('primary', 'md', 'w-full')}>
+        <Link href={passHref(order.id)} className={buttonClass('primary', 'md', 'w-full')}>
           查看取貨 QR
         </Link>
         <Link href="/" className={buttonClass('secondary', 'md', 'w-full')}>

@@ -1,11 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN_PHONE, signIn } from './helpers';
+import { ADMIN_PHONE, signInTo } from './helpers';
 
 // Spec 12.10 / 31.3: an admin uploads a lot's certificate, then the package QR page shows it.
 test('[12.10][AC-1] an uploaded and published lot record is shown on the package QR page', async ({ page }) => {
-  await page.goto('/login?next=/admin/trace');
-  await signIn(page, ADMIN_PHONE);
-  await page.goto('/admin/trace');
+  await signInTo(page, ADMIN_PHONE, '/admin/trace');
   await page.getByLabel('商品').selectOption({ label: '紅蟳米糕' });
   await page.getByLabel(/批號/).fill('HXM-A01');
   await page.getByLabel('產地').fill('屏東東港');

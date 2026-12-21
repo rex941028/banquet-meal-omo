@@ -7,6 +7,7 @@ import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { SimpleMarkdown } from '@/components/common/simple-markdown';
 import { FaqList } from '@/components/common/faq-list';
 import { OperatorInfo } from '@/components/common/operator-info';
+import { StorePhoto } from '@/components/common/store-photo';
 
 export const metadata: Metadata = { title: '訂購與取貨說明', description: '從下單、轉帳到會館門市自取的完整流程，以及取貨地點、交通與保存方式。' };
 
@@ -20,6 +21,7 @@ export default function GuidePage() {
       <h1 className="text-[32px] leading-tight">訂購與取貨說明</h1>
       <section className="rounded-[32px] bg-kraft px-5 py-6 md:px-8">
         <h2 className="text-xl">取貨門市</h2>
+        <StorePhoto className="mt-3" priority />
         <dl className="mt-2 grid grid-cols-[4.5em_minmax(0,1fr)] gap-y-1.5 text-[16px] leading-7">
           <dt className="text-foreground/70">門市</dt>
           <dd>{SITE.storeName}</dd>

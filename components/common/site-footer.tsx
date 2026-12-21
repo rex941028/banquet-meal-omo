@@ -20,8 +20,8 @@ const POLICY_LINKS = [
 /** Storefront footer: site links, store facts and the LINE contact. Sits above the phone tab bar. */
 export function SiteFooter() {
   return (
-    <footer className="no-print mt-8 bg-foreground pb-40 text-[#f6eddc] md:pb-0">
-      <div className="mx-auto grid max-w-5xl gap-6 px-5 py-8 md:grid-cols-3">
+    <footer data-site-footer className="no-print mt-6 bg-foreground pb-[calc(64px+env(safe-area-inset-bottom))] text-[#f6eddc] md:pb-0">
+      <div className="mx-auto grid max-w-5xl gap-5 px-5 pt-7 pb-4 md:grid-cols-3 md:gap-6 md:py-8">
         <div className="flex flex-col gap-1.5">
           <p className="font-serif text-2xl">喜宴好味</p>
           <p className="text-sm leading-6 opacity-80">婚宴會館的招牌菜，做成冷凍調理包帶回家。</p>
@@ -39,11 +39,10 @@ export function SiteFooter() {
         </nav>
         <div className="flex flex-col gap-1 text-[15px] leading-6">
           <p className="font-bold">{SITE.storeName}</p>
-          <p className="opacity-80">營業時間 {SITE.hours}</p>
           <OperatorInfo className="mt-1 text-[14px] leading-6" />
         </div>
       </div>
-      <nav aria-label="政策" className="mx-auto flex max-w-5xl flex-wrap gap-x-5 border-t border-white/15 px-5 py-3 text-[14px]">
+      <nav aria-label="政策" className="mx-auto flex max-w-5xl flex-wrap gap-x-5 border-t border-white/15 py-2 pr-20 pl-5 text-[14px] md:px-5">
         {POLICY_LINKS.map((l) => (
           <Link key={l.href} href={l.href} className="inline-flex min-h-11 items-center hover:underline">
             {l.label}

@@ -7,7 +7,13 @@ export function BackOfficeNav({ title, items }: { title: string; items: { href: 
   const path = usePathname();
   return (
     <nav aria-label={`${title}選單`} className="no-print flex flex-col gap-1">
-      <p className="px-3 pb-1 font-serif md:pb-3 text-xl font-bold text-primary">{title}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="px-3 pb-1 font-serif md:pb-3 text-xl font-bold text-primary">{title}</p>
+        {/* Phones: the one-row menu scrolls sideways, so the way back stays pinned beside the title. */}
+        <Link href="/" className="flex min-h-11 shrink-0 items-center rounded-lg border border-border px-3 text-[15px] text-muted hover:bg-subtle md:hidden">
+          回到前台
+        </Link>
+      </div>
       <ul className="-mx-3 flex gap-1 overflow-x-auto px-3 [scrollbar-width:none] md:mx-0 md:flex-col md:overflow-visible md:px-0">
         {items.map((i) => {
           const active = i.exact ? path === i.href : path.startsWith(i.href);
@@ -23,7 +29,7 @@ export function BackOfficeNav({ title, items }: { title: string; items: { href: 
             </li>
           );
         })}
-        <li>
+        <li className="hidden md:block">
           <Link href="/" className="flex min-h-11 items-center whitespace-nowrap rounded-lg px-3 text-[15px] text-muted hover:bg-subtle">
             回到前台
           </Link>

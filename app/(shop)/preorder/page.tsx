@@ -6,6 +6,7 @@ import { campaignState, closesIn, earlyBird, PREORDER_RULES, remaining } from '@
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { EmptyState } from '@/components/common/empty-state';
+import { BrandPhoto } from '@/components/common/brand-photo';
 
 export const metadata: Metadata = { title: '年節預購' };
 
@@ -21,6 +22,7 @@ export default async function PreorderListPage() {
     <>
       <Breadcrumbs trail={[{ label: '年節預購' }]} />
       <h1 className="text-[32px] leading-tight">年節預購</h1>
+      <BrandPhoto photo="preorderTable" fill priority className="aspect-video md:aspect-[21/9]" sizes="(min-width: 1024px) 1024px, 100vw" />
       <ul className="list-disc pl-5 text-sm text-muted">
         {PREORDER_RULES.map((r) => (
           <li key={r}>{r}</li>

@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { summarize } from '@/lib/reviews/rules';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { RatingSummaryLine, ReviewItem } from '@/components/features/reviews/review-list';
+import { BrandPhoto } from '@/components/common/brand-photo';
 
 export const metadata: Metadata = { title: '顧客評價' };
 
@@ -33,6 +34,7 @@ export default async function ReviewsBoard({ searchParams }: { searchParams: Pro
         <h1 className="text-[28px] leading-tight">{product ? `${product.name}的評價` : '吃過的人怎麼說'}</h1>
         <p className="text-[15px] text-muted">都是在門市取過貨的會員留下的評價。</p>
       </div>
+      {product ? null : <BrandPhoto photo="familyMeal" fill className="aspect-[2/1]" sizes="(min-width: 768px) 672px, 100vw" />}
       <RatingSummaryLine summary={summary} />
       {summary.count ? (
         <nav aria-label="依星等篩選" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">

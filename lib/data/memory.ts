@@ -24,6 +24,8 @@ import type {
   ReturnRecord,
   StockAdjustment,
   ProductReview,
+  LotRecall,
+  RecallOrderRow,
   RedemptionTicket,
 } from '@/types/domain';
 import type {
@@ -68,6 +70,7 @@ import { couponBlock, couponDiscount, eligibleAmount, COUPON_BLOCK_LABEL } from 
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import { normalizeTicketCode, ticketState } from '@/lib/wallet/wallet';
 import { authorLabel, canReview, checkReviewInput, HIDE_REASON_MAX_LENGTH, REPLY_MAX_LENGTH, REVIEW_ERROR } from '@/lib/reviews/rules';
+import { maskPhone } from '@/lib/utils';
 import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo, StockAlertLogEntry } from './repo';
 import type { AnalyticsSource, TableStat } from '@/types/analytics';
 import { demoHistory } from '@/lib/analytics/demo-history';
@@ -139,6 +142,7 @@ interface Store {
   reviews: Omit<ProductReview, 'productSlug' | 'productName'>[];
   favorites: { memberId: string; productId: string; createdAt: string }[];
   restockRequests: { memberId: string; productId: string; createdAt: string }[];
+  recalls: (LotRecall & { key: string; recalledBy: string })[];
   tickets: (RedemptionTicket & { usedBy: string | null })[];
   traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
 }
@@ -174,6 +178,7 @@ function createStore(): Store {
     reviews: [],
     favorites: [],
     restockRequests: [],
+    recalls: [],
     tickets: seedTickets().map((t) => ({ ...t, usedBy: null })),
     coupons: seedCoupons(),
     preorders: seedPreorders().map((c) => ({
@@ -270,6 +275,36 @@ function releaseSlot(s: Store, order: Order): void {
 const slotRef = (slot: PickupSlot) => ({ id: slot.id, startsAt: slot.startsAt, endsAt: slot.endsAt });
 
 /** Insert a notification; mirrors the _queue_notification_delivery trigger. */
+const recallKey = (lotNo: string) => lotNo.trim().toUpperCase();
+
+/** US-13.2: picked-up (or later returned) orders that took units of these lots. Mirrors _recall_orders. */
+function recallOrders(s: Store, lotIds: string[]): RecallOrderRow[] {
+  return s.allocations
+    .filter((a) => lotIds.includes(a.lotId))
+    .flatMap((a) => {
+      const o = s.orders.find((x) => x.id === a.orderId);
+      if (!o || (o.status !== 'picked_up' && o.status !== 'returned')) return [];
+      const m = s.members.find((x) => x.id === o.memberId);
+      return [{ orderId: o.id, orderNumber: o.number, memberName: m?.displayName || '會員', maskedPhone: maskPhone(m?.phone ?? ''), productName: s.products.find((p) => p.id === a.productId)?.name ?? '', qty: a.qty }];
+    })
+    .sort((a, b) => a.orderNumber.localeCompare(b.orderNumber));
+}
+
+function publicRecall(r: Store['recalls'][number]): LotRecall {
+  return clone({
+    id: r.id,
+    lotNo: r.lotNo,
+    productName: r.productName,
+    reason: r.reason,
+    recalledByName: r.recalledByName,
+    ordersCount: r.ordersCount,
+    membersNotified: r.membersNotified,
+    reservationsMoved: r.reservationsMoved,
+    ordersShort: r.ordersShort,
+    createdAt: r.createdAt,
+  });
+}
+
 /**
  * US-12.3 (#85): one back_in_stock notice per request whose product can be bought
  * at the pickup store again; the request is cleared so it is never sent twice.
@@ -401,8 +436,8 @@ function lotsAt(s: Store, productId: string, locationId: string): InventoryLot[]
 }
 
 function unreservedQty(s: Store, lot: InventoryLot): number {
-  // Mirrors _inventory_lot_availability: expired lots are not sellable (30.3 AC-2).
-  if (lotExpired(lot.expiresOn, new Date())) return 0;
+  // Mirrors _inventory_lot_availability: expired (30.3 AC-2) and recalled (US-13.2) lots are not sellable.
+  if (lotExpired(lot.expiresOn, new Date()) || lot.recalledAt) return 0;
   return lot.qty - reservedQty(s, lot.id);
 }
 
@@ -1236,6 +1271,82 @@ export const memoryRepo: Repo = {
         : { lastError: outcome.error, nextAttemptAt: next.nextAttemptAt.toISOString() });
     }
     return d.status;
+  },
+
+  async previewLotRecall(lotNo) {
+    const s = db();
+    const key = recallKey(lotNo);
+    const lots = s.lots.filter((l) => l.lotNo.toUpperCase() === key);
+    if (!key || lots.length === 0) return null;
+    const recall = s.recalls.find((r) => r.key === key);
+    return {
+      lotNo: lots[0]!.lotNo,
+      productName: s.products.find((p) => p.id === lots[0]!.productId)?.name ?? '',
+      orders: recallOrders(s, lots.map((l) => l.id)),
+      recall: recall ? publicRecall(recall) : null,
+    };
+  },
+
+  async recallLot(lotNo, reason, adminId) {
+    const s = db();
+    const admin = s.members.find((m) => m.id === adminId);
+    if (admin?.role !== 'admin') return { ok: false, code: 'FORBIDDEN', message: '只有管理者可以執行召回' };
+    const why = reason.trim();
+    if (why.length < 2 || why.length > 200) return { ok: false, code: 'INVALID', message: '請寫明召回原因（2～200 字）' };
+    const key = recallKey(lotNo);
+    const existing = s.recalls.find((r) => r.key === key);
+    if (existing) return { ok: true, recall: publicRecall(existing), already: true };
+    const lots = s.lots.filter((l) => l.lotNo.toUpperCase() === key);
+    if (!key || lots.length === 0) return { ok: false, code: 'NOT_FOUND', message: '查無此批號' };
+    const orders = recallOrders(s, lots.map((l) => l.id));
+    if (orders.length === 0) return { ok: false, code: 'NO_ORDERS', message: '這個批號沒有已取貨的訂單' };
+
+    const now = new Date().toISOString();
+    for (const l of lots) l.recalledAt = now;
+    // Stop shipping: move open orders' reservations to other lots of the same product and store.
+    let moved = 0;
+    const short = new Set<string>();
+    for (const r of s.reservations.filter((x) => lots.some((l) => l.id === x.lotId))) {
+      const lot = lots.find((l) => l.id === r.lotId)!;
+      s.reservations = s.reservations.filter((x) => x !== r);
+      let left = r.qty;
+      for (const a of allocateStock(s, lot.productId, lot.locationId, r.qty)) {
+        s.reservations.push({ orderId: r.orderId, lotId: a.lot.id, qty: a.qty });
+        left -= a.qty;
+      }
+      if (left > 0) {
+        s.reservations.push({ orderId: r.orderId, lotId: r.lotId, qty: left });
+        short.add(r.orderId);
+      } else moved += 1;
+    }
+    const recall: Store['recalls'][number] = {
+      id: randomUUID(),
+      key,
+      lotNo: lots[0]!.lotNo,
+      productName: orders[0]!.productName,
+      reason: why,
+      recalledBy: adminId,
+      recalledByName: admin.displayName || '管理者',
+      ordersCount: orders.length,
+      membersNotified: 0,
+      reservationsMoved: moved,
+      ordersShort: short.size,
+      createdAt: now,
+    };
+    // One notice per member, linked to their latest order with the lot.
+    const latest = new Map<string, string>();
+    for (const o of orders) {
+      const memberId = s.orders.find((x) => x.id === o.orderId)!.memberId;
+      if (memberId) latest.set(memberId, o.orderId);
+    }
+    for (const [memberId, orderId] of latest) notify(s, { id: randomUUID(), memberId, kind: 'lot_recall', orderId, createdAt: now });
+    recall.membersNotified = latest.size;
+    s.recalls.unshift(recall);
+    return { ok: true, recall: publicRecall(recall), already: false };
+  },
+
+  async listLotRecalls() {
+    return db().recalls.map(publicRecall);
   },
 
   async hasRestockRequest(memberId, productId) {

@@ -85,6 +85,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-12.3][AC-1]` 會員在售完商品頁登記貨到通知，門市補貨後收到一則站內通知（含 LINE），連到商品頁；商品下架後改連到菜單 | #85 | `tests/unit/restock.test.ts`、`supabase/tests/database/restock-notices.test.sql`、`tests/e2e/restock-notice.spec.ts` |
 | `[US-12.3][AC-2]` 重複登記只留一筆；訪客先導向登入，登入後回原頁並完成登記；可取消；未上架商品不能登記；只看得到自己的登記 | #85 | `tests/unit/restock.test.ts`、`supabase/tests/database/restock-notices.test.sql`、`tests/e2e/restock-notice.spec.ts` |
 | `[US-12.3][AC-3]` 每筆登記只通知一次：通知後清除登記，再售完再補貨或排程重跑都不重發；只有門市（取貨點）有貨才算補貨；會員不能自己觸發 | #85 | `tests/unit/restock.test.ts`、`supabase/tests/database/restock-notices.test.sql`、`tests/e2e/restock-notice.spec.ts` |
+| `[US-13.2][AC-1]` 管理者輸入批號，列出已取貨（含已退貨）訂單、遮罩手機與數量；確認召回後該批號停售，未取貨訂單改用其他批號，每位會員收到一則召回通知 | #96 | `tests/unit/lot-recall.test.ts`、`supabase/tests/database/lot-recalls.test.sql`、`tests/e2e/lot-recall.spec.ts` |
+| `[US-13.2][AC-2]` 查無此批號，或批號沒有已取貨訂單，顯示「查無資料」，不能召回、不建立紀錄 | #96 | `tests/unit/lot-recall.test.ts`、`supabase/tests/database/lot-recalls.test.sql`、`tests/e2e/lot-recall.spec.ts` |
+| `[US-13.2][AC-3]` 同一批號只召回一次：再按回傳第一次的紀錄、不重發通知；同一會員多筆訂單只收一則；只有管理者能查詢與召回 | #96 | `tests/unit/lot-recall.test.ts`、`supabase/tests/database/lot-recalls.test.sql`、`tests/e2e/lot-recall.spec.ts` |
 | `[30.3][AC-1]` 門市可售量低於安全庫存（預設 3、0 為不提醒）或批號 30 天內到期時，後台列出商品、批號、剩餘量與到期日；只有管理者能改安全庫存 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql`、`tests/e2e/stock-alerts.spec.ts` |
 | `[30.3][AC-2]` 過期批號（台北日期隔天起）不計入可售量，標為已過期並建議報廢 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |
 | `[30.3][AC-3]` 每日排程重跑不重複通知，同一品項同一級別只記一次；沒有警示時顯示一切正常 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |

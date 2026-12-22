@@ -123,6 +123,8 @@ export interface InventoryLot {
   lotNo: string;
   expiresOn: string;
   qty: number;
+  /** US-13.2: set once the lot is recalled; a recalled lot is never sold or reserved again. */
+  recalledAt?: string | null;
 }
 
 export interface Member {
@@ -304,7 +306,7 @@ export interface PointEntry {
 export interface Notification {
   id: string;
   memberId: string;
-  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue' | 'points_expiring' | 'back_in_stock';
+  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue' | 'points_expiring' | 'back_in_stock' | 'lot_recall';
   orderId: string | null;
   /** points_expiring only: the credit the reminder is about. */
   pointEntryId?: string | null;
@@ -438,4 +440,38 @@ export type NewChatTurn = Omit<ChatTurn, 'id' | 'followedUpAt' | 'createdAt'>;
 export interface FavoriteItem {
   product: ProductWithStock;
   favoritedAt: string;
+}
+
+/** US-13.2 (#96): one picked-up order that took units of a lot. */
+export interface RecallOrderRow {
+  orderId: string;
+  orderNumber: string;
+  memberName: string;
+  /** Masked like 0912-***-678. */
+  maskedPhone: string;
+  productName: string;
+  qty: number;
+}
+
+/** US-13.2: a recall, written once and never changed. */
+export interface LotRecall {
+  id: string;
+  lotNo: string;
+  productName: string;
+  reason: string;
+  recalledByName: string;
+  ordersCount: number;
+  membersNotified: number;
+  /** Open orders whose reserved units moved to other lots, and those still short. */
+  reservationsMoved: number;
+  ordersShort: number;
+  createdAt: string;
+}
+
+/** US-13.2: what a lot number finds before (or after) the recall. */
+export interface LotRecallPreview {
+  lotNo: string;
+  productName: string;
+  orders: RecallOrderRow[];
+  recall: LotRecall | null;
 }

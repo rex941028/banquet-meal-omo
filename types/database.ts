@@ -183,14 +183,14 @@ isOneToOne: false
                   ]
                 },"inventory_lots": {
                   Row: {
-                    "expires_on": string,"id": string,"location_id": string,"lot_no": string,"product_id": string,"qty": number
+                    "expires_on": string,"id": string,"location_id": string,"lot_no": string,"product_id": string,"qty": number,"recalled_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "expires_on": string,"id"?: string,"location_id": string,"lot_no": string,"product_id": string,"qty": number
+                    "expires_on": string,"id"?: string,"location_id": string,"lot_no": string,"product_id": string,"qty": number,"recalled_at"?: string | null
                   }
                   Update: {
-                    "expires_on"?: string,"id"?: string,"location_id"?: string,"lot_no"?: string,"product_id"?: string,"qty"?: number
+                    "expires_on"?: string,"id"?: string,"location_id"?: string,"lot_no"?: string,"product_id"?: string,"qty"?: number,"recalled_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -220,6 +220,26 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"lot_recalls": {
+                  Row: {
+                    "created_at": string,"id": string,"lot_key": string,"lot_no": string,"members_notified": number,"orders_count": number,"orders_short": number,"product_name": string,"reason": string,"recalled_by": string,"recalled_by_name": string,"reservations_moved": number,"_recall_json": Json | null
+                  }
+                  ComputedFields: "_recall_json"
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"lot_key": string,"lot_no": string,"members_notified": number,"orders_count": number,"orders_short": number,"product_name": string,"reason": string,"recalled_by": string,"recalled_by_name": string,"reservations_moved": number
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"lot_key"?: string,"lot_no"?: string,"members_notified"?: number,"orders_count"?: number,"orders_short"?: number,"product_name"?: string,"reason"?: string,"recalled_by"?: string,"recalled_by_name"?: string,"reservations_moved"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "lot_recalls_recalled_by_fkey"
+      columns: ["recalled_by"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"member_coupons": {
                   Row: {
@@ -289,14 +309,14 @@ isOneToOne: false
                   ]
                 },"notifications": {
                   Row: {
-                    "created_at": string,"id": string,"kind": string,"member_id": string,"order_id": string | null,"point_entry_id": string | null,"product_id": string | null,"read_at": string | null
+                    "created_at": string,"id": string,"kind": string,"member_id": string,"order_id": string | null,"point_entry_id": string | null,"product_id": string | null,"read_at": string | null,"recall_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"kind": string,"member_id": string,"order_id"?: string | null,"point_entry_id"?: string | null,"product_id"?: string | null,"read_at"?: string | null
+                    "created_at"?: string,"id"?: string,"kind": string,"member_id": string,"order_id"?: string | null,"point_entry_id"?: string | null,"product_id"?: string | null,"read_at"?: string | null,"recall_id"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"kind"?: string,"member_id"?: string,"order_id"?: string | null,"point_entry_id"?: string | null,"product_id"?: string | null,"read_at"?: string | null
+                    "created_at"?: string,"id"?: string,"kind"?: string,"member_id"?: string,"order_id"?: string | null,"point_entry_id"?: string | null,"product_id"?: string | null,"read_at"?: string | null,"recall_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -322,6 +342,12 @@ isOneToOne: false
       columns: ["product_id"]
 isOneToOne: false
       referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_recall_id_fkey"
+      columns: ["recall_id"]
+isOneToOne: false
+      referencedRelation: "lot_recalls"
       referencedColumns: ["id"]
     }
                   ]
@@ -1014,6 +1040,14 @@ isOneToOne: false
 "_points_earned_for":
 { Args: { "p_amount": number }; Returns: number
                            },
+"_recall_json":
+{ Args: { "r": Omit<Database["public"]['Tables']["lot_recalls"]['Row'], Database["public"]['Tables']["lot_recalls"]['ComputedFields']> }; Returns: Json
+                           },
+"_recall_orders":
+{ Args: { "p_key": string }; Returns: {
+              "masked_phone": string,"member_id": string,"member_name": string,"order_id": string,"order_number": string,"product_name": string,"qty": number
+            }[]
+                           },
 "_refund_order_points":
 { Args: { "p_order": string,"p_points": number,"p_reason": string }; Returns: undefined
                            },
@@ -1083,6 +1117,9 @@ isOneToOne: false
 "log_chat_turn":
 { Args: { "p_answer": string,"p_intent": string,"p_latency_ms": number,"p_member": string,"p_needs_followup": boolean,"p_question": string,"p_session": string,"p_tier": number }; Returns: string
                            },
+"lot_recall_preview":
+{ Args: { "p_lot_no": string }; Returns: Json
+                           },
 "mark_chat_followed_up":
 { Args: { "p_turn": string }; Returns: boolean
                            },
@@ -1114,6 +1151,9 @@ isOneToOne: false
                            },
 "raise_stock_alerts":
 { Args: { "p_now"?: string }; Returns: number
+                           },
+"recall_lot":
+{ Args: { "p_lot_no": string,"p_reason": string }; Returns: Json
                            },
 "record_notification_delivery":
 { Args: { "p_error"?: string,"p_id": string,"p_now"?: string,"p_status": string }; Returns: string

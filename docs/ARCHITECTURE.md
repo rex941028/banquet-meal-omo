@@ -202,6 +202,8 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
 貨到通知（US-12.3）：`restock_requests` 主鍵 `(member_id, product_id)`，RLS 只能讀、加、刪自己的列，只能登記上架商品。`notify_restocked()`（只給 service role）找出取貨門市可售量大於 0 的登記，在同一個語句裡刪除登記並新增 `back_in_stock` 通知（`notifications.product_id`），所以重跑或很快又售完都不會重發。`inventory_lots` 數量增加時由觸發器馬上執行，每 5 分鐘的 `expire-orders` 排程也會跑一次，接住訂單取消釋出的庫存。LINE 副本由 `claim_notification_deliveries` 多回傳 `product_slug` 組連結。訪客登記用 10 分鐘的 `pending_restock` cookie，登入成功時存入。
 
+批號召回（US-13.2）：`inventory_lots.recalled_at` 有值的批號不算進 `_inventory_lot_availability`，不再販售或保留。`lot_recall_preview(lot_no)` 與 `recall_lot(lot_no, reason)` 只有管理者能執行（否則 42501），批號比對不分大小寫。已取貨訂單由 `order_lot_allocations` 加上訂單狀態 `picked_up`／`returned` 找出，手機遮成 `0912-***-678`。召回時把未取貨訂單的保留改到同門市其他批號，不夠的留在原批號並計為缺貨；每位會員新增一則 `lot_recall` 通知（`notifications.recall_id`，部分唯一索引保證一人一則），連到最近一筆訂單。`lot_recalls` 一個批號一列（`lot_key` 唯一），用 advisory lock 防止同時召回，觸發器禁止修改與刪除；只有管理者能讀。後台頁 `/admin/recalls`。
+
 通知與 LINE（4.1）：站內通知 `notifications` 仍是唯一來源（每個事件一則，靠既有唯一索引）。觸發器替每則通知排一筆 `notification_deliveries`：會員沒連結 LINE 就記「未發送」與原因。每 5 分鐘的排程用 `claim_notification_deliveries`（skip locked、每次算一次嘗試、租約 10 分鐘）取出、`lib/notifications/line.ts` 呼叫 LINE Messaging API、再用 `record_notification_delivery` 回報；失敗在 5／30／120 分鐘後重試，第 4 次失敗停下，後台 `/admin/notifications` 可按重試。沒設 `LINE_CHANNEL_ACCESS_TOKEN` 時一律記為未發送，不會堆積重試。會員在 `/account/notifications` 看全部通知。
 
 產銷履歷（12.10，供 31.3 查詢）：`trace_records` 每個「商品＋批號」一份，批號必須存在於 `inventory_lots`。證明檔（PDF／JPG／PNG、5 MB，暫定）放私有 bucket `trace-docs`：伺服器先上傳，`save_trace_record` 拒絕就把檔案刪掉，換檔時刪舊檔。只有已發布的紀錄對外可見（RLS），證明檔由 `/api/trace/[id]/document` 產生 10 分鐘簽名連結。包裝 QR 指向 `/trace/<商品>/<批號>`，後台 `/admin/trace` 上傳並顯示 QR。Server Action 上限調到 6 MB（next.config.ts）。

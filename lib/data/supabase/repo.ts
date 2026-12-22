@@ -2,6 +2,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   ProductReview,
+  LotRecall,
   RedemptionTicket,
   ChatTurn,
   Coupon,
@@ -365,6 +366,21 @@ async function withStock(sb: SupabaseClient, products: Product[]): Promise<Produ
 async function orderById(sb: SupabaseClient, id: string): Promise<Order | null> {
   const { data } = await sb.from('orders').select(ORDER_SELECT).eq('id', id).maybeSingle();
   return data ? toOrder(data as Row) : null;
+}
+
+function toRecall(r: Row): LotRecall {
+  return {
+    id: r.id as string,
+    lotNo: r.lot_no as string,
+    productName: r.product_name as string,
+    reason: r.reason as string,
+    recalledByName: r.recalled_by_name as string,
+    ordersCount: r.orders_count as number,
+    membersNotified: r.members_notified as number,
+    reservationsMoved: r.reservations_moved as number,
+    ordersShort: r.orders_short as number,
+    createdAt: r.created_at as string,
+  };
 }
 
 export const supabaseRepo: Repo = {
@@ -739,6 +755,41 @@ export const supabaseRepo: Repo = {
   async notifyRestocked() {
     // Cron only: the function is granted to the service role.
     return must(await createServiceSupabase().rpc('notify_restocked')) as number;
+  },
+
+  async previewLotRecall(lotNo) {
+    // lot_recall_preview is admin only and masks phone numbers itself.
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('lot_recall_preview', { p_lot_no: lotNo })) as Row | null;
+    if (!r) return null;
+    return {
+      lotNo: r.lot_no as string,
+      productName: (r.product_name as string | null) ?? '',
+      orders: ((r.orders as Row[]) ?? []).map((o) => ({
+        orderId: o.order_id as string,
+        orderNumber: o.order_number as string,
+        memberName: o.member_name as string,
+        maskedPhone: o.masked_phone as string,
+        productName: o.product_name as string,
+        qty: o.qty as number,
+      })),
+      recall: r.recall ? toRecall(r.recall as Row) : null,
+    };
+  },
+
+  async recallLot(lotNo, reason) {
+    const sb = await createServerSupabase();
+    const { data, error } = await sb.rpc('recall_lot', { p_lot_no: lotNo, p_reason: reason });
+    if (error?.code === '42501') return { ok: false, code: 'FORBIDDEN', message: '只有管理者可以執行召回' };
+    const r = must({ data, error }) as Row;
+    if (!r.ok) return { ok: false, code: r.code as 'NOT_FOUND' | 'NO_ORDERS' | 'INVALID', message: r.message as string };
+    return { ok: true, recall: toRecall(r.recall as Row), already: r.already as boolean };
+  },
+
+  async listLotRecalls() {
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('lot_recalls').select('*').order('created_at', { ascending: false })) as Row[];
+    return rows.map(toRecall);
   },
 
   async listFavorites() {
@@ -1198,6 +1249,7 @@ export const supabaseRepo: Repo = {
       lotNo: r.lot_no as string,
       expiresOn: r.expires_on as string,
       qty: r.qty as number,
+      recalledAt: (r.recalled_at as string | null) ?? null,
       productName: ((r.products as Row | null)?.name as string) ?? '',
       locationName: ((r.locations as Row | null)?.name as string) ?? '',
     })) satisfies (InventoryLot & { productName: string; locationName: string })[];

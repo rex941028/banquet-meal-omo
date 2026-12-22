@@ -22,6 +22,8 @@ import type {
   ProductWithStock,
   StockAdjustment,
   ProductReview,
+  LotRecall,
+  LotRecallPreview,
   FavoriteItem,
   RedemptionTicket,
 } from '@/types/domain';
@@ -187,6 +189,16 @@ export interface Repo {
   redeemTicket(code: string, staffId: string, commit: boolean): Promise<TicketLookup>;
   /** Admins only. */
   issueTicket(input: IssueTicketInput): Promise<IssueTicketResult>;
+
+  // Lot recalls (US-13.2). Admins only.
+  /** Picked-up orders that took this lot number, and the recall if there is one; null when no lot has this number. */
+  previewLotRecall(lotNo: string): Promise<LotRecallPreview | null>;
+  /**
+   * Recalls every lot with this number once: stops selling it, moves open reservations to other
+   * lots, and notifies each member who picked it up once. A second call returns the first recall.
+   */
+  recallLot(lotNo: string, reason: string, adminId: string): Promise<{ ok: true; recall: LotRecall; already: boolean } | { ok: false; code: 'NOT_FOUND' | 'NO_ORDERS' | 'INVALID' | 'FORBIDDEN'; message: string }>;
+  listLotRecalls(): Promise<LotRecall[]>;
 
   // Back-in-stock notices (US-12.3)
   /** Whether the member asked to hear when this product is back. */

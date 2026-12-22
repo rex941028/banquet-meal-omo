@@ -28,6 +28,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             { href: '/admin/trace', label: '產銷履歷', desktopOnly: true },
             { href: '/admin/gifts', label: '禮盒需求', desktopOnly: true },
             { href: '/admin/alerts', label: '庫存警示', desktopOnly: true },
+            { href: '/admin/recalls', label: '批號召回', desktopOnly: true },
             { href: '/admin/reviews', label: '商品評價', desktopOnly: true },
           ]}
         />

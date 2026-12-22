@@ -27,7 +27,10 @@ export default async function InventoryPage() {
               <tr key={l.id} className="border-t border-border align-top">
                 <td className="px-4 py-3">{l.productName}</td>
                 <td className="px-4 py-3">{l.locationName}</td>
-                <td className="px-4 py-3 font-mono text-sm">{l.lotNo}</td>
+                <td className="px-4 py-3 font-mono text-sm">
+                  {l.lotNo}
+                  {l.recalledAt ? <Badge tone="danger" className="ml-2 font-sans">已召回・停售</Badge> : null}
+                </td>
                 <td className="px-4 py-3">{formatDate(`${l.expiresOn}T12:00:00+08:00`)}</td>
                 <td className="px-4 py-3">
                   <strong>{l.qty}</strong>

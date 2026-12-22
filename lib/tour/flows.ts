@@ -19,7 +19,7 @@ export const TOUR_FLOWS: TourFlow[] = [
     label: '顧客下單到結帳',
     steps: [
       { path: '/products', target: 'form[aria-label="搜尋菜名"]', title: '找菜', body: '顧客從菜單搜尋菜名，或用分類、價格、葷素篩選。' },
-      { path: '/products', target: 'nav[aria-label="商品分類"]', title: '分類與排序', body: '分類可以左右滑動；排序可選熱銷、價格或新上架。' },
+      { path: '/products', target: 'nav[aria-label="商品分類"]', title: '分類與排序', body: '分類可以左右滑動；排序可選推薦、價格高低或有現貨優先。' },
       { path: '/cart', target: '[data-tour="cart-checkout"]', title: '購物車', body: '調整數量後按「前往結帳」。下單時才保留庫存，取貨時才扣實體庫存。' },
       { path: '/checkout', target: '[data-tour="checkout-submit"]', title: '結帳', body: '只提供門市自取、轉帳付款。顧客同意須知後送出，就會拿到轉帳資訊。' },
     ],

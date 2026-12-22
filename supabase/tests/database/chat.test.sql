@@ -23,7 +23,7 @@ select lives_ok(
   '[22.1][AC-1] the server logs a guest turn');
 select lives_ok(
   $$ select public.log_chat_turn('aaaaaaaa-0000-4000-8000-000000000002', '22222222-0000-4000-8000-000000000001', '東西壞掉了', '請加 LINE', 'handoff', 3, true, 8) $$,
-  '[22.3][AC-1] the server logs a member''s handoff turn');
+  '[22.3][AC-3] the server logs a member''s handoff turn for follow-up');
 
 reset role;
 set local role anon;
@@ -36,17 +36,17 @@ set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
 select is((select count(*)::int from public.chat_turns), 1, '[22.10][AC-2] a member reads only their own turns');
 select throws_ok(
   $$ select public.mark_chat_followed_up((select id from public.chat_turns limit 1)) $$,
-  '42501', null, '[22.3][AC-2] a customer cannot close a follow-up');
+  '42501', null, '[22.3][AC-3] a customer cannot close a follow-up');
 
 -- Staff see the whole log and close the follow-up once.
 reset role;
 set local role authenticated;
 set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
 select is((select count(*)::int from public.chat_turns where needs_followup and followed_up_at is null), 1,
-          '[22.3][AC-2] staff see the open follow-up');
+          '[22.3][AC-3] staff see the open follow-up');
 select is(
   (select public.mark_chat_followed_up(id) from public.chat_turns where needs_followup limit 1),
-  true, '[22.3][AC-2] staff can mark it followed up');
+  true, '[22.3][AC-3] staff can mark it followed up');
 
 select * from finish();
 rollback;

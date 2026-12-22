@@ -704,6 +704,7 @@ export const supabaseRepo: Repo = {
       lineUserId: (r.line_user_id as string | null) ?? null,
       orderId: (r.order_id as string | null) ?? null,
       orderNumber: (r.order_number as string | null) ?? null,
+      productSlug: (r.product_slug as string | null) ?? null,
       attempts: r.attempts as number,
     }));
   },
@@ -716,6 +717,28 @@ export const supabaseRepo: Repo = {
       p_now: now.toISOString(),
     });
     return must(res) as NotificationDelivery['status'] | 'not_found';
+  },
+
+  async hasRestockRequest(memberId, productId) {
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('restock_requests').select('product_id').eq('member_id', memberId).eq('product_id', productId)) as Row[];
+    return rows.length > 0;
+  },
+
+  async setRestockRequest(memberId, productId, on) {
+    // RLS keeps each member to their own requests and only allows products on sale.
+    const sb = await createServerSupabase();
+    if (!on) {
+      must(await sb.from('restock_requests').delete().eq('member_id', memberId).eq('product_id', productId));
+      return { ok: true };
+    }
+    const { error } = await sb.from('restock_requests').upsert({ member_id: memberId, product_id: productId }, { onConflict: 'member_id,product_id', ignoreDuplicates: true });
+    return error ? { ok: false, message: '這項商品目前沒有販售' } : { ok: true };
+  },
+
+  async notifyRestocked() {
+    // Cron only: the function is granted to the service role.
+    return must(await createServiceSupabase().rpc('notify_restocked')) as number;
   },
 
   async listFavorites() {
@@ -1014,13 +1037,15 @@ export const supabaseRepo: Repo = {
 
   async listNotifications(memberId): Promise<Notification[]> {
     const sb = await createServerSupabase();
-    const rows = must(await sb.from('notifications').select('*').eq('member_id', memberId).order('created_at', { ascending: false }).limit(20)) as Row[];
+    // products(slug) is null once the product is taken off sale (RLS); the notice then links to the menu.
+    const rows = must(await sb.from('notifications').select('*, products(slug)').eq('member_id', memberId).order('created_at', { ascending: false }).limit(20)) as Row[];
     return rows.map((r) => ({
       id: r.id as string,
       memberId: r.member_id as string,
       kind: r.kind as Notification['kind'],
       orderId: (r.order_id as string | null) ?? null,
       pointEntryId: (r.point_entry_id as string | null) ?? null,
+      productSlug: ((r.products as Row | null)?.slug as string | undefined) ?? null,
       createdAt: r.created_at as string,
     }));
   },

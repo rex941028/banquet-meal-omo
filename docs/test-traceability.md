@@ -82,6 +82,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[3.2][AC-1]` 會員在商品卡或商品頁點收藏，「我的收藏」列出目前價格與庫存並可直接加入購物車；只看得到、改得到自己的清單 | #86 | `tests/unit/favorites.test.ts`、`supabase/tests/database/favorites.test.sql`、`tests/e2e/favorites.spec.ts` |
 | `[3.2][AC-2]` 訪客點收藏先導向登入，登入後回到原頁且已收藏；只接受站內路徑；訪客讀不到收藏清單 | #86 | `tests/unit/favorites.test.ts`、`supabase/tests/database/favorites.test.sql`、`tests/e2e/favorites.spec.ts` |
 | `[3.2][AC-3]` 收藏的商品售完標「已售完」、下架標「已下架」，都不能加入購物車但可移除；未上架商品不能新收藏 | #86 | `tests/unit/favorites.test.ts`、`supabase/tests/database/favorites.test.sql`、`tests/e2e/favorites.spec.ts` |
+| `[US-12.3][AC-1]` 會員在售完商品頁登記貨到通知，門市補貨後收到一則站內通知（含 LINE），連到商品頁；商品下架後改連到菜單 | #85 | `tests/unit/restock.test.ts`、`supabase/tests/database/restock-notices.test.sql`、`tests/e2e/restock-notice.spec.ts` |
+| `[US-12.3][AC-2]` 重複登記只留一筆；訪客先導向登入，登入後回原頁並完成登記；可取消；未上架商品不能登記；只看得到自己的登記 | #85 | `tests/unit/restock.test.ts`、`supabase/tests/database/restock-notices.test.sql`、`tests/e2e/restock-notice.spec.ts` |
+| `[US-12.3][AC-3]` 每筆登記只通知一次：通知後清除登記，再售完再補貨或排程重跑都不重發；只有門市（取貨點）有貨才算補貨；會員不能自己觸發 | #85 | `tests/unit/restock.test.ts`、`supabase/tests/database/restock-notices.test.sql`、`tests/e2e/restock-notice.spec.ts` |
 | `[30.3][AC-1]` 門市可售量低於安全庫存（預設 3、0 為不提醒）或批號 30 天內到期時，後台列出商品、批號、剩餘量與到期日；只有管理者能改安全庫存 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql`、`tests/e2e/stock-alerts.spec.ts` |
 | `[30.3][AC-2]` 過期批號（台北日期隔天起）不計入可售量，標為已過期並建議報廢 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |
 | `[30.3][AC-3]` 每日排程重跑不重複通知，同一品項同一級別只記一次；沒有警示時顯示一切正常 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |

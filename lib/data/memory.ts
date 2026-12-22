@@ -138,6 +138,7 @@ interface Store {
   giftRequests: (GiftRequest & { requestKey: string; productId: string; memberId: string | null })[];
   reviews: Omit<ProductReview, 'productSlug' | 'productName'>[];
   favorites: { memberId: string; productId: string; createdAt: string }[];
+  restockRequests: { memberId: string; productId: string; createdAt: string }[];
   tickets: (RedemptionTicket & { usedBy: string | null })[];
   traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
 }
@@ -172,6 +173,7 @@ function createStore(): Store {
     traces: [],
     reviews: [],
     favorites: [],
+    restockRequests: [],
     tickets: seedTickets().map((t) => ({ ...t, usedBy: null })),
     coupons: seedCoupons(),
     preorders: seedPreorders().map((c) => ({
@@ -268,6 +270,23 @@ function releaseSlot(s: Store, order: Order): void {
 const slotRef = (slot: PickupSlot) => ({ id: slot.id, startsAt: slot.startsAt, endsAt: slot.endsAt });
 
 /** Insert a notification; mirrors the _queue_notification_delivery trigger. */
+/**
+ * US-12.3 (#85): one back_in_stock notice per request whose product can be bought
+ * at the pickup store again; the request is cleared so it is never sent twice.
+ * Mirrors notify_restocked in supabase/migrations/20261219230000_restock_notices.sql.
+ */
+function notifyRestocked(s: Store, now = new Date()): number {
+  let sent = 0;
+  for (const r of [...s.restockRequests]) {
+    const p = s.products.find((x) => x.id === r.productId);
+    if (!p || !p.isActive || withStock(s, p).available <= 0) continue;
+    s.restockRequests = s.restockRequests.filter((x) => x !== r);
+    notify(s, { id: randomUUID(), memberId: r.memberId, kind: 'back_in_stock', orderId: null, productSlug: p.slug, createdAt: now.toISOString() });
+    sent += 1;
+  }
+  return sent;
+}
+
 function notify(s: Store, n: Notification): void {
   s.notifications.unshift(n);
   const lineUserId = s.members.find((m) => m.id === n.memberId)?.lineUserId ?? null;
@@ -635,6 +654,7 @@ function applyReturnItem(
     lot.qty += r.qty;
     const actor = s.members.find((m) => m.id === r.actorId)?.displayName ?? '門市人員';
     s.adjustments.unshift({ id: randomUUID(), lotId: lot.id, delta: r.qty, reason: `退貨回補（訂單 ${r.order.number}）：${r.reason}`, actor, createdAt: r.now.toISOString() });
+    notifyRestocked(s, r.now);
   } else {
     s.disposals.push({
       source: 'return',
@@ -1195,6 +1215,7 @@ export const memoryRepo: Repo = {
         lineUserId: s.members.find((m) => m.id === n.memberId)?.lineUserId ?? null,
         orderId: n.orderId,
         orderNumber: s.orders.find((o) => o.id === n.orderId)?.number ?? null,
+        productSlug: n.productSlug ?? null,
         attempts: d.attempts,
       };
     });
@@ -1215,6 +1236,29 @@ export const memoryRepo: Repo = {
         : { lastError: outcome.error, nextAttemptAt: next.nextAttemptAt.toISOString() });
     }
     return d.status;
+  },
+
+  async hasRestockRequest(memberId, productId) {
+    return db().restockRequests.some((r) => r.memberId === memberId && r.productId === productId);
+  },
+
+  async setRestockRequest(memberId, productId, on) {
+    const s = db();
+    if (!on) {
+      s.restockRequests = s.restockRequests.filter((r) => !(r.memberId === memberId && r.productId === productId));
+      return { ok: true };
+    }
+    if (s.restockRequests.some((r) => r.memberId === memberId && r.productId === productId)) return { ok: true };
+    const p = s.products.find((x) => x.id === productId);
+    if (!p || !p.isActive) return { ok: false, message: '這項商品目前沒有販售' };
+    s.restockRequests.push({ memberId, productId, createdAt: new Date().toISOString() });
+    return { ok: true };
+  },
+
+  async notifyRestocked() {
+    const s = db();
+    sweepExpired(s);
+    return notifyRestocked(s);
   },
 
   async listFavorites(memberId) {
@@ -1643,7 +1687,10 @@ export const memoryRepo: Repo = {
   },
 
   async listNotifications(memberId) {
-    return clone(db().notifications.filter((n) => n.memberId === memberId));
+    const s = db();
+    return clone(s.notifications.filter((n) => n.memberId === memberId)).map((n) =>
+      n.kind === 'back_in_stock' && !s.products.some((p) => p.slug === n.productSlug && p.isActive) ? { ...n, productSlug: null } : n,
+    );
   },
 
   async remindExpiringPoints(now = new Date()) {
@@ -1913,6 +1960,7 @@ export const memoryRepo: Repo = {
     lot.qty += delta;
     const actor = s.members.find((m) => m.id === actorId)?.displayName ?? '管理者';
     s.adjustments.unshift({ id: randomUUID(), lotId, delta, reason, actor, createdAt: new Date().toISOString() });
+    if (delta > 0) notifyRestocked(s);
     return { ok: true };
   },
 

@@ -188,6 +188,14 @@ export interface Repo {
   /** Admins only. */
   issueTicket(input: IssueTicketInput): Promise<IssueTicketResult>;
 
+  // Back-in-stock notices (US-12.3)
+  /** Whether the member asked to hear when this product is back. */
+  hasRestockRequest(memberId: string, productId: string): Promise<boolean>;
+  /** Asks (on) or stops asking (off). Asking needs a product on sale; asking twice keeps one request. */
+  setRestockRequest(memberId: string, productId: string, on: boolean): Promise<{ ok: true } | { ok: false; message: string }>;
+  /** Sends one back_in_stock notice per request whose product can be bought again, and clears it. Returns how many were sent. */
+  notifyRestocked(): Promise<number>;
+
   // Favorites (3.2)
   /** The member's saved products, newest first, including ones taken off sale. */
   listFavorites(memberId: string): Promise<FavoriteItem[]>;

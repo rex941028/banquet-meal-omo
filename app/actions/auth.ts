@@ -7,6 +7,7 @@ import { DEMO_SESSION_COOKIE } from '@/lib/auth/session';
 import { demoUpsertMember } from '@/lib/data/memory';
 import { createServerSupabase } from '@/lib/data/supabase/server';
 import { savePendingFavorite } from '@/lib/favorites/pending';
+import { savePendingRestock } from '@/lib/restock/pending';
 import { maskPhone, normalizeTwPhone, toE164 } from '@/lib/utils';
 
 export type OtpState =
@@ -39,12 +40,16 @@ export async function verifyOtp(_prev: OtpState, formData: FormData): Promise<Ot
     const sb = await createServerSupabase();
     const { data, error } = await sb.auth.verifyOtp({ phone: toE164(prev.phone), token: parsed.data, type: 'sms' });
     if (error) return { ...prev, error: '驗證碼錯誤或已過期' };
-    if (data.user) await savePendingFavorite(data.user.id);
+    if (data.user) {
+      await savePendingFavorite(data.user.id);
+      await savePendingRestock(data.user.id);
+    }
   } else {
     // Demo mode: any 6 digits sign in. Never enable in production (DATA_MODE / missing Supabase keys).
     const member = demoUpsertMember(prev.phone);
     (await cookies()).set(DEMO_SESSION_COOKIE, member.id, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 7 });
     await savePendingFavorite(member.id);
+    await savePendingRestock(member.id);
   }
   revalidatePath('/', 'layout');
   return { step: 'done' };

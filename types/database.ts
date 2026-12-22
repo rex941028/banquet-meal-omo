@@ -289,14 +289,14 @@ isOneToOne: false
                   ]
                 },"notifications": {
                   Row: {
-                    "created_at": string,"id": string,"kind": string,"member_id": string,"order_id": string | null,"point_entry_id": string | null,"read_at": string | null
+                    "created_at": string,"id": string,"kind": string,"member_id": string,"order_id": string | null,"point_entry_id": string | null,"product_id": string | null,"read_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"kind": string,"member_id": string,"order_id"?: string | null,"point_entry_id"?: string | null,"read_at"?: string | null
+                    "created_at"?: string,"id"?: string,"kind": string,"member_id": string,"order_id"?: string | null,"point_entry_id"?: string | null,"product_id"?: string | null,"read_at"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"kind"?: string,"member_id"?: string,"order_id"?: string | null,"point_entry_id"?: string | null,"read_at"?: string | null
+                    "created_at"?: string,"id"?: string,"kind"?: string,"member_id"?: string,"order_id"?: string | null,"point_entry_id"?: string | null,"product_id"?: string | null,"read_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -316,6 +316,12 @@ isOneToOne: false
       columns: ["point_entry_id"]
 isOneToOne: false
       referencedRelation: "point_ledger"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
       referencedColumns: ["id"]
     }
                   ]
@@ -761,6 +767,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"restock_requests": {
+                  Row: {
+                    "created_at": string,"member_id": string,"product_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"member_id": string,"product_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"member_id"?: string,"product_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "restock_requests_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "restock_requests_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"stock_adjustments": {
                   Row: {
                     "actor_id": string | null,"created_at": string,"delta": number,"id": string,"lot_id": string,"reason": string
@@ -1016,7 +1048,7 @@ isOneToOne: false
                            },
 "claim_notification_deliveries":
 { Args: { "p_limit"?: number,"p_now"?: string }; Returns: {
-              "attempts": number,"id": string,"kind": string,"line_user_id": string,"order_id": string,"order_number": string
+              "attempts": number,"id": string,"kind": string,"line_user_id": string,"order_id": string,"order_number": string,"product_slug": string
             }[]
                            },
 "confirm_payment":
@@ -1059,6 +1091,9 @@ isOneToOne: false
                            },
 "moderate_review":
 { Args: { "p_hidden": boolean,"p_id": string,"p_reason"?: string,"p_reply"?: string }; Returns: Json
+                           },
+"notify_restocked":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "place_order":
 { Args: { "p_lines": Json,"p_options"?: Json,"p_use_points": boolean }; Returns: Json

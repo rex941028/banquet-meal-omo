@@ -304,10 +304,12 @@ export interface PointEntry {
 export interface Notification {
   id: string;
   memberId: string;
-  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue' | 'points_expiring';
+  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue' | 'points_expiring' | 'back_in_stock';
   orderId: string | null;
   /** points_expiring only: the credit the reminder is about. */
   pointEntryId?: string | null;
+  /** back_in_stock only (US-12.3): the product that is on sale again. Null once it is taken off sale. */
+  productSlug?: string | null;
   createdAt: string;
 }
 

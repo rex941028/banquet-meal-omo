@@ -8,6 +8,12 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | :--- | :--- | :--- |
 | `[US-07.2][AC-1]` 禮盒數量達最低量時顯示品項、數量與整數小計 | #32 | `tests/e2e/gift-boxes.spec.ts` |
 | `[6.1][AC-4]` 不存在的專欄文章顯示找不到頁面並可回專欄列表 | #57 | `tests/e2e/site-pages.spec.ts` |
+| `[補充][US-12.4][AC-1]` 常一起買的菜排最前；商品頁推薦其他菜、不重複本商品 | #88 | `tests/unit/related-products.test.ts`、`tests/e2e/product-page.spec.ts` |
+| `[補充][US-12.4][AC-2]` 不推薦本商品、售完或下架的菜 | #88 | `tests/unit/related-products.test.ts` |
+| `[補充][US-12.4][AC-3]` 一起買少於 2 筆不採用，以同分類補足 | #88 | `tests/unit/related-products.test.ts` |
+| `[31.2][AC-1]` 結帳步驟條標示已完成與目前步驟 | #17 | `tests/unit/front-progress.test.ts` |
+| `[補充][US-16.1][AC-1]`～`[AC-3]` 375px 不橫向捲動、主要按鈕至少 44px、後台選單單行 | #150 | `tests/e2e/mobile-ux.spec.ts` |
+| `[補充][US-16.2][AC-1]` `[補充][US-16.2][AC-2]` 整數 NT$ 加千分位；非整數一律拒絕 | #151 | `tests/unit/money.test.ts` |
 | `[31.2][AC-1]` 轉帳下單、保留 24 小時、等待確認 | #17 | `tests/unit/memory-repo.test.ts`、`tests/e2e/online-purchase.spec.ts` |
 | `[31.2][AC-2]` 逾期解除保留並退回點數 | #17 | `tests/unit/memory-repo.test.ts` |
 | `[31.2][AC-1]` `[31.2][AC-2]` 轉帳頁保留時間倒數、歸零只提示不取消、一鍵複製 | #17 | `tests/unit/transfer-countdown.test.ts`、`tests/e2e/transfer-page.spec.ts` |
@@ -107,9 +113,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[22.8][AC-1]` `[22.8][AC-2]` `[22.8][AC-3]` 讀出人數與預算、配湯品主菜主食、超出預算時說明 | Epic 22 | `tests/unit/chat.test.ts` |
 | `[22.10][AC-1]` `[22.10][AC-2]` `[22.10][AC-3]` 客服統計、紀錄遮罩個資、門市結案待跟進一次 | Epic 22 | `tests/unit/chat.test.ts`、`supabase/tests/database/chat.test.sql`、`tests/e2e/chat.spec.ts` |
 | `[22.12][AC-1]` 轉真人一定附 LINE 官方帳號連結 | Epic 22 | `tests/unit/chat.test.ts` |
-| `[22.13][AC-1]` 展示模式帶兩週小約示範對話，每次啟動相同 | Epic 22（待開 issue） | `tests/unit/mcp.test.ts` |
-| `[22.13][AC-2]` `[22.13][AC-3]` MCP 六個工具唯讀、呼叫後資料不變、不回電話與姓名 | Epic 22（待開 issue） | `tests/unit/mcp.test.ts` |
-| `[22.13][AC-4]` `[22.13][AC-5]` 數字與後台報表一致、常一起買、升級門檻、日期區間錯誤 | Epic 22（待開 issue） | `tests/unit/mcp.test.ts` |
+| `[22.13][AC-1]` 展示模式帶兩週小約示範對話，每次啟動相同 | #149 | `tests/unit/mcp.test.ts` |
+| `[22.13][AC-2]` `[22.13][AC-3]` MCP 六個工具唯讀、呼叫後資料不變、不回電話與姓名 | #149 | `tests/unit/mcp.test.ts` |
+| `[22.13][AC-4]` `[22.13][AC-5]` 數字與後台報表一致、常一起買、升級門檻、日期區間錯誤 | #149 | `tests/unit/mcp.test.ts` |
 | `[US-04.3][AC-1]` 點數帳本、12 個月到期、每日到期只處理一次 | #23 | `tests/unit/points.test.ts`、`tests/unit/memory-repo.test.ts`、`supabase/tests/database/points.test.sql` |
 | `[US-04.3][AC-2]` 沒有點數紀錄時顯示空狀態 | #23 | `tests/unit/memory-repo.test.ts` |
 | `[US-04.3][AC-3]` 其他會員讀不到點數帳本 | #23 | `supabase/tests/database/points.test.sql` |
@@ -118,19 +124,19 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-04.4][AC-3]` 取消（逾時或會員自行取消）只退回一次點數；會員在訂單頁取消 | #24 | `tests/unit/points.test.ts`、`tests/unit/memory-repo.test.ts`、`tests/unit/cancel-notice.test.ts`、`tests/e2e/member-cancel.spec.ts`、`supabase/tests/database/points.test.sql` |
 | `[1.2][AC-2]` 訪客與一般會員不能進入門市與後台畫面 | #56 | `tests/e2e/access.spec.ts` |
 | `[6.1][AC-1]` `[6.1][AC-2]` `[6.1][AC-3]` 品牌首頁導向菜單、內容頁 375px 不橫向捲動、FAQ 可展開收合 | #57 | `tests/e2e/site-pages.spec.ts` |
-| `[補充][US-13.1][AC-1]` 依日期區間只計已確認入帳；依商品與分類彙總營收、份數、訂單數且與明細一致；每區塊 CSV（BOM、整數、防公式） | US-13.1（待開 issue） | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
+| `[補充][US-13.1][AC-1]` 依日期區間只計已確認入帳；依商品與分類彙總營收、份數、訂單數且與明細一致；每區塊 CSV（BOM、整數、防公式） | #94 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.1][AC-2]` 起訖日期顛倒或超過 366 天時提示且不查詢；區間無資料顯示空狀態 | US-13.1 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.1][AC-3]` 扣除退貨份數與金額、逾期常溫品退款、已退款訂單；非管理者不能看報表或下載 CSV | US-13.1 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
-| `[補充][US-13.3][AC-1]`～`[AC-4]` 新客與回購、即期與滯銷、取貨／逾期／退貨率與點數、常一起買 | US-13.3（待開 issue） | `tests/unit/analytics.test.ts` |
+| `[補充][US-13.3][AC-1]`～`[AC-4]` 新客與回購、即期與滯銷、取貨／逾期／退貨率與點數、常一起買 | #98 | `tests/unit/analytics.test.ts` |
 | `[補充][US-13.4][AC-1]` `[AC-2]` 今日總覽警示依急迫排序、只列有數量的、無事項時空狀態；效期與低庫存件數與 30.3 警示頁一致；後台首頁導向總覽 | US-13.4 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.5][AC-1]` 經營指標都有目標、樣本數、來源表；樣本不足不判斷 | US-13.5 | `tests/unit/analytics.test.ts` |
 | `[補充][US-13.6][AC-1]` `[AC-2]` 營運模擬三情境與損益兩平；不合理輸入夾在範圍內 | US-13.6 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.7][AC-1]`～`[AC-3]` 沒有 Gemini 金鑰用規則；只送彙總數字；AI 失敗時退回規則 | US-13.7 | `tests/unit/analytics.test.ts` |
 | `[補充][US-13.8][AC-1]`～`[AC-3]` 外部串接狀態只看變數是否設定；統計 API 需正確 Bearer token；展示模式讀得到每張表 | US-13.8 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
-| `[US-11.1][AC-1]` 三個政策頁有完整條文、最後更新日期、互相連結；登入頁說明手機號碼用途 | US-11.1（issue 待開） | `tests/unit/policies.test.ts`、`tests/e2e/legal-pages.spec.ts` |
+| `[US-11.1][AC-1]` 三個政策頁有完整條文、最後更新日期、互相連結；登入頁說明手機號碼用途 | #80 | `tests/unit/policies.test.ts`、`tests/e2e/legal-pages.spec.ts` |
 | `[US-11.1][AC-2]` 結帳沒勾同意條款不建立訂單 | US-11.1 | `tests/e2e/legal-pages.spec.ts` |
 | `[US-11.1][AC-3]` 訂單記錄同意的條款版本與時間，之後不能改寫 | US-11.1 | `tests/unit/policies.test.ts`、`supabase/tests/database/terms-consent.test.sql`、`tests/e2e/legal-pages.spec.ts` |
-| `[US-11.2][AC-1]` 前台每頁頁尾與訂購說明頁顯示營業人資訊與 LINE 客服 | US-11.2（issue 待開） | `tests/e2e/legal-pages.spec.ts` |
+| `[US-11.2][AC-1]` 前台每頁頁尾與訂購說明頁顯示營業人資訊與 LINE 客服 | #81 | `tests/e2e/legal-pages.spec.ts` |
 | `[US-11.2][AC-2]` 未提供的營業人資料顯示「待確認」 | US-11.2 | `tests/unit/operator.test.ts`、`tests/e2e/legal-pages.spec.ts` |
 | `[US-11.2][AC-3]` 375px 頁尾不被分頁列遮住；有電話時可點擊撥號 | US-11.2 | `tests/unit/operator.test.ts`、`tests/e2e/legal-pages.spec.ts` |
 | `[31.1][AC-2]` `[31.5][AC-1]` 低庫存標示、售完不能加入購物車 | #14、#26 | `tests/e2e/ac-shop.spec.ts` |

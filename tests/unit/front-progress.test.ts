@@ -25,11 +25,11 @@ describe('[3.3] member order progress', () => {
 });
 
 describe('checkout stepper position', () => {
-  it('marks earlier steps done and the current one current', () => {
+  it('[31.2][AC-1] marks earlier steps done and the current one current', () => {
     expect(checkoutStepStates(1)).toEqual(['current', 'todo', 'todo', 'todo']);
     expect(checkoutStepStates(3)).toEqual(['done', 'done', 'current', 'todo']);
   });
-  it('marks every step done once the order is complete', () => {
+  it('[31.2][AC-1] marks every step done once the order is complete', () => {
     expect(checkoutStepStates(4)).toEqual(['done', 'done', 'done', 'done']);
   });
 });

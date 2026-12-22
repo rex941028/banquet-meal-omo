@@ -37,17 +37,17 @@ describe('computeQuote (spec 31.2, store pickup only)', () => {
     expect(computeQuote({ ...base, lines: [{ unitPrice: 1299, qty: 1 }] }).pointsEarned).toBe(12);
   });
 
-  it('rejects non-integer prices so float money never slips in', () => {
+  it('[補充][US-16.2][AC-2] rejects non-integer prices so float money never slips in', () => {
     expect(() => computeQuote({ ...base, lines: [{ unitPrice: 99.5, qty: 1 }] })).toThrow();
   });
 });
 
 describe('formatTWD', () => {
-  it('formats integers with thousands separators', () => {
+  it('[補充][US-16.2][AC-1] formats integers with thousands separators', () => {
     expect(formatTWD(1280)).toBe('NT$1,280');
     expect(formatTWD(0)).toBe('NT$0');
   });
-  it('throws on floats', () => {
+  it('[補充][US-16.2][AC-2] throws on floats', () => {
     expect(() => formatTWD(10.5)).toThrow();
   });
 });

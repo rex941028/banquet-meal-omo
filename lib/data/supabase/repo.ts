@@ -1,5 +1,6 @@
 import 'server-only';
 import { nextTier, tierRule, type MemberTier } from '@/lib/members/tiers';
+import { BIRTHDAY_CHANGES_ALLOWED, taipeiYearMonth } from '@/lib/members/birthday';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   ProductReview,
@@ -1083,6 +1084,33 @@ export const supabaseRepo: Repo = {
       sourceExpiresAt: (r.source_expires_at as string | null) ?? null,
       multiplierPct: (r.multiplier_pct as number | null) ?? null,
     }));
+  },
+
+  async getBirthday(memberId) {
+    // RLS: members read their own rows.
+    const sb = await createServerSupabase();
+    const row = must(await sb.from('member_birthdays').select('birth_month, birth_day, changes_used').eq('member_id', memberId).maybeSingle()) as Row | null;
+    const { year } = taipeiYearMonth(new Date());
+    const gift = must(await sb.from('birthday_gifts').select('id').eq('member_id', memberId).eq('gift_year', year).maybeSingle()) as Row | null;
+    return {
+      month: (row?.birth_month as number | undefined) ?? null,
+      day: (row?.birth_day as number | undefined) ?? null,
+      changesLeft: row ? Math.max(BIRTHDAY_CHANGES_ALLOWED - (row.changes_used as number), 0) : BIRTHDAY_CHANGES_ALLOWED,
+      giftedThisYear: Boolean(gift),
+    };
+  },
+
+  async setBirthday(_memberId, month, day) {
+    // set_my_birthday acts on the signed-in member only.
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('set_my_birthday', { p_month: month, p_day: day })) as Row;
+    if (!r.ok) return { ok: false, code: r.code as 'INVALID' | 'LOCKED', message: r.message as string };
+    return { ok: true, gifted: r.gifted as boolean };
+  },
+
+  async grantBirthdayGifts(now = new Date()) {
+    // Cron only: the function is granted to the service role.
+    return must(await createServiceSupabase().rpc('grant_birthday_gifts', { p_now: now.toISOString() })) as number;
   },
 
   async getMemberTier(memberId) {

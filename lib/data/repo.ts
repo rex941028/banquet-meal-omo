@@ -24,6 +24,7 @@ import type {
   ProductReview,
   LotRecall,
   MemberTierStatus,
+  BirthdayStatus,
   LotRecallPreview,
   FavoriteItem,
   RedemptionTicket,
@@ -117,6 +118,10 @@ export interface AdminOrderRow {
  * Data access contract. Two drivers implement it: `supabase` (production,
  * every write goes through a Postgres function) and `memory` (demo mode).
  */
+export type SetBirthdayResult =
+  | { ok: true; gifted: boolean }
+  | { ok: false; code: 'INVALID' | 'LOCKED'; message: string };
+
 export interface Repo {
   readonly mode: 'supabase' | 'memory';
 
@@ -190,6 +195,13 @@ export interface Repo {
   redeemTicket(code: string, staffId: string, commit: boolean): Promise<TicketLookup>;
   /** Admins only. */
   issueTicket(input: IssueTicketInput): Promise<IssueTicketResult>;
+
+  // Birthday gifts (US-04.5, #91).
+  getBirthday(memberId: string): Promise<BirthdayStatus>;
+  /** First entry, or one change; a member who enters a birthday in its month gets this year's gift at once. */
+  setBirthday(memberId: string, month: number, day: number): Promise<SetBirthdayResult>;
+  /** Daily job: gives this year's gift once to members whose birthday month it is. Returns gifts given. */
+  grantBirthdayGifts(now?: Date): Promise<number>;
 
   // Member tiers (21.1, #90).
   /** The member's tier, spend over the last 12 months, what the next tier needs, and past changes. */

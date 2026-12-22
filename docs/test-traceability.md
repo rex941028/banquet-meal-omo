@@ -29,6 +29,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[31.7][AC-1]` 結帳選取貨時段，和訂單同一交易保存並增加已預約數；自取免運；時段晚於 5 天規則時期限延到該日結束 | #18 | `tests/unit/pickup-slots.test.ts`、`supabase/tests/database/pickup-slots.test.sql`、`tests/e2e/pickup-slots.spec.ts` |
 | `[31.7][AC-2]` 額滿或已開始的時段標「已額滿」不能選，後端拒絕超額預約 | #18 | `tests/unit/pickup-slots.test.ts`、`supabase/tests/database/pickup-slots.test.sql` |
 | `[31.7][AC-3]` 期限內改到有名額的時段（原子轉移）；逾期不可改；取消與 24 小時逾期只回補一次 | #18 | `tests/unit/pickup-slots.test.ts`、`supabase/tests/database/pickup-slots.test.sql` |
+| `[補充][US-04.5][AC-1]` 已填生日，生日當月 1 日排程發放一次 100 點生日禮並建立通知（連到點數頁） | #91 | `tests/unit/birthday-gifts.test.ts`、`supabase/tests/database/birthday-gifts.test.sql` |
+| `[補充][US-04.5][AC-2]` 排程重跑、當月稍後或同年再執行都不重發；隔年再發一次；會員不能自行寫入或執行排程 | #91 | `tests/unit/birthday-gifts.test.ts`、`supabase/tests/database/birthday-gifts.test.sql` |
+| `[補充][US-04.5][AC-3]` 生日月才填生日當下補發；可修改一次且不會重發，第二次修改被拒；不存在的日期被拒 | #91 | `tests/unit/birthday-gifts.test.ts`、`supabase/tests/database/birthday-gifts.test.sql`、`tests/e2e/birthday-gift.spec.ts` |
 | `[21.1][AC-1]` 近 12 個月實付達門檻，取貨完成時升等並記錄異動；之後的訂單依新倍率得點，點數帳本記錄倍率；會員中心顯示等級、升等差額與權益；會員只能讀自己的等級 | #90 | `tests/unit/member-tiers.test.ts`、`supabase/tests/database/member-tiers.test.sql`、`tests/e2e/member-tiers.spec.ts` |
 | `[21.1][AC-2]` 退貨退款從累積金額扣回、必要時降級並記錄；扣回點數依該訂單實際發放的點數（31.4） | #90 | `tests/unit/member-tiers.test.ts`、`supabase/tests/database/member-tiers.test.sql`、`tests/e2e/member-tiers.spec.ts` |
 | `[21.1][AC-3]` 每日排程重跑結果一致，不重複升降級、不另外發點；超過 12 個月的訂單只會被移出一次；會員不能自行改等級、寫異動或執行排程 | #90 | `tests/unit/member-tiers.test.ts`、`supabase/tests/database/member-tiers.test.sql` |

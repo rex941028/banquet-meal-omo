@@ -285,7 +285,7 @@ export interface ProductReview {
 }
 
 /** earn/refund/adjust credits open an expiring balance; redeem/expire/clawback spend it. */
-export type PointKind = 'earn' | 'redeem' | 'refund' | 'expire' | 'clawback' | 'adjust';
+export type PointKind = 'earn' | 'redeem' | 'refund' | 'expire' | 'clawback' | 'adjust' | 'birthday';
 
 export interface PointEntry {
   id: string;
@@ -308,7 +308,7 @@ export interface PointEntry {
 export interface Notification {
   id: string;
   memberId: string;
-  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue' | 'points_expiring' | 'back_in_stock' | 'lot_recall';
+  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue' | 'points_expiring' | 'back_in_stock' | 'lot_recall' | 'birthday_gift';
   orderId: string | null;
   /** points_expiring only: the credit the reminder is about. */
   pointEntryId?: string | null;
@@ -497,4 +497,14 @@ export interface TierChange {
   spend: number;
   reason: string;
   createdAt: string;
+}
+
+/** US-04.5 (#91): the member's birthday and this year's gift. */
+export interface BirthdayStatus {
+  month: number | null;
+  day: number | null;
+  /** Changes still allowed after the first entry. */
+  changesLeft: number;
+  /** The gift was already given this (Taipei) year. */
+  giftedThisYear: boolean;
 }

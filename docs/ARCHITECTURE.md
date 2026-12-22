@@ -180,6 +180,8 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
 會員等級（21.1，暫定門檻待會館確認）：近 12 個月取貨完成（含之後退貨）的訂單實付金額，扣掉退貨退款，滿 NT$3,000 為銀卡（點數 1.5 倍）、滿 NT$8,000 為金卡（2 倍），其餘一般會員（1 倍）。等級存在 `member_tiers`（會員只能讀自己的，不能改；`members` 會員可自行更新，所以不放那裡），只有等級真的改變才寫 `member_tier_changes`。`_refresh_member_tier` 每次都從訂單與退款重算，所以取貨（`orders` 狀態改成 `picked_up` 的觸發器）、退貨退款（`order_refunds` 新增或金額改變的觸發器）與每日排程 `refresh_member_tiers` 重跑結果一致。點數在確認入帳時（`_fulfill_paid_order`）依當下等級發放，`point_ledger.multiplier_pct` 記倍率；退貨與逾期扣回改用該訂單實際發放的點數 `_order_points_earned`，不再用實付金額重算。門市 `pos_sale` 目前前端未使用，仍按基本倍率。規則同時寫在 `lib/members/tiers.ts` 與 SQL，要一起改。
 
+生日禮（US-04.5，暫定 100 點待會館確認）：會員在會員中心填月、日（`set_my_birthday`，之後只能再改一次，不存在的日期被拒），存在 `member_birthdays`（會員只能讀自己的，不能直接改）。`birthday_gifts` 以 `(member_id, gift_year)` 唯一，保證每人每年（台北時間）只發一次；`_grant_birthday_gift` 在生日月份新增一列、以 `point_ledger.kind = 'birthday'` 入點（一般 12 個月到期）並建立 `birthday_gift` 通知。每日排程 `grant_birthday_gifts`（只給 service role）發當月壽星，所以多數人在 1 日拿到；在生日月才填的人儲存時當下補發；改生日不會讓同一年再拿一次。規則同時寫在 `lib/members/birthday.ts` 與 SQL。
+
 取貨期限（對照業界與消保法調整，見 `docs/policy-research.md`）：確認入帳後到第 5 天（台北時間）結束前取貨，期限前一天提醒。逾期時冷凍品報廢、不退款（消保法第 19 條合理例外，結帳頁與商品頁事先告知）；常溫禮盒與小物回到可售庫存，依實付比例建立退款紀錄，並依比例退回折抵點數、扣回累積點數。規則同時寫在 `lib/orders/pickup-deadline.ts`、`lib/refunds/rules.ts` 與 SQL，要一起改。
 
 退款（消保法第 19 條之 2）：每筆退貨、每筆逾期的常溫品都會在 `order_refunds` 建立 15 天後到期的退款紀錄，金額＝實付金額 ×（退回商品金額 ÷ 小計），累計計算、無條件捨去，全退時剛好等於實付。退款由門市人工轉帳，在「待退款」頁按「已退款」（`mark_refund_paid`）。會員可在訂單頁看到自己的退款進度。

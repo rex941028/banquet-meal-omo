@@ -72,6 +72,7 @@ import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import { normalizeTicketCode, ticketState } from '@/lib/wallet/wallet';
 import { authorLabel, canReview, checkReviewInput, HIDE_REASON_MAX_LENGTH, REPLY_MAX_LENGTH, REVIEW_ERROR } from '@/lib/reviews/rules';
 import { maskPhone } from '@/lib/utils';
+import { BIRTHDAY_CHANGES_ALLOWED, BIRTHDAY_GIFT_POINTS, taipeiYearMonth, validBirthday } from '@/lib/members/birthday';
 import { multiplierText, nextTier, tierFor, tierPointsFor, tierRule, tierSpend, type MemberTier } from '@/lib/members/tiers';
 import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo, StockAlertLogEntry } from './repo';
 import type { AnalyticsSource, TableStat } from '@/types/analytics';
@@ -147,6 +148,8 @@ interface Store {
   recalls: (LotRecall & { key: string; recalledBy: string })[];
   memberTiers: Record<string, { tier: MemberTier; spend: number }>;
   tierChanges: (TierChange & { memberId: string })[];
+  birthdays: Record<string, { month: number; day: number; changesUsed: number }>;
+  birthdayGifts: { memberId: string; year: number; createdAt: string }[];
   tickets: (RedemptionTicket & { usedBy: string | null })[];
   traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
 }
@@ -185,6 +188,8 @@ function createStore(): Store {
     recalls: [],
     memberTiers: {},
     tierChanges: [],
+    birthdays: {},
+    birthdayGifts: [],
     tickets: seedTickets().map((t) => ({ ...t, usedBy: null })),
     coupons: seedCoupons(),
     preorders: seedPreorders().map((c) => ({
@@ -787,6 +792,17 @@ function refreshTier(s: Store, memberId: string, reason: string, now: Date): boo
   return true;
 }
 
+/** US-04.5: mirrors _grant_birthday_gift. One gift per member per Taipei year, only in the birthday month. */
+function grantBirthdayGift(s: Store, memberId: string, now: Date): boolean {
+  const b = s.birthdays[memberId];
+  const { year, month } = taipeiYearMonth(now);
+  if (!b || b.month !== month || s.birthdayGifts.some((g) => g.memberId === memberId && g.year === year)) return false;
+  s.birthdayGifts.push({ memberId, year, createdAt: now.toISOString() });
+  addPoints(s, memberId, BIRTHDAY_GIFT_POINTS, `${year} 年生日禮`, null, { kind: 'birthday', now });
+  notify(s, { id: randomUUID(), memberId, kind: 'birthday_gift', orderId: null, createdAt: now.toISOString() });
+  return true;
+}
+
 function fulfillPaidOrder(s: Store, order: Order): void {
   order.expiresAt = null;
   const rule = pickupDueFrom(new Date());
@@ -1315,6 +1331,33 @@ export const memoryRepo: Repo = {
         : { lastError: outcome.error, nextAttemptAt: next.nextAttemptAt.toISOString() });
     }
     return d.status;
+  },
+
+  async getBirthday(memberId) {
+    const s = db();
+    const b = s.birthdays[memberId];
+    const { year } = taipeiYearMonth(new Date());
+    return {
+      month: b?.month ?? null,
+      day: b?.day ?? null,
+      changesLeft: b ? Math.max(BIRTHDAY_CHANGES_ALLOWED - b.changesUsed, 0) : BIRTHDAY_CHANGES_ALLOWED,
+      giftedThisYear: s.birthdayGifts.some((g) => g.memberId === memberId && g.year === year),
+    };
+  },
+
+  async setBirthday(memberId, month, day) {
+    const s = db();
+    if (!validBirthday(month, day)) return { ok: false, code: 'INVALID', message: '請選擇正確的月份與日期' };
+    const b = s.birthdays[memberId];
+    if (b && b.month === month && b.day === day) return { ok: true, gifted: false };
+    if (b && b.changesUsed >= BIRTHDAY_CHANGES_ALLOWED) return { ok: false, code: 'LOCKED', message: '生日只能修改一次，已無法再修改' };
+    s.birthdays[memberId] = { month, day, changesUsed: b ? b.changesUsed + 1 : 0 };
+    return { ok: true, gifted: grantBirthdayGift(s, memberId, new Date()) };
+  },
+
+  async grantBirthdayGifts(now = new Date()) {
+    const s = db();
+    return Object.keys(s.birthdays).filter((id) => grantBirthdayGift(s, id, now)).length;
   },
 
   async getMemberTier(memberId) {

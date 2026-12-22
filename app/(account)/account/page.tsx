@@ -7,11 +7,16 @@ import { STATUS_LABEL, STATUS_TONE } from '@/lib/orders/status';
 import { NOTIFICATION_TEXT as NOTE } from '@/lib/notifications/delivery';
 import { nextExpiring, type OpenCredit } from '@/lib/points/rules';
 import { multiplierText } from '@/lib/members/tiers';
+import { saveBirthday } from '@/app/actions/birthday';
+import { BIRTHDAY_CHANGES_ALLOWED, BIRTHDAY_GIFT_POINTS } from '@/lib/members/birthday';
+
 import { signOut } from '@/app/actions/auth';
 import type { Order, OrderStatus, PointEntry } from '@/types/domain';
 import { Badge } from '@/components/ui/badge';
 import { buttonClass } from '@/components/ui/button';
 import { SubmitButton } from '@/components/common/submit-button';
+import { Card } from '@/components/ui/card';
+import { Label, Select } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
 import { IconBell, IconChevron, IconCoin, IconGift, IconHeart, IconTicket } from '@/components/common/icons';
 
@@ -39,17 +44,18 @@ function nextStep(o: Order): { text: string; href: string; cta: string } | null 
   return null;
 }
 
-export default async function AccountPage({ searchParams }: { searchParams: Promise<{ reorder?: string; tab?: string }> }) {
-  const { reorder, tab: tabParam } = await searchParams;
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ reorder?: string; tab?: string; birthday?: string }> }) {
+  const { reorder, tab: tabParam, birthday: birthdayMsg } = await searchParams;
   const member = await requireRole(['customer', 'staff', 'admin'], '/account');
   const repo = getRepo();
-  const [orders, notes, coupons, entries, favorites, tier] = await Promise.all([
+  const [orders, notes, coupons, entries, favorites, tier, birthday] = await Promise.all([
     repo.listMemberOrders(member.id),
     repo.listNotifications(member.id),
     repo.listMemberCoupons(member.id),
     repo.listPointEntries(member.id),
     repo.listFavorites(member.id),
     repo.getMemberTier(member.id),
+    repo.getBirthday(member.id),
   ]);
   // Read the balance after the ledger call: it expires due credits first.
   const points = (await repo.getMember(member.id))?.points ?? member.points;
@@ -245,6 +251,64 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           登出
         </SubmitButton>
       </form>
+
+      {/* US-04.5: birthday month gift. */}
+      <section id="birthday" aria-labelledby="birthday-title" className="scroll-mt-20">
+        <Card className="gap-3">
+          <div className="flex flex-col gap-0.5">
+            <h2 id="birthday-title" className="text-[17px] font-bold">
+              生日禮
+            </h2>
+            <p className="text-sm text-muted">
+              生日當月送 {BIRTHDAY_GIFT_POINTS} 點，每年一次，會在會員中心通知你。生日填好後只能再修改 {BIRTHDAY_CHANGES_ALLOWED} 次。
+            </p>
+          </div>
+          {birthdayMsg === 'gift' ? <Notice tone="success">生日快樂！今年的生日禮 {BIRTHDAY_GIFT_POINTS} 點已經送到你的帳戶。</Notice> : null}
+          {birthdayMsg === 'saved' ? <Notice tone="success">已儲存生日。</Notice> : null}
+          {birthdayMsg && birthdayMsg !== 'gift' && birthdayMsg !== 'saved' ? <Notice tone="danger">{birthdayMsg}</Notice> : null}
+          {birthday.month ? (
+            <p className="text-[15px]">
+              你的生日：<strong>{birthday.month} 月 {birthday.day} 日</strong>
+              {birthday.giftedThisYear ? '・今年的生日禮已送出' : ''}
+            </p>
+          ) : null}
+          {!birthday.month || birthday.changesLeft > 0 ? (
+            <form action={saveBirthday} className="flex flex-wrap items-end gap-2">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="birthday-month">月</Label>
+                <Select id="birthday-month" name="month" defaultValue={birthday.month ?? ''} required className="w-24">
+                  <option value="" disabled>
+                    選擇
+                  </option>
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <option key={i + 1} value={i + 1}>
+                      {i + 1} 月
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="birthday-day">日</Label>
+                <Select id="birthday-day" name="day" defaultValue={birthday.day ?? ''} required className="w-24">
+                  <option value="" disabled>
+                    選擇
+                  </option>
+                  {Array.from({ length: 31 }, (_, i) => (
+                    <option key={i + 1} value={i + 1}>
+                      {i + 1} 日
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <SubmitButton variant="secondary" pendingText="儲存中…">
+                {birthday.month ? `修改生日（剩 ${birthday.changesLeft} 次）` : '儲存生日'}
+              </SubmitButton>
+            </form>
+          ) : (
+            <p className="text-sm text-muted">生日修改次數已用完，如需更正請洽門市。</p>
+          )}
+        </Card>
+      </section>
     </div>
   );
 }

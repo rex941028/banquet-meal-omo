@@ -18,6 +18,7 @@ const KIND_LABEL: Record<PointKind, string> = {
   expire: '到期',
   clawback: '退貨扣回',
   adjust: '調整',
+  birthday: '生日禮',
 };
 
 const isOpenCredit = (e: PointEntry): e is PointEntry & OpenCredit => e.remaining !== null && e.remaining > 0 && e.expiresAt !== null;

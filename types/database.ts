@@ -43,6 +43,26 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"birthday_gifts": {
+                  Row: {
+                    "created_at": string,"gift_year": number,"id": string,"member_id": string,"points": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"gift_year": number,"id"?: string,"member_id": string,"points": number
+                  }
+                  Update: {
+                    "created_at"?: string,"gift_year"?: number,"id"?: string,"member_id"?: string,"points"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "birthday_gifts_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"bundle_items": {
                   Row: {
                     "bundle_id": string,"product_id": string,"qty": number
@@ -237,6 +257,26 @@ isOneToOne: false
       foreignKeyName: "lot_recalls_recalled_by_fkey"
       columns: ["recalled_by"]
 isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"member_birthdays": {
+                  Row: {
+                    "birth_day": number,"birth_month": number,"changes_used": number,"member_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "birth_day": number,"birth_month": number,"changes_used"?: number,"member_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "birth_day"?: number,"birth_month"?: number,"changes_used"?: number,"member_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "member_birthdays_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: true
       referencedRelation: "members"
       referencedColumns: ["id"]
     }
@@ -1052,6 +1092,9 @@ isOneToOne: false
 "_gift_supply":
 { Args: { "p_product": string }; Returns: number
                            },
+"_grant_birthday_gift":
+{ Args: { "p_member": string,"p_now"?: string }; Returns: boolean
+                           },
 "_inventory_lot_availability":
 { Args: { "p_location": string,"p_product": string }; Returns: {
               "expires_on": string,"free": number,"location_id": string,"lot_id": string,"product_id": string
@@ -1160,6 +1203,9 @@ isOneToOne: false
 "expire_points":
 { Args: { "p_now"?: string }; Returns: number
                            },
+"grant_birthday_gifts":
+{ Args: { "p_now"?: string }; Returns: number
+                           },
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -1262,6 +1308,9 @@ isOneToOne: false
                            },
 "set_gift_request_status":
 { Args: { "p_number": string,"p_status": string }; Returns: Json
+                           },
+"set_my_birthday":
+{ Args: { "p_day": number,"p_month": number }; Returns: Json
                            },
 "set_safety_stock":
 { Args: { "p_qty": number,"p_slug": string }; Returns: Json

@@ -8,12 +8,13 @@ import { demoUpsertMember } from '@/lib/data/memory';
 import { createServerSupabase } from '@/lib/data/supabase/server';
 import { savePendingFavorite } from '@/lib/favorites/pending';
 import { savePendingRestock } from '@/lib/restock/pending';
+import { bindPendingLine } from '@/lib/auth/line';
 import { maskPhone, normalizeTwPhone, toE164 } from '@/lib/utils';
 
 export type OtpState =
   | { step: 'phone'; error?: string }
   | { step: 'code'; phone: string; masked: string; error?: string }
-  | { step: 'done' };
+  | { step: 'done'; line?: 'bound' | 'taken' };
 
 const codeSchema = z.string().regex(/^\d{6}$/, '請輸入 6 位數驗證碼');
 
@@ -36,6 +37,7 @@ export async function verifyOtp(_prev: OtpState, formData: FormData): Promise<Ot
   const parsed = codeSchema.safeParse(String(formData.get('code') ?? '').trim());
   if (!parsed.success) return { ...prev, error: parsed.error.issues[0]?.message ?? '驗證碼格式錯誤' };
 
+  let line: 'bound' | 'taken' | null = null;
   if (dataMode() === 'supabase') {
     const sb = await createServerSupabase();
     const { data, error } = await sb.auth.verifyOtp({ phone: toE164(prev.phone), token: parsed.data, type: 'sms' });
@@ -43,6 +45,7 @@ export async function verifyOtp(_prev: OtpState, formData: FormData): Promise<Ot
     if (data.user) {
       await savePendingFavorite(data.user.id);
       await savePendingRestock(data.user.id);
+      line = await bindPendingLine(data.user.id);
     }
   } else {
     // Demo mode: any 6 digits sign in. Never enable in production (DATA_MODE / missing Supabase keys).
@@ -50,9 +53,11 @@ export async function verifyOtp(_prev: OtpState, formData: FormData): Promise<Ot
     (await cookies()).set(DEMO_SESSION_COOKIE, member.id, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 7 });
     await savePendingFavorite(member.id);
     await savePendingRestock(member.id);
+    line = await bindPendingLine(member.id);
   }
   revalidatePath('/', 'layout');
-  return { step: 'done' };
+  // 1.5 (#93) AC-2: a LINE identity waiting for this phone check is now bound to the member.
+  return line ? { step: 'done', line } : { step: 'done' };
 }
 
 export async function signOut(): Promise<void> {

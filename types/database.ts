@@ -1241,6 +1241,9 @@ isOneToOne: false
 "apply_referral_code":
 { Args: { "p_code": string }; Returns: Json
                            },
+"bind_member_line":
+{ Args: { "p_line_user_id": string,"p_member": string }; Returns: Json
+                           },
 "cancel_order":
 { Args: { "p_order": string }; Returns: Json
                            },

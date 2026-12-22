@@ -1370,6 +1370,21 @@ export const memoryRepo: Repo = {
     return d.status;
   },
 
+  async findMemberByLine(lineUserId) {
+    const m = db().members.find((x) => x.lineUserId === lineUserId);
+    return m ? clone(m) : null;
+  },
+
+  async bindLine(memberId, lineUserId) {
+    const s = db();
+    const member = s.members.find((m) => m.id === memberId);
+    if (!member) throw new Error('member not found');
+    if (s.members.some((m) => m.lineUserId === lineUserId && m.id !== memberId)) return { ok: false as const, code: 'LINE_TAKEN' as const };
+    if (member.lineUserId && member.lineUserId !== lineUserId) return { ok: false as const, code: 'HAS_OTHER_LINE' as const };
+    member.lineUserId = lineUserId;
+    return { ok: true as const };
+  },
+
   async getReferral(memberId) {
     const s = db();
     const entered = s.referrals.find((r) => r.refereeId === memberId);

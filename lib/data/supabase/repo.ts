@@ -1087,6 +1087,19 @@ export const supabaseRepo: Repo = {
     }));
   },
 
+  async findMemberByLine(lineUserId) {
+    // Before sign-in there is no member session, so the LINE callback reads with the service role.
+    const row = must(await createServiceSupabase().from('members').select('*').eq('line_user_id', lineUserId).maybeSingle()) as Row | null;
+    return row ? toMember(row) : null;
+  },
+
+  async bindLine(memberId, lineUserId) {
+    // Only the service role may bind; the server calls this right after the phone check.
+    const r = must(await createServiceSupabase().rpc('bind_member_line', { p_member: memberId, p_line_user_id: lineUserId })) as Row;
+    if (!r.ok) return { ok: false, code: r.code as 'LINE_TAKEN' | 'HAS_OTHER_LINE' };
+    return { ok: true };
+  },
+
   async getReferral(memberId) {
     // my_referral_code makes the signed-in member's code on first use; RLS covers the rest.
     const sb = await createServerSupabase();

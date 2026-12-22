@@ -198,6 +198,12 @@ export interface Repo {
   /** Admins only. */
   issueTicket(input: IssueTicketInput): Promise<IssueTicketResult>;
 
+  // LINE Login (1.5, #93). Server only: the callback and the sign-in call these, never the browser.
+  /** The member bound to this LINE user, or null. */
+  findMemberByLine(lineUserId: string): Promise<Member | null>;
+  /** Bind a LINE user to a member once. A LINE user bound elsewhere, or a member bound to another LINE user, is refused. */
+  bindLine(memberId: string, lineUserId: string): Promise<{ ok: true } | { ok: false; code: 'LINE_TAKEN' | 'HAS_OTHER_LINE' }>;
+
   // Referrals (21.14, #92).
   /** The member's own code (made on first use) and the state of the code they entered. */
   getReferral(memberId: string): Promise<ReferralStatus>;

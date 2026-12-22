@@ -6,6 +6,7 @@ import { viewerMayOpen, VIEWER_PREFIX } from '@/lib/staff/rules';
 import Link from 'next/link';
 import { loadInbox } from '@/lib/inbox/load';
 import { badgeText } from '@/lib/inbox/build';
+import { TourLauncher } from '@/components/features/tour/tour-launcher';
 import { BackOfficeNav } from '@/components/common/back-office-nav';
 
 export const metadata: Metadata = { title: '後台' };
@@ -52,6 +53,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <main className="flex min-w-0 flex-1 flex-col gap-5 p-5 md:p-8">
         {viewer ? null : (
           <div className="no-print -mb-2 flex justify-end gap-2">
+            <TourLauncher />
             <Link
               href="/admin/inbox"
               aria-label={badge ? `通知，${badge} 則未讀` : '通知'}

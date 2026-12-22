@@ -109,7 +109,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                 </td>
                 <td className="px-4 py-3 text-right">
                   {order.status === 'pending_payment' ? (
-                    <form action={confirmTransfer} className="flex items-center justify-end gap-2">
+                    <form action={confirmTransfer} data-tour="confirm-transfer" className="flex items-center justify-end gap-2">
                       <input type="hidden" name="orderId" value={order.id} />
                       <label className="sr-only" htmlFor={`amount-${order.id}`}>
                         {order.number} 入帳金額

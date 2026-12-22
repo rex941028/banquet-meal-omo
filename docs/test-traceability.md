@@ -54,6 +54,10 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-14.3][AC-2]` 未讀為 0 時鈴鐺不顯示數字 | #137 | `tests/unit/admin-inbox.test.ts`、`tests/e2e/admin-inbox.spec.ts` |
 | `[US-14.3][AC-3]` 未讀超過 99 顯示「99+」 | #137 | `tests/unit/admin-inbox.test.ts` |
 | `[US-14.3][AC-4]` 點開某則或「全部標為已讀」後未讀數減少，只影響這位員工自己；別人不能替他標已讀、看不到他的已讀 | #137 | `tests/unit/admin-inbox.test.ts`、`supabase/tests/database/admin-inbox-reads.test.sql`、`tests/e2e/admin-inbox.spec.ts` |
+| `[US-14.2][AC-1]` 後台右上「導覽」選六條流程之一，畫面變暗、只亮出該步元素並顯示說明，可上一步、下一步、跳出，顯示第幾步與進度條；每條流程逐步走完 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
+| `[US-14.2][AC-2]` 該步元素不在頁面（例如購物車是空的、沒有待確認轉帳）時改成置中說明，可以繼續下一步 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
+| `[US-14.2][AC-3]` 跳出或關閉分頁後再開導覽，可從上次的步驟繼續，也可重新開始；壞掉的紀錄會被忽略 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
+| `[US-14.2][AC-4]` 375px 時說明框不超出畫面、不擋住「下一步」，沒有水平捲動 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
 | `[21.2][AC-1]` 票夾優惠券頁顯示折抵內容、門檻、期限、適用範圍與規則；後台發券每人一張 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
 | `[21.2][AC-2]` 過期、已用或不適用時顯示不可用原因 | #41 | `tests/unit/coupons.test.ts` |
 | `[21.2][AC-3]` 無券空狀態；看不到他人的券；門市人員不能發券 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |

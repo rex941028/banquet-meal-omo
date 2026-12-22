@@ -4,6 +4,8 @@ import type { ReferralError } from '@/lib/members/referral';
 import { BIRTHDAY_CHANGES_ALLOWED, taipeiYearMonth } from '@/lib/members/birthday';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
+  AuditAction,
+  AuditEntry,
   ProductReview,
   LotRecall,
   RedemptionTicket,
@@ -1085,6 +1087,45 @@ export const supabaseRepo: Repo = {
       sourceExpiresAt: (r.source_expires_at as string | null) ?? null,
       multiplierPct: (r.multiplier_pct as number | null) ?? null,
     }));
+  },
+
+  async listAuditLog() {
+    // RLS: admins only. Names come from members, which admins can read.
+    const sb = await createServerSupabase();
+    const rows = must(
+      await sb
+        .from('admin_audit_log')
+        .select('*, actor:members!admin_audit_log_actor_id_fkey(display_name), review:admin_audit_reviews(created_at, reviewer:members(display_name))')
+        .order('created_at', { ascending: false })
+        .limit(1000),
+    ) as Row[];
+    return rows.map((r) => {
+      const review = (Array.isArray(r.review) ? r.review[0] : r.review) as Row | null | undefined;
+      return {
+        id: r.id as string,
+        createdAt: r.created_at as string,
+        actorId: r.actor_id as string,
+        actorName: ((r.actor as Row | null)?.display_name as string) || '員工',
+        action: r.action as AuditAction,
+        targetType: r.target_type as AuditEntry['targetType'],
+        targetId: r.target_id as string,
+        targetLabel: r.target_label as string,
+        amount: (r.amount as number | null) ?? null,
+        before: (r.before_value as string | null) ?? null,
+        after: (r.after_value as string | null) ?? null,
+        needsReview: r.needs_review as boolean,
+        reviewedByName: review ? (((review.reviewer as Row | null)?.display_name as string) || '管理者') : null,
+        reviewedAt: review ? (review.created_at as string) : null,
+      };
+    });
+  },
+
+  async reviewAuditEntry(id) {
+    // review_audit_entry checks that the caller is an admin other than the one who acted.
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('review_audit_entry', { p_id: id })) as Row;
+    if (!r.ok) return { ok: false, message: r.message as string };
+    return { ok: true, already: Boolean(r.already) };
   },
 
   async findMemberByLine(lineUserId) {

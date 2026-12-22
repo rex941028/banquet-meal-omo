@@ -41,6 +41,11 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[1.5][AC-1]` 已綁定 LINE 的顧客用 LINE 登入，直接進入原本要去的頁面，與手機登入是同一個會員；授權網址帶 state 與 nonce，登入後只導向站內路徑 | #93 | `tests/unit/line-login.test.ts`、`supabase/tests/database/line-login.test.sql`、`tests/e2e/line-login.spec.ts` |
 | `[1.5][AC-2]` 第一次用 LINE 登入先驗證手機，綁定到既有會員、不另建帳號，點數與訂單沿用；等待中的 LINE 身分有簽章與 10 分鐘期限；會員不能自行綁定或改 LINE | #93 | `tests/unit/line-login.test.ts`、`supabase/tests/database/line-login.test.sql`、`tests/e2e/line-login.spec.ts` |
 | `[1.5][AC-3]` 取消或授權失敗時顯示原因並提供手機登入，不建立登入狀態；已綁定其他會員的 LINE 不會被搬走 | #93 | `tests/unit/line-login.test.ts`、`supabase/tests/database/line-login.test.sql`、`tests/e2e/line-login.spec.ts` |
+| `[US-14.1][AC-1]` 確認入帳、核銷、退款、改價、新增批號、調庫存、權限變更由資料庫自動寫入紀錄（時間、員工、動作、對象、金額或前後值）；沒有登入員工的排程不記；後台依台北日期分組、新的在上，可依動作、員工、日期篩選，每筆連到對象頁 | #135 | `tests/unit/audit-log.test.ts`、`supabase/tests/database/admin-audit-log.test.sql`、`tests/e2e/audit-log.spec.ts` |
+| `[US-14.1][AC-2]` 任何人（含資料庫擁有者）都不能修改或刪除紀錄與覆核；畫面沒有編輯或刪除按鈕 | #135 | `tests/unit/audit-log.test.ts`、`supabase/tests/database/admin-audit-log.test.sql`、`tests/e2e/audit-log.spec.ts` |
+| `[US-14.1][AC-3]` 門市店員與一般會員開操作紀錄頁會被導回登入；資料庫讀不到任何紀錄、不能覆核 | #135 | `supabase/tests/database/admin-audit-log.test.sql`、`tests/e2e/audit-log.spec.ts` |
+| `[US-14.1][AC-4]` 篩選沒有符合的紀錄時顯示「這段期間沒有符合的操作」 | #135 | `tests/unit/audit-log.test.ts`、`tests/e2e/audit-log.spec.ts` |
+| `[US-14.1][AC-5]` 退款超過 NT$2,000 標示「需第二人覆核」並出現在今日總覽待辦；付款的管理者不能自己覆核，另一位管理者覆核一次後完成 | #135 | `tests/unit/audit-log.test.ts`、`supabase/tests/database/admin-audit-log.test.sql` |
 | `[21.2][AC-1]` 票夾優惠券頁顯示折抵內容、門檻、期限、適用範圍與規則；後台發券每人一張 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
 | `[21.2][AC-2]` 過期、已用或不適用時顯示不可用原因 | #41 | `tests/unit/coupons.test.ts` |
 | `[21.2][AC-3]` 無券空狀態；看不到他人的券；門市人員不能發券 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |

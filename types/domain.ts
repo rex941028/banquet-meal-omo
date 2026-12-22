@@ -518,3 +518,23 @@ export interface ReferralStatus {
   /** Friends whose first pickup rewarded this member. */
   friendsRewarded: number;
 }
+
+/** 補充 US-14.1 (#135): one back-office action, written by the database and never changed. */
+export type AuditAction = 'payment_confirmed' | 'pickup_redeemed' | 'refund_paid' | 'price_changed' | 'lot_created' | 'stock_adjusted' | 'role_changed';
+export interface AuditEntry {
+  id: string;
+  createdAt: string;
+  actorId: string;
+  actorName: string;
+  action: AuditAction;
+  targetType: 'order' | 'refund' | 'product' | 'lot' | 'member';
+  targetId: string;
+  /** What staff recognise: order number, product slug, lot number or phone. */
+  targetLabel: string;
+  amount: number | null;
+  before: string | null;
+  after: string | null;
+  needsReview: boolean;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+}

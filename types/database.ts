@@ -43,6 +43,52 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"admin_audit_log": {
+                  Row: {
+                    "action": string,"actor_id": string,"after_value": string | null,"amount": number | null,"before_value": string | null,"created_at": string,"id": string,"needs_review": boolean,"target_id": string,"target_label": string,"target_type": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": string,"actor_id": string,"after_value"?: string | null,"amount"?: number | null,"before_value"?: string | null,"created_at"?: string,"id"?: string,"needs_review"?: boolean,"target_id": string,"target_label"?: string,"target_type": string
+                  }
+                  Update: {
+                    "action"?: string,"actor_id"?: string,"after_value"?: string | null,"amount"?: number | null,"before_value"?: string | null,"created_at"?: string,"id"?: string,"needs_review"?: boolean,"target_id"?: string,"target_label"?: string,"target_type"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "admin_audit_log_actor_id_fkey"
+      columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"admin_audit_reviews": {
+                  Row: {
+                    "audit_id": string,"created_at": string,"reviewer_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "audit_id": string,"created_at"?: string,"reviewer_id": string
+                  }
+                  Update: {
+                    "audit_id"?: string,"created_at"?: string,"reviewer_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "admin_audit_reviews_audit_id_fkey"
+      columns: ["audit_id"]
+isOneToOne: true
+      referencedRelation: "admin_audit_log"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "admin_audit_reviews_reviewer_id_fkey"
+      columns: ["reviewer_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"birthday_gifts": {
                   Row: {
                     "created_at": string,"gift_year": number,"id": string,"member_id": string,"points": number
@@ -1116,6 +1162,9 @@ isOneToOne: false
 "_apply_return_item":
 { Args: { "p_condition": string,"p_disposition": string,"p_lot": string,"p_order": Omit<Database["public"]['Tables']["orders"]['Row'], Database["public"]['Tables']["orders"]['ComputedFields']>,"p_product": string,"p_qty": number,"p_reason": string,"p_return": string }; Returns: undefined
                            },
+"_audit":
+{ Args: { "p_action": string,"p_actor": string,"p_after": string,"p_amount": number,"p_before": string,"p_label": string,"p_target_id": string,"p_target_type": string }; Returns: undefined
+                           },
 "_best_promotion":
 { Args: { "p_items": Json,"p_location": string,"p_now": string }; Returns: {
               "discount": number,"gift_product_id": string,"gift_qty": number,"promotion_id": string,"title": string
@@ -1356,6 +1405,9 @@ isOneToOne: false
 { Args: { "p_order": string,"p_slot": string }; Returns: Json
                            },
 "retry_notification_delivery":
+{ Args: { "p_id": string }; Returns: Json
+                           },
+"review_audit_entry":
 { Args: { "p_id": string }; Returns: Json
                            },
 "save_addon_offer":

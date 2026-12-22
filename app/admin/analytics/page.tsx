@@ -5,6 +5,7 @@ import { ruleInsights } from '@/lib/analytics/insights';
 import { tpeDay } from '@/lib/analytics/metrics';
 import { Stat } from '@/components/features/analytics/charts';
 import { cn } from '@/lib/utils';
+import { getRepo } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +21,11 @@ const ICON = { danger: '急', warning: '注意', info: '待辦', success: '良�
 export default async function AnalyticsToday() {
   const { src, report } = await loadReport(7);
   const alerts = todayAlerts(src);
+  // 補充 US-14.1 AC-5: large refunds wait here until a second administrator signs them off.
+  const toReview = (await getRepo().listAuditLog()).filter((e) => e.needsReview && !e.reviewedAt).length;
+  if (toReview > 0) {
+    alerts.unshift({ key: 'audit-review', tone: 'warning', title: '退款需第二人覆核', detail: '超過 NT$2,000 的退款，請另一位管理者到操作紀錄按「覆核完成」', count: toReview, href: '/admin/audit' });
+  }
   const today = report.revenue.daily.at(-1);
   const yesterday = report.revenue.daily.at(-2);
   const insights = ruleInsights(report).slice(0, 3);

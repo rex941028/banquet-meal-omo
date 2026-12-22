@@ -1,6 +1,8 @@
 import 'server-only';
 import { randomInt, randomUUID } from 'node:crypto';
 import type {
+  AuditAction,
+  AuditEntry,
   ChatTurn,
   Coupon,
   Promotion,
@@ -72,6 +74,7 @@ import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import { normalizeTicketCode, ticketState } from '@/lib/wallet/wallet';
 import { authorLabel, canReview, checkReviewInput, HIDE_REASON_MAX_LENGTH, REPLY_MAX_LENGTH, REVIEW_ERROR } from '@/lib/reviews/rules';
 import { maskPhone } from '@/lib/utils';
+import { needsSecondReview } from '@/lib/audit/rules';
 import { makeReferralCode, normalizeReferralCode, REFERRAL_ERRORS, REFERRAL_POINTS } from '@/lib/members/referral';
 import { BIRTHDAY_CHANGES_ALLOWED, BIRTHDAY_GIFT_POINTS, taipeiYearMonth, validBirthday } from '@/lib/members/birthday';
 import { multiplierText, nextTier, tierFor, tierPointsFor, tierRule, tierSpend, type MemberTier } from '@/lib/members/tiers';
@@ -152,6 +155,7 @@ interface Store {
   birthdays: Record<string, { month: number; day: number; changesUsed: number }>;
   birthdayGifts: { memberId: string; year: number; createdAt: string }[];
   referralCodes: Record<string, string>;
+  auditLog: AuditRecord[];
   referrals: { refereeId: string; referrerId: string; status: 'pending' | 'rewarded' | 'void'; orderId: string | null; createdAt: string }[];
   tickets: (RedemptionTicket & { usedBy: string | null })[];
   traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
@@ -194,6 +198,7 @@ function createStore(): Store {
     birthdays: {},
     birthdayGifts: [],
     referralCodes: {},
+    auditLog: [],
     referrals: [],
     tickets: seedTickets().map((t) => ({ ...t, usedBy: null })),
     coupons: seedCoupons(),
@@ -808,6 +813,34 @@ function grantBirthdayGift(s: Store, memberId: string, now: Date): boolean {
   return true;
 }
 
+/** 補充 US-14.1: one audit entry; mirrors the triggers in 20261219290000_admin_audit_log.sql. Never edited, except its one review. */
+interface AuditRecord {
+  id: string;
+  createdAt: string;
+  actorId: string;
+  action: AuditAction;
+  targetType: AuditEntry['targetType'];
+  targetId: string;
+  targetLabel: string;
+  amount: number | null;
+  before: string | null;
+  after: string | null;
+  needsReview: boolean;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+}
+
+function audit(s: Store, e: Omit<AuditRecord, 'id' | 'createdAt' | 'needsReview' | 'reviewedBy' | 'reviewedAt'>): void {
+  s.auditLog.push({
+    ...e,
+    id: randomUUID(),
+    createdAt: new Date().toISOString(),
+    needsReview: needsSecondReview(e.action, e.amount),
+    reviewedBy: null,
+    reviewedAt: null,
+  });
+}
+
 /** 21.14: mirrors _referral_code_for. Each member gets one code, made on first use. */
 function referralCode(s: Store, memberId: string): string {
   let code = s.referralCodes[memberId];
@@ -1060,6 +1093,7 @@ export const memoryRepo: Repo = {
     if (!('proceed' in verified)) return verified;
     // Stock stays reserved until pickup; redeemPickup deducts it.
     fulfillPaidOrder(s, verified.order);
+    audit(s, { actorId: staff.id, action: 'payment_confirmed', targetType: 'order', targetId: verified.order.id, targetLabel: verified.order.number, amount: c.amount, before: null, after: null });
     return { ok: true, order: clone(verified.order), alreadyProcessed: false };
   },
 
@@ -1368,6 +1402,41 @@ export const memoryRepo: Repo = {
         : { lastError: outcome.error, nextAttemptAt: next.nextAttemptAt.toISOString() });
     }
     return d.status;
+  },
+
+  async listAuditLog() {
+    const s = db();
+    const name = (id: string | null) => (id ? (s.members.find((m) => m.id === id)?.displayName || '員工') : null);
+    return s.auditLog
+      .map((r) => ({
+        id: r.id,
+        createdAt: r.createdAt,
+        actorId: r.actorId,
+        actorName: name(r.actorId) ?? '員工',
+        action: r.action,
+        targetType: r.targetType,
+        targetId: r.targetId,
+        targetLabel: r.targetLabel,
+        amount: r.amount,
+        before: r.before,
+        after: r.after,
+        needsReview: r.needsReview,
+        reviewedByName: name(r.reviewedBy),
+        reviewedAt: r.reviewedAt,
+      }))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+
+  async reviewAuditEntry(id, adminId) {
+    const s = db();
+    if (s.members.find((m) => m.id === adminId)?.role !== 'admin') throw new Error('forbidden');
+    const r = s.auditLog.find((x) => x.id === id);
+    if (!r || !r.needsReview) return { ok: false as const, message: '這筆紀錄不需要覆核' };
+    if (r.reviewedAt) return { ok: true as const, already: true };
+    if (r.actorId === adminId) return { ok: false as const, message: '要由另一位管理者覆核，不能覆核自己的操作' };
+    r.reviewedBy = adminId;
+    r.reviewedAt = new Date().toISOString();
+    return { ok: true as const, already: false };
   },
 
   async findMemberByLine(lineUserId) {
@@ -2018,7 +2087,7 @@ export const memoryRepo: Repo = {
     return resolvePickupOrder(db(), token, locationId).result;
   },
 
-  async redeemPickup(token, locationId): Promise<RedeemResult> {
+  async redeemPickup(token, locationId, staffId): Promise<RedeemResult> {
     const s = db();
     const resolved = resolvePickupOrder(s, token, locationId);
     if (!resolved.order) return resolved.result;
@@ -2027,6 +2096,7 @@ export const memoryRepo: Repo = {
     resolved.order.pickedUpAt = new Date().toISOString();
     if (resolved.order.memberId) refreshTier(s, resolved.order.memberId, `訂單 ${resolved.order.number} 取貨`, new Date());
     if (resolved.order.memberId) rewardReferral(s, resolved.order, new Date());
+    audit(s, { actorId: staffId, action: 'pickup_redeemed', targetType: 'order', targetId: resolved.order.id, targetLabel: resolved.order.number, amount: resolved.order.total, before: null, after: null });
     return { status: 'ok', order: clone(resolved.order) };
   },
 
@@ -2230,6 +2300,8 @@ export const memoryRepo: Repo = {
     if (refund.refundedAt) return { ok: true, alreadyPaid: true };
     refund.refundedAt = new Date().toISOString();
     refund.refundedBy = staff.displayName || '門市人員';
+    const order = s.orders.find((o) => o.id === refund.orderId);
+    audit(s, { actorId: staff.id, action: 'refund_paid', targetType: 'refund', targetId: refund.id, targetLabel: order?.number ?? '', amount: refund.amount, before: null, after: null });
     return { ok: true, alreadyPaid: false };
   },
 
@@ -2261,14 +2333,18 @@ export const memoryRepo: Repo = {
     lot.qty += delta;
     const actor = s.members.find((m) => m.id === actorId)?.displayName ?? '管理者';
     s.adjustments.unshift({ id: randomUUID(), lotId, delta, reason, actor, createdAt: new Date().toISOString() });
+    audit(s, { actorId, action: 'stock_adjusted', targetType: 'lot', targetId: lot.id, targetLabel: lot.lotNo, amount: null, before: String(lot.qty - delta), after: `${lot.qty}（${reason}）` });
     if (delta > 0) notifyRestocked(s);
     return { ok: true };
   },
 
-  async updateProduct(slug, u: LabelUpdate) {
+  async updateProduct(slug, u: LabelUpdate, actorId) {
     const s = db();
     const p = s.products.find((x) => x.slug === slug);
     if (!p) throw new Error('Product not found');
+    if (actorId && u.price !== p.price) {
+      audit(s, { actorId, action: 'price_changed', targetType: 'product', targetId: p.id, targetLabel: p.slug, amount: u.price, before: String(p.price), after: String(u.price) });
+    }
     Object.assign(p, u);
     p.status = isLabelComplete(p) ? 'ready' : 'draft';
     if (p.status === 'draft') p.isActive = false;

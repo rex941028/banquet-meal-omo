@@ -23,6 +23,16 @@ test('[US-07.3][AC-1] a couple sends a gift box request and gets a number withou
   await expect(page.getByText(/待會館確認/)).toBeVisible();
 });
 
+test('[US-07.2][AC-1] picking a quantity at or above the minimum shows the item, quantity and a whole-dollar subtotal', async ({ page }) => {
+  await page.goto('/gifts/ec-bakery-001');
+  await expect(page.getByRole('heading', { name: /柚香流心酥禮盒/ })).toBeVisible();
+  const qty = page.getByLabel(/盒數/);
+  await expect(qty).toHaveValue('20');
+  await expect(page.getByText('小計 NT$11,600')).toBeVisible();
+  await qty.fill('25');
+  await expect(page.getByText('小計 NT$14,500')).toBeVisible();
+});
+
 test('[US-07.1][AC-3] a product that is not a gift box shows that it cannot be ordered', async ({ page }) => {
   await page.goto('/gifts/dong-po-rou');
   await expect(page.getByText('這款禮盒目前不能訂購')).toBeVisible();

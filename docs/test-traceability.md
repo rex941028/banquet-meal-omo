@@ -6,6 +6,8 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 
 | 測試名稱前綴 | Issue | 檔案 |
 | :--- | :--- | :--- |
+| `[US-07.2][AC-1]` 禮盒數量達最低量時顯示品項、數量與整數小計 | #32 | `tests/e2e/gift-boxes.spec.ts` |
+| `[6.1][AC-4]` 不存在的專欄文章顯示找不到頁面並可回專欄列表 | #57 | `tests/e2e/site-pages.spec.ts` |
 | `[31.2][AC-1]` 轉帳下單、保留 24 小時、等待確認 | #17 | `tests/unit/memory-repo.test.ts`、`tests/e2e/online-purchase.spec.ts` |
 | `[31.2][AC-2]` 逾期解除保留並退回點數 | #17 | `tests/unit/memory-repo.test.ts` |
 | `[31.2][AC-1]` `[31.2][AC-2]` 轉帳頁保留時間倒數、歸零只提示不取消、一鍵複製 | #17 | `tests/unit/transfer-countdown.test.ts`、`tests/e2e/transfer-page.spec.ts` |

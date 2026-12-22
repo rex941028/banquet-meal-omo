@@ -43,7 +43,8 @@ export async function GET(request: NextRequest) {
     await rememberPendingLine(lineUserId);
     return to(`/login?line=bind&next=${encodeURIComponent(next)}`);
   }
-  if (!(await signInMember(member.id))) return fail('failed');
+  // 補充 US-14.4: a disabled staff account cannot sign in by LINE either.
+  if (member.disabledAt || !(await signInMember(member.id))) return fail('failed');
   await savePendingFavorite(member.id);
   await savePendingRestock(member.id);
   return to(next);

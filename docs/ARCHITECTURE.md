@@ -188,6 +188,8 @@ LINE 登入（1.5）：登入頁的「使用 LINE 登入」連到 `/auth/line`�
 
 操作紀錄（補充 US-14.1）：`admin_audit_log` 由資料庫自己寫——`payments` 新增（確認入帳）、`orders` 變成 `picked_up`（核銷）、`order_refunds` 填上 `refunded_at`（退款）、`products.price` 改變（改價）、`inventory_lots` 新增（新增批號）、`stock_adjustments` 新增（調整庫存）、`members.role` 改變（權限變更）各有一個 trigger，透過 `_audit` 記下操作員工（`auth.uid()` 或該列的 `confirmed_by`／`refunded_by`／`actor_id`）、對象、金額或前後值；沒有登入員工的排程與 seed 不記。紀錄與覆核（`admin_audit_reviews`）都有 trigger 擋掉 update、delete、truncate，連資料庫擁有者也改不了；只有管理者讀得到。退款超過 NT$2,000 時 `needs_review`，在今日總覽「退款需第二人覆核」出現，直到另一位管理者用 `review_audit_entry` 覆核（付款的人不能覆核自己的）。後台頁 `/admin/audit` 依台北日期分組、可依動作、員工、日期篩選。規則在 `lib/audit/rules.ts`、`memory.ts` 與 SQL。
 
+員工與權限（補充 US-14.4）：角色多了 `viewer`（報表檢視），`members.disabled_at` 記停用。`current_role_name()` 對停用帳號回 null，所以 `is_staff()`／`is_admin()` 與所有 RLS 在對方下一次請求就失效；`getSession()` 也把停用帳號當成未登入，手機驗證與 LINE 登入都會拒絕，Supabase 模式另外用 service role 對該 Auth 使用者設 ban。後台 `/admin/staff` 用 `admin_add_staff`、`admin_set_staff_role`、`admin_set_staff_disabled`（只給管理者；不能停用自己、不能降級或停用最後一位管理者，以 advisory lock 排隊）；新手機由 service role 先建 Auth 使用者。角色與停用變更都由 trigger 寫進操作紀錄。報表檢視可進後台 layout，但 `middleware.ts` 把路徑帶給 layout，只放行 `/admin/analytics` 底下；報表資料由伺服器以 service role 讀取（他在資料庫沒有讀取全部訂單的權限）。規則在 `lib/staff/rules.ts`、`memory.ts` 與 SQL。
+
 取貨期限（對照業界與消保法調整，見 `docs/policy-research.md`）：確認入帳後到第 5 天（台北時間）結束前取貨，期限前一天提醒。逾期時冷凍品報廢、不退款（消保法第 19 條合理例外，結帳頁與商品頁事先告知）；常溫禮盒與小物回到可售庫存，依實付比例建立退款紀錄，並依比例退回折抵點數、扣回累積點數。規則同時寫在 `lib/orders/pickup-deadline.ts`、`lib/refunds/rules.ts` 與 SQL，要一起改。
 
 退款（消保法第 19 條之 2）：每筆退貨、每筆逾期的常溫品都會在 `order_refunds` 建立 15 天後到期的退款紀錄，金額＝實付金額 ×（退回商品金額 ÷ 小計），累計計算、無條件捨去，全退時剛好等於實付。退款由門市人工轉帳，在「待退款」頁按「已退款」（`mark_refund_paid`）。會員可在訂單頁看到自己的退款進度。

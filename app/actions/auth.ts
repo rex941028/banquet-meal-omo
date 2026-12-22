@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { dataMode } from '@/lib/env';
+import { getRepo } from '@/lib/data';
 import { DEMO_SESSION_COOKIE } from '@/lib/auth/session';
 import { demoUpsertMember } from '@/lib/data/memory';
 import { createServerSupabase } from '@/lib/data/supabase/server';
@@ -16,6 +17,7 @@ export type OtpState =
   | { step: 'code'; phone: string; masked: string; error?: string }
   | { step: 'done'; line?: 'bound' | 'taken' };
 
+const DISABLED = '這個帳號已停用，請洽管理者';
 const codeSchema = z.string().regex(/^\d{6}$/, '請輸入 6 位數驗證碼');
 
 export async function sendOtp(_prev: OtpState, formData: FormData): Promise<OtpState> {
@@ -42,6 +44,11 @@ export async function verifyOtp(_prev: OtpState, formData: FormData): Promise<Ot
     const sb = await createServerSupabase();
     const { data, error } = await sb.auth.verifyOtp({ phone: toE164(prev.phone), token: parsed.data, type: 'sms' });
     if (error) return { ...prev, error: '驗證碼錯誤或已過期' };
+    if (data.user && (await getRepo().getMember(data.user.id))?.disabledAt) {
+      // 補充 US-14.4 AC-2: a disabled staff account cannot sign in again.
+      await sb.auth.signOut();
+      return { ...prev, error: DISABLED };
+    }
     if (data.user) {
       await savePendingFavorite(data.user.id);
       await savePendingRestock(data.user.id);
@@ -50,6 +57,7 @@ export async function verifyOtp(_prev: OtpState, formData: FormData): Promise<Ot
   } else {
     // Demo mode: any 6 digits sign in. Never enable in production (DATA_MODE / missing Supabase keys).
     const member = demoUpsertMember(prev.phone);
+    if (member.disabledAt) return { ...prev, error: DISABLED };
     (await cookies()).set(DEMO_SESSION_COOKIE, member.id, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 7 });
     await savePendingFavorite(member.id);
     await savePendingRestock(member.id);

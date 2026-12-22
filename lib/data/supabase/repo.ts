@@ -1,11 +1,14 @@
 import 'server-only';
 import { nextTier, tierRule, type MemberTier } from '@/lib/members/tiers';
 import type { ReferralError } from '@/lib/members/referral';
+import { STAFF_ERRORS } from '@/lib/staff/rules';
+import { normalizeTwPhone, toE164 } from '@/lib/utils';
 import { BIRTHDAY_CHANGES_ALLOWED, taipeiYearMonth } from '@/lib/members/birthday';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   AuditAction,
   AuditEntry,
+  StaffMember,
   ProductReview,
   LotRecall,
   RedemptionTicket,
@@ -320,6 +323,7 @@ function toMember(r: Row): Member {
     role: r.role as Member['role'],
     points: r.points as number,
     lineUserId: (r.line_user_id as string | null) ?? null,
+    disabledAt: (r.disabled_at as string | null) ?? null,
   };
 }
 
@@ -1087,6 +1091,54 @@ export const supabaseRepo: Repo = {
       sourceExpiresAt: (r.source_expires_at as string | null) ?? null,
       multiplierPct: (r.multiplier_pct as number | null) ?? null,
     }));
+  },
+
+  async listStaff() {
+    // RLS: admins read every member.
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('members').select('id, phone, display_name, role, disabled_at').neq('role', 'customer').order('phone')) as Row[];
+    return rows
+      .map((r) => ({
+        id: r.id as string,
+        phone: (r.phone as string | null) ?? '',
+        displayName: (r.display_name as string) ?? '',
+        role: r.role as StaffMember['role'],
+        disabledAt: (r.disabled_at as string | null) ?? null,
+      }))
+      .sort((a, b) => Number(Boolean(a.disabledAt)) - Number(Boolean(b.disabledAt)));
+  },
+
+  async addStaff(phone, role) {
+    const normalized = normalizeTwPhone(phone);
+    if (!normalized) return { ok: false, message: STAFF_ERRORS.INVALID_PHONE };
+    const sb = await createServerSupabase();
+    // Only an admin may go on; the function checks again.
+    if (!(must(await sb.rpc('is_admin')) as boolean)) throw new Error('forbidden');
+    const known = must(await sb.from('members').select('id').eq('phone', normalized).maybeSingle()) as Row | null;
+    if (!known) {
+      // A new phone: create the auth user (and so the member) it will sign in to with the SMS code.
+      const { error } = await createServiceSupabase().auth.admin.createUser({ phone: toE164(normalized), phone_confirm: true });
+      if (error) return { ok: false, message: '建立帳號失敗，請稍後再試' };
+    }
+    const r = must(await sb.rpc('admin_add_staff', { p_phone: normalized, p_role: role })) as Row;
+    return r.ok ? { ok: true } : { ok: false, message: r.message as string };
+  },
+
+  async setStaffRole(memberId, role) {
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('admin_set_staff_role', { p_member: memberId, p_role: role })) as Row;
+    return r.ok ? { ok: true } : { ok: false, message: r.message as string };
+  },
+
+  async setStaffDisabled(memberId, disabled) {
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('admin_set_staff_disabled', { p_member: memberId, p_disabled: disabled })) as Row;
+    if (!r.ok) return { ok: false, message: r.message as string };
+    // Also stop the auth user from getting new tokens; the database check already signs them out.
+    await createServiceSupabase()
+      .auth.admin.updateUserById(memberId, { ban_duration: disabled ? '876000h' : 'none' })
+      .catch(() => undefined);
+    return { ok: true };
   },
 
   async listAuditLog() {

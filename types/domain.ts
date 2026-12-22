@@ -1,7 +1,8 @@
 // Domain types shared by every package. Money is always integer TWD.
 import type { InvoiceInfo } from '@/lib/orders/invoice';
 
-export type Role = 'customer' | 'staff' | 'admin';
+/** 補充 US-14.4: viewer (報表檢視) only reads the reports. */
+export type Role = 'customer' | 'staff' | 'admin' | 'viewer';
 /** Orders are paid by bank transfer and confirmed by staff (spec 31.2, 32.3). */
 export type PaymentMethod = 'transfer';
 export type LocationType = 'warehouse' | 'store';
@@ -135,6 +136,8 @@ export interface Member {
   points: number;
   /** 4.1: set once the member links LINE; LINE messages go here. */
   lineUserId?: string | null;
+  /** 補充 US-14.4: a disabled staff account counts as signed out. */
+  disabledAt?: string | null;
 }
 
 export interface OrderItem {
@@ -537,4 +540,13 @@ export interface AuditEntry {
   needsReview: boolean;
   reviewedByName: string | null;
   reviewedAt: string | null;
+}
+
+/** 補充 US-14.4 (#138): one row of the staff list. */
+export interface StaffMember {
+  id: string;
+  phone: string;
+  displayName: string;
+  role: Exclude<Role, 'customer'>;
+  disabledAt: string | null;
 }

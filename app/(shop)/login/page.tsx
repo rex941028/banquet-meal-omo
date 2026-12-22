@@ -13,9 +13,9 @@ import { LINE_FAILURE_TEXT, isLineFailure } from '@/lib/auth/line-text';
 
 export const metadata: Metadata = { title: '登入' };
 
-const ROLE_LABEL = { customer: '會員', staff: '門市人員', admin: '管理者' } as const;
 
 import { safeNext } from '@/lib/auth/line-rules';
+import { ROLE_LABEL } from '@/lib/staff/rules';
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; denied?: string; line?: string; line_error?: string }> }) {
   const { next, denied, line_error: lineError } = await searchParams;

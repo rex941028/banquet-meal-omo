@@ -23,6 +23,7 @@ import type {
   StockAdjustment,
   ProductReview,
   LotRecall,
+  MemberTierStatus,
   LotRecallPreview,
   FavoriteItem,
   RedemptionTicket,
@@ -189,6 +190,12 @@ export interface Repo {
   redeemTicket(code: string, staffId: string, commit: boolean): Promise<TicketLookup>;
   /** Admins only. */
   issueTicket(input: IssueTicketInput): Promise<IssueTicketResult>;
+
+  // Member tiers (21.1, #90).
+  /** The member's tier, spend over the last 12 months, what the next tier needs, and past changes. */
+  getMemberTier(memberId: string): Promise<MemberTierStatus>;
+  /** Daily job: re-work out every member's tier as old orders leave the 12-month window. Returns tiers changed. */
+  refreshMemberTiers(now?: Date): Promise<number>;
 
   // Lot recalls (US-13.2). Admins only.
   /** Picked-up orders that took this lot number, and the recall if there is one; null when no lot has this number. */

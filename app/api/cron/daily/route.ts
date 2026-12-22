@@ -11,6 +11,7 @@ import { deliverDueNotifications } from '@/lib/notifications/deliver';
  * - #18 / 31.7: keep 14 days of pickup slots open.
  * - #44 / 4.1: send the LINE copies of the reminders created above.
  * - 30.3: log new low-stock and lot-expiry alerts (once per item and level).
+ * - 21.1: re-work out member tiers as orders leave the 12-month window.
  * Every step is idempotent, so a retried or repeated run changes nothing more.
  */
 export async function GET(req: Request) {
@@ -25,5 +26,6 @@ export async function GET(req: Request) {
   const slotsAdded = await repo.ensurePickupSlots();
   const line = await deliverDueNotifications(repo);
   const stockAlerts = await repo.raiseStockAlerts();
-  return NextResponse.json({ pointsExpired, pointsReminded, ...pickup, slotsAdded, line, stockAlerts });
+  const tiersChanged = await repo.refreshMemberTiers();
+  return NextResponse.json({ pointsExpired, pointsReminded, ...pickup, slotsAdded, line, stockAlerts, tiersChanged });
 }

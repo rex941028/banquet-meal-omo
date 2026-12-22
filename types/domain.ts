@@ -301,6 +301,8 @@ export interface PointEntry {
   remaining: number | null;
   /** Debits only: latest expiry among the credits this debit consumed. */
   sourceExpiresAt: string | null;
+  /** 21.1: earn entries only, the tier multiplier in percent used for this order (100 = base rate). */
+  multiplierPct?: number | null;
 }
 
 export interface Notification {
@@ -474,4 +476,25 @@ export interface LotRecallPreview {
   productName: string;
   orders: RecallOrderRow[];
   recall: LotRecall | null;
+}
+
+/** 21.1 (#90): a member's tier, worked out from net spend over the last 12 months. */
+export interface MemberTierStatus {
+  tier: 'regular' | 'silver' | 'gold';
+  label: string;
+  multiplierPct: number;
+  /** Net spend (integer TWD) of picked-up orders in the last 12 months, after return refunds. */
+  spend: number;
+  next: { tier: 'regular' | 'silver' | 'gold'; label: string; multiplierPct: number; need: number } | null;
+  changes: TierChange[];
+}
+
+/** 21.1: one tier change; written only when the tier actually moves. */
+export interface TierChange {
+  id: string;
+  fromTier: 'regular' | 'silver' | 'gold';
+  toTier: 'regular' | 'silver' | 'gold';
+  spend: number;
+  reason: string;
+  createdAt: string;
 }

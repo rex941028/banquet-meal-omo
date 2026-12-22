@@ -178,6 +178,8 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
 點數規則（暫定，待會館確認，#8）：實付每 NT$100 得 1 點（無條件捨去），1 點折 NT$1；折抵上限為小計 20%，不超過餘額；入點自取得起 12 個月到期，扣點先用先到期的；訂單取消或退貨退回的點數沿用原本最晚到期日，但至少保留 30 天。規則同時寫在 `lib/orders/pricing.ts`、`lib/points/rules.ts` 與 SQL，要一起改。
 
+會員等級（21.1，暫定門檻待會館確認）：近 12 個月取貨完成（含之後退貨）的訂單實付金額，扣掉退貨退款，滿 NT$3,000 為銀卡（點數 1.5 倍）、滿 NT$8,000 為金卡（2 倍），其餘一般會員（1 倍）。等級存在 `member_tiers`（會員只能讀自己的，不能改；`members` 會員可自行更新，所以不放那裡），只有等級真的改變才寫 `member_tier_changes`。`_refresh_member_tier` 每次都從訂單與退款重算，所以取貨（`orders` 狀態改成 `picked_up` 的觸發器）、退貨退款（`order_refunds` 新增或金額改變的觸發器）與每日排程 `refresh_member_tiers` 重跑結果一致。點數在確認入帳時（`_fulfill_paid_order`）依當下等級發放，`point_ledger.multiplier_pct` 記倍率；退貨與逾期扣回改用該訂單實際發放的點數 `_order_points_earned`，不再用實付金額重算。門市 `pos_sale` 目前前端未使用，仍按基本倍率。規則同時寫在 `lib/members/tiers.ts` 與 SQL，要一起改。
+
 取貨期限（對照業界與消保法調整，見 `docs/policy-research.md`）：確認入帳後到第 5 天（台北時間）結束前取貨，期限前一天提醒。逾期時冷凍品報廢、不退款（消保法第 19 條合理例外，結帳頁與商品頁事先告知）；常溫禮盒與小物回到可售庫存，依實付比例建立退款紀錄，並依比例退回折抵點數、扣回累積點數。規則同時寫在 `lib/orders/pickup-deadline.ts`、`lib/refunds/rules.ts` 與 SQL，要一起改。
 
 退款（消保法第 19 條之 2）：每筆退貨、每筆逾期的常溫品都會在 `order_refunds` 建立 15 天後到期的退款紀錄，金額＝實付金額 ×（退回商品金額 ÷ 小計），累計計算、無條件捨去，全退時剛好等於實付。退款由門市人工轉帳，在「待退款」頁按「已退款」（`mark_refund_paid`）。會員可在訂單頁看到自己的退款進度。

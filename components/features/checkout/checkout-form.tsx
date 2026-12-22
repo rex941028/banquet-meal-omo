@@ -1,4 +1,5 @@
 'use client';
+import { tierPointsFor } from '@/lib/members/tiers';
 import { useActionState, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { createOrder, type CheckoutState } from '@/app/actions/orders';
@@ -37,6 +38,7 @@ export function CheckoutForm({
   lines,
   signedIn,
   points,
+  multiplierPct = 100,
   slots,
   coupons,
   promotion = null,
@@ -46,6 +48,8 @@ export function CheckoutForm({
   lines: CheckoutLine[];
   signedIn: boolean;
   points: number;
+  /** 21.1: the member's tier multiplier in percent, for the points this order will earn. */
+  multiplierPct?: number;
   slots: SlotOption[];
   coupons: MemberCoupon[];
   /** Spec 6.3: the automatic promotion, worked out on the server with the same rules as place_order. */
@@ -199,7 +203,7 @@ export function CheckoutForm({
               </span>
             </label>
           ) : (
-            <p className="text-sm text-muted">目前沒有可用點數。這筆完成後可得 {quote.pointsEarned} 點。</p>
+            <p className="text-sm text-muted">目前沒有可用點數。這筆完成後可得 {tierPointsFor(quote.total, multiplierPct)} 點。</p>
           )
         ) : (
           <p className="text-sm text-muted">完成手機驗證後可使用點數。</p>

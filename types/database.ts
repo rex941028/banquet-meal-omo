@@ -273,6 +273,46 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"member_tier_changes": {
+                  Row: {
+                    "created_at": string,"from_tier": string,"id": string,"member_id": string,"reason": string,"spend": number,"to_tier": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"from_tier": string,"id"?: string,"member_id": string,"reason": string,"spend": number,"to_tier": string
+                  }
+                  Update: {
+                    "created_at"?: string,"from_tier"?: string,"id"?: string,"member_id"?: string,"reason"?: string,"spend"?: number,"to_tier"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "member_tier_changes_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"member_tiers": {
+                  Row: {
+                    "member_id": string,"spend": number,"tier": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "member_id": string,"spend"?: number,"tier"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "member_id"?: string,"spend"?: number,"tier"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "member_tiers_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: true
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"members": {
                   Row: {
                     "created_at": string,"display_name": string,"id": string,"line_user_id": string | null,"phone": string | null,"points": number,"role": string
@@ -617,14 +657,14 @@ isOneToOne: false
                   ]
                 },"point_ledger": {
                   Row: {
-                    "created_at": string,"delta": number,"expires_at": string | null,"id": string,"kind": string,"member_id": string,"order_id": string | null,"reason": string,"remaining": number | null,"source_expires_at": string | null
+                    "created_at": string,"delta": number,"expires_at": string | null,"id": string,"kind": string,"member_id": string,"multiplier_pct": number | null,"order_id": string | null,"reason": string,"remaining": number | null,"source_expires_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"delta": number,"expires_at"?: string | null,"id"?: string,"kind"?: string,"member_id": string,"order_id"?: string | null,"reason": string,"remaining"?: number | null,"source_expires_at"?: string | null
+                    "created_at"?: string,"delta": number,"expires_at"?: string | null,"id"?: string,"kind"?: string,"member_id": string,"multiplier_pct"?: number | null,"order_id"?: string | null,"reason": string,"remaining"?: number | null,"source_expires_at"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"delta"?: number,"expires_at"?: string | null,"id"?: string,"kind"?: string,"member_id"?: string,"order_id"?: string | null,"reason"?: string,"remaining"?: number | null,"source_expires_at"?: string | null
+                    "created_at"?: string,"delta"?: number,"expires_at"?: string | null,"id"?: string,"kind"?: string,"member_id"?: string,"multiplier_pct"?: number | null,"order_id"?: string | null,"reason"?: string,"remaining"?: number | null,"source_expires_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -1017,8 +1057,25 @@ isOneToOne: false
               "expires_on": string,"free": number,"location_id": string,"lot_id": string,"product_id": string
             }[]
                            },
+"_member_current_tier":
+{ Args: { "p_member": string }; Returns: string
+                           },
+"_member_tier_for":
+{ Args: { "p_spend": number }; Returns: string
+                           },
+"_member_tier_rule":
+{ Args: { "p_tier": string }; Returns: {
+              "label": string,"min_spend": number,"multiplier_pct": number,"tier": string
+            }[]
+                           },
+"_member_tier_spend":
+{ Args: { "p_member": string,"p_now": string }; Returns: number
+                           },
 "_money_share":
 { Args: { "p_subtotal": number,"p_total": number,"p_value": number }; Returns: number
+                           },
+"_multiplier_text":
+{ Args: { "p_pct": number }; Returns: string
                            },
 "_new_ticket_code":
 { Args: Record<PropertyKey, never>; Returns: string
@@ -1030,6 +1087,9 @@ isOneToOne: false
 { Args: { "p_invoice": Json }; Returns: {
               "carrier": string,"donation_code": string,"error": string,"invoice_type": string,"tax_id": string
             }[]
+                           },
+"_order_points_earned":
+{ Args: { "p_order": string }; Returns: number
                            },
 "_pickup_due_from":
 { Args: { "p_from": string }; Returns: string
@@ -1047,6 +1107,9 @@ isOneToOne: false
 { Args: { "p_key": string }; Returns: {
               "masked_phone": string,"member_id": string,"member_name": string,"order_id": string,"order_number": string,"product_name": string,"qty": number
             }[]
+                           },
+"_refresh_member_tier":
+{ Args: { "p_member": string,"p_now"?: string,"p_reason": string }; Returns: boolean
                            },
 "_refund_order_points":
 { Args: { "p_order": string,"p_points": number,"p_reason": string }; Returns: undefined
@@ -1166,6 +1229,9 @@ isOneToOne: false
                            },
 "redeem_ticket":
 { Args: { "p_code": string,"p_commit"?: boolean }; Returns: Json
+                           },
+"refresh_member_tiers":
+{ Args: { "p_now"?: string }; Returns: number
                            },
 "register_return":
 { Args: { "p_lines": Json,"p_order": string,"p_reason": string,"p_request_key": string }; Returns: Json

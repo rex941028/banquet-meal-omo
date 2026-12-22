@@ -1,4 +1,5 @@
 import 'server-only';
+import { nextTier, tierRule, type MemberTier } from '@/lib/members/tiers';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   ProductReview,
@@ -303,6 +304,7 @@ function toPointEntry(r: Row): PointEntry {
     expiresAt: (r.expires_at as string | null) ?? null,
     remaining: (r.remaining as number | null) ?? null,
     sourceExpiresAt: (r.source_expires_at as string | null) ?? null,
+    multiplierPct: (r.multiplier_pct as number | null) ?? null,
   };
 }
 
@@ -1079,7 +1081,40 @@ export const supabaseRepo: Repo = {
       expiresAt: (r.expires_at as string | null) ?? null,
       remaining: (r.remaining as number | null) ?? null,
       sourceExpiresAt: (r.source_expires_at as string | null) ?? null,
+      multiplierPct: (r.multiplier_pct as number | null) ?? null,
     }));
+  },
+
+  async getMemberTier(memberId) {
+    // RLS: members read their own tier rows; admins read all.
+    const sb = await createServerSupabase();
+    const row = must(await sb.from('member_tiers').select('tier, spend').eq('member_id', memberId).maybeSingle()) as Row | null;
+    const changes = must(
+      await sb.from('member_tier_changes').select('*').eq('member_id', memberId).order('created_at', { ascending: false }).limit(20),
+    ) as Row[];
+    const spend = (row?.spend as number | undefined) ?? 0;
+    const rule = tierRule(((row?.tier as MemberTier | undefined) ?? 'regular'));
+    const next = nextTier(spend);
+    return {
+      tier: rule.tier,
+      label: rule.label,
+      multiplierPct: rule.multiplierPct,
+      spend,
+      next: next ? { tier: next.rule.tier, label: next.rule.label, multiplierPct: next.rule.multiplierPct, need: next.need } : null,
+      changes: changes.map((c) => ({
+        id: c.id as string,
+        fromTier: c.from_tier as MemberTier,
+        toTier: c.to_tier as MemberTier,
+        spend: c.spend as number,
+        reason: c.reason as string,
+        createdAt: c.created_at as string,
+      })),
+    };
+  },
+
+  async refreshMemberTiers(now = new Date()) {
+    // Cron only: the function is granted to the service role.
+    return must(await createServiceSupabase().rpc('refresh_member_tiers', { p_now: now.toISOString() })) as number;
   },
 
   async expirePoints() {

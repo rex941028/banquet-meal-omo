@@ -30,6 +30,7 @@ export default async function CheckoutPage() {
   ]);
   const offers = await repo.listAddonOffers();
   const coupons = member ? await repo.listMemberCoupons(member.id) : [];
+  const tier = member ? await repo.getMemberTier(member.id) : null;
   const now = new Date();
   const slotOptions = slots.map((s) => ({ id: s.id, label: formatSlot(s), full: slotState(s, now) !== 'open', left: Math.max(s.capacity - s.booked, 0) }));
   const lines: CheckoutLine[] = cart.flatMap((l) => {
@@ -78,7 +79,7 @@ export default async function CheckoutPage() {
           {hasOther ? <li>常溫禮盒與小物享 7 天鑑賞期；退貨或逾期未取時，會在 {REFUND_DAYS} 天內退款到你的轉帳帳戶。</li> : null}
         </ul>
       </Card>
-      <CheckoutForm lines={lines} signedIn={Boolean(member)} points={member?.points ?? 0} slots={slotOptions} coupons={coupons.filter((c) => c.status === 'available')} promotion={promo.applied}
+      <CheckoutForm lines={lines} signedIn={Boolean(member)} points={member?.points ?? 0} multiplierPct={tier?.multiplierPct ?? 100} slots={slotOptions} coupons={coupons.filter((c) => c.status === 'available')} promotion={promo.applied}
         giftShort={promo.giftShort}
         addons={offers.map((o) => ({ ...o, available: Math.max((products.find((p) => p.id === o.productId)?.available ?? 0) - (cart.find((l) => l.slug === o.slug)?.qty ?? 0), 0) }))}
       />

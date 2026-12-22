@@ -6,6 +6,7 @@ import { cn, formatDate, formatDateTime, formatTWD, maskPhone } from '@/lib/util
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/orders/status';
 import { NOTIFICATION_TEXT as NOTE } from '@/lib/notifications/delivery';
 import { nextExpiring, type OpenCredit } from '@/lib/points/rules';
+import { multiplierText } from '@/lib/members/tiers';
 import { signOut } from '@/app/actions/auth';
 import type { Order, OrderStatus, PointEntry } from '@/types/domain';
 import { Badge } from '@/components/ui/badge';
@@ -42,12 +43,13 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const { reorder, tab: tabParam } = await searchParams;
   const member = await requireRole(['customer', 'staff', 'admin'], '/account');
   const repo = getRepo();
-  const [orders, notes, coupons, entries, favorites] = await Promise.all([
+  const [orders, notes, coupons, entries, favorites, tier] = await Promise.all([
     repo.listMemberOrders(member.id),
     repo.listNotifications(member.id),
     repo.listMemberCoupons(member.id),
     repo.listPointEntries(member.id),
     repo.listFavorites(member.id),
+    repo.getMemberTier(member.id),
   ]);
   // Read the balance after the ledger call: it expires due credits first.
   const points = (await repo.getMember(member.id))?.points ?? member.points;
@@ -83,6 +85,17 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             {member.displayName ? `${member.displayName}，您好` : '您好'}・{maskPhone(member.phone)}
           </p>
           <h1 className="font-serif text-2xl">會員中心</h1>
+          {/* 21.1: tier, spend and what the next tier needs. */}
+          <Link href="/account/points#tier" className="mt-1 flex flex-col gap-0.5 text-[13px] opacity-95 hover:opacity-100">
+            <span>
+              <span className="mr-1.5 rounded-full bg-white px-2.5 py-0.5 text-[13px] font-bold text-primary">{tier.label}</span>
+              點數 {multiplierText(tier.multiplierPct)}
+            </span>
+            <span>
+              近 12 個月消費 {formatTWD(tier.spend)}
+              {tier.next ? `・再 ${formatTWD(tier.next.need)} 升${tier.next.label}` : '・已是最高等級'}
+            </span>
+          </Link>
         </div>
         <div className="flex flex-col gap-1 md:items-end">
           <p className="text-sm opacity-90">可用點數</p>
@@ -90,7 +103,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             {points}
             <span className="ml-1 text-base font-normal">點</span>
           </p>
-          <p className="text-[13px] opacity-90">{soon ? `${soon.points} 點將於 ${formatDate(soon.expiresAt)} 到期` : '1 點折 NT$1・每消費 NT$100 得 1 點'}</p>
+          <p className="text-[13px] opacity-90">{soon ? `${soon.points} 點將於 ${formatDate(soon.expiresAt)} 到期` : `1 點折 NT$1・每消費 NT$100 得 ${tier.multiplierPct / 100} 點`}</p>
         </div>
       </section>
 

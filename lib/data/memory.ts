@@ -25,6 +25,7 @@ import type {
   StockAdjustment,
   ProductReview,
   LotRecall,
+  TierChange,
   RecallOrderRow,
   RedemptionTicket,
 } from '@/types/domain';
@@ -50,7 +51,7 @@ import type {
   TicketLookup,
   IssueTicketResult,
 } from '@/types/contracts';
-import { computeQuote, PAYMENT_HOLD_MINUTES, pointsEarnedFor } from '@/lib/orders/pricing';
+import { computeQuote, PAYMENT_HOLD_MINUTES } from '@/lib/orders/pricing';
 import { isLabelComplete } from '@/lib/products/label';
 import { isOverdue, pickupDueFrom, reminderDue } from '@/lib/orders/pickup-deadline';
 import { dispositionAllowed, returnPointShare } from '@/lib/returns/rules';
@@ -71,6 +72,7 @@ import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import { normalizeTicketCode, ticketState } from '@/lib/wallet/wallet';
 import { authorLabel, canReview, checkReviewInput, HIDE_REASON_MAX_LENGTH, REPLY_MAX_LENGTH, REVIEW_ERROR } from '@/lib/reviews/rules';
 import { maskPhone } from '@/lib/utils';
+import { multiplierText, nextTier, tierFor, tierPointsFor, tierRule, tierSpend, type MemberTier } from '@/lib/members/tiers';
 import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo, StockAlertLogEntry } from './repo';
 import type { AnalyticsSource, TableStat } from '@/types/analytics';
 import { demoHistory } from '@/lib/analytics/demo-history';
@@ -143,6 +145,8 @@ interface Store {
   favorites: { memberId: string; productId: string; createdAt: string }[];
   restockRequests: { memberId: string; productId: string; createdAt: string }[];
   recalls: (LotRecall & { key: string; recalledBy: string })[];
+  memberTiers: Record<string, { tier: MemberTier; spend: number }>;
+  tierChanges: (TierChange & { memberId: string })[];
   tickets: (RedemptionTicket & { usedBy: string | null })[];
   traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
 }
@@ -179,6 +183,8 @@ function createStore(): Store {
     favorites: [],
     restockRequests: [],
     recalls: [],
+    memberTiers: {},
+    tierChanges: [],
     tickets: seedTickets().map((t) => ({ ...t, usedBy: null })),
     coupons: seedCoupons(),
     preorders: seedPreorders().map((c) => ({
@@ -631,7 +637,7 @@ function refundOverdue(s: Store, order: Order, now: Date): boolean {
     refundOrderPoints(s, order, moneyShare(order.pointsUsed, order.subtotal, value), `訂單 ${order.number} 逾期未取，退回常溫商品的折抵點數`, now);
     expireMember(s, order.memberId, now);
     const balance = s.members.find((m) => m.id === order.memberId)?.points ?? 0;
-    const claw = Math.min(moneyShare(pointsEarnedFor(order.total), order.subtotal, value), balance);
+    const claw = Math.min(moneyShare(orderPointsEarned(s, order.id), order.subtotal, value), balance);
     if (claw > 0) addPoints(s, order.memberId, -claw, `訂單 ${order.number} 逾期未取，扣回常溫商品的累積點數`, order.id, { kind: 'clawback', now });
   }
   return true;
@@ -748,6 +754,39 @@ function consumeOrderReservations(s: Store, orderId: string): void {
   s.reservations = s.reservations.filter((x) => x.orderId !== orderId);
 }
 
+/** 21.1: points an order actually earned (its earn entries), whatever tier it was paid at. Mirrors _order_points_earned. */
+function orderPointsEarned(s: Store, orderId: string): number {
+  return s.points.filter((p) => p.orderId === orderId && p.kind === 'earn').reduce((sum, p) => sum + p.delta, 0);
+}
+
+function memberTier(s: Store, memberId: string): { tier: MemberTier; spend: number } {
+  return s.memberTiers[memberId] ?? { tier: 'regular', spend: 0 };
+}
+
+/**
+ * 21.1: mirrors _refresh_member_tier. Re-works out the tier from source data, so a re-run changes
+ * nothing; a change is logged only when the tier actually moves. Returns whether it moved.
+ */
+function refreshTier(s: Store, memberId: string, reason: string, now: Date): boolean {
+  const spend = tierSpend(
+    s.orders
+      .filter((o) => o.memberId === memberId)
+      .map((o) => ({
+        total: o.total,
+        status: o.status,
+        pickedUpAt: o.pickedUpAt ?? null,
+        returnRefunds: s.refunds.filter((r) => r.orderId === o.id && r.source === 'return').reduce((sum, r) => sum + r.amount, 0),
+      })),
+    now,
+  );
+  const before = memberTier(s, memberId);
+  const rule = tierFor(spend);
+  s.memberTiers[memberId] = { tier: rule.tier, spend };
+  if (before.tier === rule.tier) return false;
+  s.tierChanges.unshift({ id: randomUUID(), memberId, fromTier: before.tier, toTier: rule.tier, spend, reason, createdAt: now.toISOString() });
+  return true;
+}
+
 function fulfillPaidOrder(s: Store, order: Order): void {
   order.expiresAt = null;
   const rule = pickupDueFrom(new Date());
@@ -758,7 +797,12 @@ function fulfillPaidOrder(s: Store, order: Order): void {
   order.status = 'ready_for_pickup';
   order.pickupToken = uniquePickupToken(s);
   if (order.memberId) {
-    addPoints(s, order.memberId, pointsEarnedFor(order.total), `訂單 ${order.number} 累點`, order.id);
+    // 21.1: earn at the member's current tier; the ledger keeps the multiplier.
+    const rule = tierRule(memberTier(s, order.memberId).tier);
+    const earned = tierPointsFor(order.total, rule.multiplierPct);
+    const note = rule.multiplierPct > 100 ? `（${rule.label} ${multiplierText(rule.multiplierPct)}）` : '';
+    addPoints(s, order.memberId, earned, `訂單 ${order.number} 累點${note}`, order.id);
+    if (earned > 0) s.points[0]!.multiplierPct = rule.multiplierPct;
     notify(s, {
       id: randomUUID(),
       memberId: order.memberId,
@@ -1271,6 +1315,28 @@ export const memoryRepo: Repo = {
         : { lastError: outcome.error, nextAttemptAt: next.nextAttemptAt.toISOString() });
     }
     return d.status;
+  },
+
+  async getMemberTier(memberId) {
+    const s = db();
+    const { tier, spend } = memberTier(s, memberId);
+    const rule = tierRule(tier);
+    const next = nextTier(spend);
+    return {
+      tier,
+      label: rule.label,
+      multiplierPct: rule.multiplierPct,
+      spend,
+      next: next ? { tier: next.rule.tier, label: next.rule.label, multiplierPct: next.rule.multiplierPct, need: next.need } : null,
+      changes: s.tierChanges
+        .filter((c) => c.memberId === memberId)
+        .map((c) => ({ id: c.id, fromTier: c.fromTier, toTier: c.toTier, spend: c.spend, reason: c.reason, createdAt: c.createdAt })),
+    };
+  },
+
+  async refreshMemberTiers(now = new Date()) {
+    const s = db();
+    return s.members.filter((m) => refreshTier(s, m.id, '每日重算（近 12 個月）', now)).length;
   },
 
   async previewLotRecall(lotNo) {
@@ -1840,6 +1906,7 @@ export const memoryRepo: Repo = {
     consumeOrderReservations(s, resolved.order.id);
     resolved.order.status = 'picked_up';
     resolved.order.pickedUpAt = new Date().toISOString();
+    if (resolved.order.memberId) refreshTier(s, resolved.order.memberId, `訂單 ${resolved.order.number} 取貨`, new Date());
     return { status: 'ok', order: clone(resolved.order) };
   },
 
@@ -1964,7 +2031,7 @@ export const memoryRepo: Repo = {
     const priceOf = (productId: string) => order.items.find((i) => i.productId === productId)?.unitPrice ?? 0;
     const share = returnPointShare({
       pointsUsed: order.pointsUsed,
-      pointsEarned: pointsEarnedFor(order.total),
+      pointsEarned: orderPointsEarned(s, order.id),
       subtotal: order.subtotal,
       returnedValueBefore: prior.flatMap((r) => r.items).reduce((sum, i) => sum + i.qty * priceOf(i.productId), 0),
       returnedValueNow: planned.reduce((sum, p) => sum + p.qty * p.unitPrice, 0),
@@ -2019,6 +2086,8 @@ export const memoryRepo: Repo = {
     });
     recordReturnRefund(s, order, id, now);
     if (order.items.every((i) => returnedQty(s, order.id, i.productId) >= i.qty)) order.status = 'returned';
+    // 21.1 AC-2: the refunded money leaves the tier spend, which may lower the tier.
+    if (order.memberId) refreshTier(s, order.memberId, `訂單 ${order.number} 退貨`, now);
     return { ok: true, alreadyProcessed: false, returnId: id };
   },
 

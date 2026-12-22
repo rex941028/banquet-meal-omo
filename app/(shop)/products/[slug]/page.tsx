@@ -13,6 +13,8 @@ import { AddToCart } from '@/components/features/catalog/add-to-cart';
 import { Card, CardTitle } from '@/components/ui/card';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { StockBadge } from '@/components/features/catalog/stock-badge';
+import { FavoriteButton } from '@/components/features/catalog/favorite-button';
+import { favoriteIdsForSession } from '@/lib/favorites/server';
 import { RelatedProducts } from '@/components/features/catalog/related-products';
 import { ProductReviews } from '@/components/features/reviews/product-reviews';
 import { relatedProducts } from '@/lib/recommend/related';
@@ -27,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ProductPage({ params }: Props) {
   const { slug } = await params;
-  const [product, cart, menu] = await Promise.all([getRepo().getProduct(slug), readCart(), getRepo().listProducts()]);
+  const [product, cart, menu, favoriteIds] = await Promise.all([getRepo().getProduct(slug), readCart(), getRepo().listProducts(), favoriteIdsForSession()]);
   if (!product || !product.isActive) notFound();
   const [coPurchases, reviews] = await Promise.all([coPurchasesFor(product.id), getRepo().listReviews({ productId: product.id })]);
   const related = relatedProducts(product, menu, coPurchases);
@@ -43,7 +45,10 @@ export default async function ProductPage({ params }: Props) {
       </div>
       <div className="flex flex-1 flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-[30px] leading-tight">{product.name}</h1>
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="text-[30px] leading-tight">{product.name}</h1>
+            <FavoriteButton productId={product.id} slug={product.slug} name={product.name} favorited={favoriteIds.has(product.id)} back={`/products/${product.slug}`} withLabel className="shrink-0 pt-1" />
+          </div>
           <p className="whitespace-pre-line text-[15px] text-muted">{product.description}</p>
           <p className="mt-1 flex items-baseline gap-2.5">
             <strong className="text-2xl text-primary-hover">{formatTWD(product.price)}</strong>

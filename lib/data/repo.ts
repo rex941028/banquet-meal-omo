@@ -22,6 +22,7 @@ import type {
   ProductWithStock,
   StockAdjustment,
   ProductReview,
+  FavoriteItem,
   RedemptionTicket,
 } from '@/types/domain';
 import type {
@@ -186,6 +187,12 @@ export interface Repo {
   redeemTicket(code: string, staffId: string, commit: boolean): Promise<TicketLookup>;
   /** Admins only. */
   issueTicket(input: IssueTicketInput): Promise<IssueTicketResult>;
+
+  // Favorites (3.2)
+  /** The member's saved products, newest first, including ones taken off sale. */
+  listFavorites(memberId: string): Promise<FavoriteItem[]>;
+  /** Saves (on) or removes a product. Saving needs a product on sale; removing always works. */
+  setFavorite(memberId: string, productId: string, on: boolean): Promise<{ ok: true } | { ok: false; message: string }>;
 
   // Reviews (21.3, 21.8)
   /** Newest first. Hidden reviews only with includeHidden (staff, or the author's own order). */

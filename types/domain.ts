@@ -431,3 +431,9 @@ export interface ChatTurn {
 }
 
 export type NewChatTurn = Omit<ChatTurn, 'id' | 'followedUpAt' | 'createdAt'>;
+
+/** 3.2 (#86): a product the member saved, with its current price and stock. Inactive products stay listed. */
+export interface FavoriteItem {
+  product: ProductWithStock;
+  favoritedAt: string;
+}

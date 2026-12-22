@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getRepo } from '@/lib/data';
 import { ProductGrid } from '@/components/features/catalog/product-card';
+import { favoriteIdsForSession } from '@/lib/favorites/server';
 import { EmptyState } from '@/components/common/empty-state';
 import { cn } from '@/lib/utils';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
@@ -42,7 +43,7 @@ function sameQuery(raw: Raw, canonical: string): boolean {
  */
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<Raw> }) {
   const raw = await searchParams;
-  const all = await getRepo().listProducts();
+  const [all, favoriteIds] = await Promise.all([getRepo().listProducts(), favoriteIdsForSession()]);
   const s = parseCatalogState(raw, all);
   const canonical = catalogUrl(s);
   if (!sameQuery(raw, canonical)) redirect(canonical);
@@ -227,7 +228,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       ) : null}
 
       {results.length ? (
-        <ProductGrid products={results} />
+        <ProductGrid products={results} favoriteIds={favoriteIds} back={canonical} />
       ) : narrowed ? (
         <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
           <p className="text-[17px] font-bold">

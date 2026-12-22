@@ -137,6 +137,7 @@ interface Store {
   giftSettings: { productId: string; minOrderQty: number; leadDays: number }[];
   giftRequests: (GiftRequest & { requestKey: string; productId: string; memberId: string | null })[];
   reviews: Omit<ProductReview, 'productSlug' | 'productName'>[];
+  favorites: { memberId: string; productId: string; createdAt: string }[];
   tickets: (RedemptionTicket & { usedBy: string | null })[];
   traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
 }
@@ -170,6 +171,7 @@ function createStore(): Store {
     giftRequests: [],
     traces: [],
     reviews: [],
+    favorites: [],
     tickets: seedTickets().map((t) => ({ ...t, usedBy: null })),
     coupons: seedCoupons(),
     preorders: seedPreorders().map((c) => ({
@@ -1213,6 +1215,32 @@ export const memoryRepo: Repo = {
         : { lastError: outcome.error, nextAttemptAt: next.nextAttemptAt.toISOString() });
     }
     return d.status;
+  },
+
+  async listFavorites(memberId) {
+    const s = db();
+    sweepExpired(s);
+    return s.favorites
+      .filter((f) => f.memberId === memberId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .flatMap((f) => {
+        const p = s.products.find((x) => x.id === f.productId);
+        return p ? [{ product: withStock(s, p), favoritedAt: f.createdAt }] : [];
+      });
+  },
+
+  async setFavorite(memberId, productId, on) {
+    const s = db();
+    const has = s.favorites.some((f) => f.memberId === memberId && f.productId === productId);
+    if (!on) {
+      s.favorites = s.favorites.filter((f) => !(f.memberId === memberId && f.productId === productId));
+      return { ok: true };
+    }
+    if (has) return { ok: true };
+    const p = s.products.find((x) => x.id === productId);
+    if (!p || !p.isActive) return { ok: false, message: '這項商品目前沒有販售，不能收藏' };
+    s.favorites.push({ memberId, productId, createdAt: new Date().toISOString() });
+    return { ok: true };
   },
 
   async listMemberTickets(memberId) {

@@ -109,6 +109,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"favorites": {
+                  Row: {
+                    "created_at": string,"member_id": string,"product_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"member_id": string,"product_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"member_id"?: string,"product_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "favorites_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "favorites_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"gift_box_settings": {
                   Row: {
                     "lead_days": number,"min_order_qty": number,"product_id": string,"updated_at": string
@@ -1016,6 +1042,11 @@ isOneToOne: false
                            },
 "issue_ticket":
 { Args: { "p": Json,"p_phone"?: string }; Returns: Json
+                           },
+"list_my_favorites":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "favorited_at": string,"product": Json
+            }[]
                            },
 "log_chat_turn":
 { Args: { "p_answer": string,"p_intent": string,"p_latency_ms": number,"p_member": string,"p_needs_followup": boolean,"p_question": string,"p_session": string,"p_tier": number }; Returns: string

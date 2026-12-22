@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { buttonClass } from '@/components/ui/button';
 import { SubmitButton } from '@/components/common/submit-button';
 import { Notice } from '@/components/ui/notice';
-import { IconBell, IconChevron, IconCoin, IconGift, IconTicket } from '@/components/common/icons';
+import { IconBell, IconChevron, IconCoin, IconGift, IconHeart, IconTicket } from '@/components/common/icons';
 
 export const metadata: Metadata = { title: '會員中心' };
 
@@ -42,11 +42,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const { reorder, tab: tabParam } = await searchParams;
   const member = await requireRole(['customer', 'staff', 'admin'], '/account');
   const repo = getRepo();
-  const [orders, notes, coupons, entries] = await Promise.all([
+  const [orders, notes, coupons, entries, favorites] = await Promise.all([
     repo.listMemberOrders(member.id),
     repo.listNotifications(member.id),
     repo.listMemberCoupons(member.id),
     repo.listPointEntries(member.id),
+    repo.listFavorites(member.id),
   ]);
   // Read the balance after the ledger call: it expires due credits first.
   const points = (await repo.getMember(member.id))?.points ?? member.points;
@@ -64,6 +65,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     { href: '/account/coupons', label: '我的優惠券', hint: couponCount ? `${couponCount} 張可用` : '目前沒有', icon: IconGift, badge: couponCount },
     { href: '/account/points', label: '點數紀錄', hint: `${points} 點`, icon: IconCoin, badge: 0 },
     { href: '/account/notifications', label: '通知', hint: notes.length ? `${notes.length} 則` : '目前沒有', icon: IconBell, badge: 0 },
+    { href: '/account/favorites', label: '我的收藏', hint: favorites.length ? `${favorites.length} 道菜` : '目前沒有', icon: IconHeart, badge: 0 },
   ];
 
   return (
@@ -94,9 +96,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
       {/* Shortcuts: one tap to each self-service page. */}
       <nav aria-label="會員功能">
-        <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {shortcuts.map((s) => (
-            <li key={s.href}>
+        <ul className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          {shortcuts.map((s, i) => (
+            <li key={s.href} className={shortcuts.length % 2 && i === shortcuts.length - 1 ? 'col-span-2 md:col-span-1' : undefined}>
               <Link
                 href={s.href}
                 aria-label={s.label}

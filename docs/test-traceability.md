@@ -79,6 +79,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[21.3][AC-1]` 已取貨（含取貨後退貨）的會員在訂單頁送出 1～5 星與文字，評價出現在商品頁與評價看板，平均星等更新；顯示遮罩後的名字 | #87 | `tests/unit/reviews.test.ts`、`supabase/tests/database/product-reviews.test.sql`、`tests/e2e/reviews.spec.ts` |
 | `[21.3][AC-2]` 沒買過、尚未取貨、或商品不在訂單中時拒絕並說明取貨後才能評價；不能繞過 submit_review 直接寫入 | #87 | `tests/unit/reviews.test.ts`、`supabase/tests/database/product-reviews.test.sql`、`tests/e2e/reviews.spec.ts` |
 | `[21.3][AC-3]` 同訂單同商品只保留一則（再送出就是修改）；超過 300 字或星等不在 1～5 拒絕；後台隱藏（21.8）後不顯示也不算平均，作者修改也不會解除隱藏；只有管理者能隱藏與回覆 | #87 | `tests/unit/reviews.test.ts`、`supabase/tests/database/product-reviews.test.sql`、`tests/e2e/reviews.spec.ts` |
+| `[3.2][AC-1]` 會員在商品卡或商品頁點收藏，「我的收藏」列出目前價格與庫存並可直接加入購物車；只看得到、改得到自己的清單 | #86 | `tests/unit/favorites.test.ts`、`supabase/tests/database/favorites.test.sql`、`tests/e2e/favorites.spec.ts` |
+| `[3.2][AC-2]` 訪客點收藏先導向登入，登入後回到原頁且已收藏；只接受站內路徑；訪客讀不到收藏清單 | #86 | `tests/unit/favorites.test.ts`、`supabase/tests/database/favorites.test.sql`、`tests/e2e/favorites.spec.ts` |
+| `[3.2][AC-3]` 收藏的商品售完標「已售完」、下架標「已下架」，都不能加入購物車但可移除；未上架商品不能新收藏 | #86 | `tests/unit/favorites.test.ts`、`supabase/tests/database/favorites.test.sql`、`tests/e2e/favorites.spec.ts` |
 | `[30.3][AC-1]` 門市可售量低於安全庫存（預設 3、0 為不提醒）或批號 30 天內到期時，後台列出商品、批號、剩餘量與到期日；只有管理者能改安全庫存 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql`、`tests/e2e/stock-alerts.spec.ts` |
 | `[30.3][AC-2]` 過期批號（台北日期隔天起）不計入可售量，標為已過期並建議報廢 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |
 | `[30.3][AC-3]` 每日排程重跑不重複通知，同一品項同一級別只記一次；沒有警示時顯示一切正常 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |

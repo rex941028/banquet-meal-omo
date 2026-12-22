@@ -718,6 +718,25 @@ export const supabaseRepo: Repo = {
     return must(res) as NotificationDelivery['status'] | 'not_found';
   },
 
+  async listFavorites() {
+    // list_my_favorites reads the signed-in member's own rows, including products taken off sale.
+    const sb = await createServerSupabase();
+    const rows = must(await sb.rpc('list_my_favorites')) as Row[];
+    const products = await withStock(sb, rows.map((r) => toProduct(r.product as Row)));
+    return products.map((product, i) => ({ product, favoritedAt: rows[i]!.favorited_at as string }));
+  },
+
+  async setFavorite(memberId, productId, on) {
+    // RLS keeps each member to their own rows and only lets them save products on sale.
+    const sb = await createServerSupabase();
+    if (!on) {
+      must(await sb.from('favorites').delete().eq('member_id', memberId).eq('product_id', productId));
+      return { ok: true };
+    }
+    const { error } = await sb.from('favorites').upsert({ member_id: memberId, product_id: productId }, { onConflict: 'member_id,product_id', ignoreDuplicates: true });
+    return error ? { ok: false, message: '這項商品目前沒有販售，不能收藏' } : { ok: true };
+  },
+
   async listMemberTickets(memberId) {
     // RLS limits the rows to the signed-in member (or staff).
     const sb = await createServerSupabase();

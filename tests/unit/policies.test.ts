@@ -30,7 +30,7 @@ describe('[US-11.1] privacy policy, terms and return policy', () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.order.termsVersion).toBe('2026-12-19');
-    expect(res.order.termsAcceptedAt).toBeTruthy();
+    expect(res.order.termsAcceptedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
     // A later policy version does not rewrite the old order.
     const again = await memoryRepo.getOrder(res.order.id);
     expect(again?.termsVersion).toBe('2026-12-19');

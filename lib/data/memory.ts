@@ -72,6 +72,7 @@ import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import { normalizeTicketCode, ticketState } from '@/lib/wallet/wallet';
 import { authorLabel, canReview, checkReviewInput, HIDE_REASON_MAX_LENGTH, REPLY_MAX_LENGTH, REVIEW_ERROR } from '@/lib/reviews/rules';
 import { maskPhone } from '@/lib/utils';
+import { makeReferralCode, normalizeReferralCode, REFERRAL_ERRORS, REFERRAL_POINTS } from '@/lib/members/referral';
 import { BIRTHDAY_CHANGES_ALLOWED, BIRTHDAY_GIFT_POINTS, taipeiYearMonth, validBirthday } from '@/lib/members/birthday';
 import { multiplierText, nextTier, tierFor, tierPointsFor, tierRule, tierSpend, type MemberTier } from '@/lib/members/tiers';
 import type { AdminOrderRow, LabelUpdate, PickupQueueItem, Repo, StockAlertLogEntry } from './repo';
@@ -150,6 +151,8 @@ interface Store {
   tierChanges: (TierChange & { memberId: string })[];
   birthdays: Record<string, { month: number; day: number; changesUsed: number }>;
   birthdayGifts: { memberId: string; year: number; createdAt: string }[];
+  referralCodes: Record<string, string>;
+  referrals: { refereeId: string; referrerId: string; status: 'pending' | 'rewarded' | 'void'; orderId: string | null; createdAt: string }[];
   tickets: (RedemptionTicket & { usedBy: string | null })[];
   traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
 }
@@ -190,6 +193,8 @@ function createStore(): Store {
     tierChanges: [],
     birthdays: {},
     birthdayGifts: [],
+    referralCodes: {},
+    referrals: [],
     tickets: seedTickets().map((t) => ({ ...t, usedBy: null })),
     coupons: seedCoupons(),
     preorders: seedPreorders().map((c) => ({
@@ -803,6 +808,38 @@ function grantBirthdayGift(s: Store, memberId: string, now: Date): boolean {
   return true;
 }
 
+/** 21.14: mirrors _referral_code_for. Each member gets one code, made on first use. */
+function referralCode(s: Store, memberId: string): string {
+  let code = s.referralCodes[memberId];
+  while (!code || Object.entries(s.referralCodes).some(([id, c]) => c === code && id !== memberId)) code = makeReferralCode();
+  s.referralCodes[memberId] = code;
+  return code;
+}
+
+/** 21.14: mirrors _reward_referral. The new member's first pickup rewards both sides once. */
+function rewardReferral(s: Store, order: Order, now: Date): void {
+  const r = s.referrals.find((x) => x.refereeId === order.memberId && x.status === 'pending');
+  if (!r) return;
+  r.status = 'rewarded';
+  r.orderId = order.id;
+  for (const memberId of [r.refereeId, r.referrerId]) {
+    addPoints(s, memberId, REFERRAL_POINTS, `推薦好禮（訂單 ${order.number} 取貨）`, null, { kind: 'referral', now });
+    notify(s, { id: randomUUID(), memberId, kind: 'referral_reward', orderId: null, createdAt: now.toISOString() });
+  }
+}
+
+/** 21.14: mirrors _void_referral. A return on the rewarding order takes both rewards back (up to the balance). */
+function voidReferral(s: Store, order: Order, now: Date): void {
+  const r = s.referrals.find((x) => x.orderId === order.id && x.status === 'rewarded');
+  if (!r) return;
+  r.status = 'void';
+  for (const memberId of [r.refereeId, r.referrerId]) {
+    expireMember(s, memberId, now);
+    const take = Math.min(REFERRAL_POINTS, s.members.find((m) => m.id === memberId)?.points ?? 0);
+    if (take > 0) addPoints(s, memberId, -take, `推薦訂單 ${order.number} 退貨，收回推薦點數`, null, { kind: 'clawback', now });
+  }
+}
+
 function fulfillPaidOrder(s: Store, order: Order): void {
   order.expiresAt = null;
   const rule = pickupDueFrom(new Date());
@@ -1331,6 +1368,30 @@ export const memoryRepo: Repo = {
         : { lastError: outcome.error, nextAttemptAt: next.nextAttemptAt.toISOString() });
     }
     return d.status;
+  },
+
+  async getReferral(memberId) {
+    const s = db();
+    const entered = s.referrals.find((r) => r.refereeId === memberId);
+    return {
+      code: referralCode(s, memberId),
+      canEnter: !entered && !s.orders.some((o) => o.memberId === memberId),
+      entered: entered ? { status: entered.status } : null,
+      friendsRewarded: s.referrals.filter((r) => r.referrerId === memberId && r.status === 'rewarded').length,
+    };
+  },
+
+  async applyReferralCode(memberId, code) {
+    const s = db();
+    const fail = (c: keyof typeof REFERRAL_ERRORS) => ({ ok: false as const, code: c, message: REFERRAL_ERRORS[c] });
+    const wanted = normalizeReferralCode(code);
+    const referrerId = Object.entries(s.referralCodes).find(([, c]) => c === wanted)?.[0];
+    if (!wanted || !referrerId) return fail('NOT_FOUND');
+    if (referrerId === memberId) return fail('SELF');
+    if (s.referrals.some((r) => r.refereeId === memberId)) return fail('ALREADY_USED');
+    if (s.orders.some((o) => o.memberId === memberId)) return fail('ALREADY_ORDERED');
+    s.referrals.push({ refereeId: memberId, referrerId, status: 'pending', orderId: null, createdAt: new Date().toISOString() });
+    return { ok: true as const };
   },
 
   async getBirthday(memberId) {
@@ -1950,6 +2011,7 @@ export const memoryRepo: Repo = {
     resolved.order.status = 'picked_up';
     resolved.order.pickedUpAt = new Date().toISOString();
     if (resolved.order.memberId) refreshTier(s, resolved.order.memberId, `訂單 ${resolved.order.number} 取貨`, new Date());
+    if (resolved.order.memberId) rewardReferral(s, resolved.order, new Date());
     return { status: 'ok', order: clone(resolved.order) };
   },
 
@@ -2131,6 +2193,7 @@ export const memoryRepo: Repo = {
     if (order.items.every((i) => returnedQty(s, order.id, i.productId) >= i.qty)) order.status = 'returned';
     // 21.1 AC-2: the refunded money leaves the tier spend, which may lower the tier.
     if (order.memberId) refreshTier(s, order.memberId, `訂單 ${order.number} 退貨`, now);
+    voidReferral(s, order, now);
     return { ok: true, alreadyProcessed: false, returnId: id };
   },
 

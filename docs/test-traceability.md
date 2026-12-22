@@ -35,6 +35,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[21.1][AC-1]` 近 12 個月實付達門檻，取貨完成時升等並記錄異動；之後的訂單依新倍率得點，點數帳本記錄倍率；會員中心顯示等級、升等差額與權益；會員只能讀自己的等級 | #90 | `tests/unit/member-tiers.test.ts`、`supabase/tests/database/member-tiers.test.sql`、`tests/e2e/member-tiers.spec.ts` |
 | `[21.1][AC-2]` 退貨退款從累積金額扣回、必要時降級並記錄；扣回點數依該訂單實際發放的點數（31.4） | #90 | `tests/unit/member-tiers.test.ts`、`supabase/tests/database/member-tiers.test.sql`、`tests/e2e/member-tiers.spec.ts` |
 | `[21.1][AC-3]` 每日排程重跑結果一致，不重複升降級、不另外發點；超過 12 個月的訂單只會被移出一次；會員不能自行改等級、寫異動或執行排程 | #90 | `tests/unit/member-tiers.test.ts`、`supabase/tests/database/member-tiers.test.sql` |
+| `[21.14][AC-1]` 每位會員有固定、好辨識的推薦碼；新會員首次下單前輸入朋友的碼，首筆訂單取貨後雙方各得 50 點並各收到一則通知；雙方與管理員看得到推薦紀錄 | #92 | `tests/unit/referral.test.ts`、`supabase/tests/database/referrals.test.sql`、`tests/e2e/referral.spec.ts` |
+| `[21.14][AC-2]` 輸入自己的碼、無效碼、第二組碼，或已經下過單，都被拒絕並說明原因；會員不能自行寫入推薦紀錄或查別人的碼 | #92 | `tests/unit/referral.test.ts`、`supabase/tests/database/referrals.test.sql`、`tests/e2e/referral.spec.ts` |
+| `[21.14][AC-3]` 首筆訂單取消不發點；之後的取貨只觸發一次；送點的訂單退貨時雙方點數收回、推薦作廢，之後不再發放 | #92 | `tests/unit/referral.test.ts`、`supabase/tests/database/referrals.test.sql` |
 | `[21.2][AC-1]` 票夾優惠券頁顯示折抵內容、門檻、期限、適用範圍與規則；後台發券每人一張 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
 | `[21.2][AC-2]` 過期、已用或不適用時顯示不可用原因 | #41 | `tests/unit/coupons.test.ts` |
 | `[21.2][AC-3]` 無券空狀態；看不到他人的券；門市人員不能發券 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |

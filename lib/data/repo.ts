@@ -1,3 +1,4 @@
+import type { ReferralError } from '@/lib/members/referral';
 import type {
   ChatTurn,
   Coupon,
@@ -25,6 +26,7 @@ import type {
   LotRecall,
   MemberTierStatus,
   BirthdayStatus,
+  ReferralStatus,
   LotRecallPreview,
   FavoriteItem,
   RedemptionTicket,
@@ -195,6 +197,12 @@ export interface Repo {
   redeemTicket(code: string, staffId: string, commit: boolean): Promise<TicketLookup>;
   /** Admins only. */
   issueTicket(input: IssueTicketInput): Promise<IssueTicketResult>;
+
+  // Referrals (21.14, #92).
+  /** The member's own code (made on first use) and the state of the code they entered. */
+  getReferral(memberId: string): Promise<ReferralStatus>;
+  /** A new member enters a friend's code before their first order. */
+  applyReferralCode(memberId: string, code: string): Promise<{ ok: true } | { ok: false; code: ReferralError; message: string }>;
 
   // Birthday gifts (US-04.5, #91).
   getBirthday(memberId: string): Promise<BirthdayStatus>;

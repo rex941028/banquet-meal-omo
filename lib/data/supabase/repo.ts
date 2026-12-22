@@ -1,5 +1,6 @@
 import 'server-only';
 import { nextTier, tierRule, type MemberTier } from '@/lib/members/tiers';
+import type { ReferralError } from '@/lib/members/referral';
 import { BIRTHDAY_CHANGES_ALLOWED, taipeiYearMonth } from '@/lib/members/birthday';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
@@ -1084,6 +1085,29 @@ export const supabaseRepo: Repo = {
       sourceExpiresAt: (r.source_expires_at as string | null) ?? null,
       multiplierPct: (r.multiplier_pct as number | null) ?? null,
     }));
+  },
+
+  async getReferral(memberId) {
+    // my_referral_code makes the signed-in member's code on first use; RLS covers the rest.
+    const sb = await createServerSupabase();
+    const code = must(await sb.rpc('my_referral_code')) as string;
+    const entered = must(await sb.from('referrals').select('status').eq('referee_id', memberId).maybeSingle()) as Row | null;
+    const ordered = must(await sb.from('orders').select('id').eq('member_id', memberId).limit(1)) as Row[];
+    const { count } = await sb.from('referrals').select('referee_id', { count: 'exact', head: true }).eq('referrer_id', memberId).eq('status', 'rewarded');
+    return {
+      code,
+      canEnter: !entered && ordered.length === 0,
+      entered: entered ? { status: entered.status as 'pending' | 'rewarded' | 'void' } : null,
+      friendsRewarded: count ?? 0,
+    };
+  },
+
+  async applyReferralCode(_memberId, code) {
+    // apply_referral_code acts on the signed-in member only.
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('apply_referral_code', { p_code: code })) as Row;
+    if (!r.ok) return { ok: false, code: r.code as ReferralError, message: r.message as string };
+    return { ok: true };
   },
 
   async getBirthday(memberId) {

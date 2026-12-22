@@ -285,7 +285,7 @@ export interface ProductReview {
 }
 
 /** earn/refund/adjust credits open an expiring balance; redeem/expire/clawback spend it. */
-export type PointKind = 'earn' | 'redeem' | 'refund' | 'expire' | 'clawback' | 'adjust' | 'birthday';
+export type PointKind = 'earn' | 'redeem' | 'refund' | 'expire' | 'clawback' | 'adjust' | 'birthday' | 'referral';
 
 export interface PointEntry {
   id: string;
@@ -308,7 +308,7 @@ export interface PointEntry {
 export interface Notification {
   id: string;
   memberId: string;
-  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue' | 'points_expiring' | 'back_in_stock' | 'lot_recall' | 'birthday_gift';
+  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue' | 'points_expiring' | 'back_in_stock' | 'lot_recall' | 'birthday_gift' | 'referral_reward';
   orderId: string | null;
   /** points_expiring only: the credit the reminder is about. */
   pointEntryId?: string | null;
@@ -507,4 +507,14 @@ export interface BirthdayStatus {
   changesLeft: number;
   /** The gift was already given this (Taipei) year. */
   giftedThisYear: boolean;
+}
+
+/** 21.14 (#92): the member's own code, and the code they entered as a new member. */
+export interface ReferralStatus {
+  code: string;
+  /** True while the member has never ordered and has not entered a code. */
+  canEnter: boolean;
+  entered: { status: 'pending' | 'rewarded' | 'void' } | null;
+  /** Friends whose first pickup rewarded this member. */
+  friendsRewarded: number;
 }

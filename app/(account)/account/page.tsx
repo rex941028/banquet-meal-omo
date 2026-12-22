@@ -9,6 +9,8 @@ import { nextExpiring, type OpenCredit } from '@/lib/points/rules';
 import { multiplierText } from '@/lib/members/tiers';
 import { saveBirthday } from '@/app/actions/birthday';
 import { BIRTHDAY_CHANGES_ALLOWED, BIRTHDAY_GIFT_POINTS } from '@/lib/members/birthday';
+import { applyReferral } from '@/app/actions/referral';
+import { REFERRAL_POINTS } from '@/lib/members/referral';
 
 import { signOut } from '@/app/actions/auth';
 import type { Order, OrderStatus, PointEntry } from '@/types/domain';
@@ -16,7 +18,7 @@ import { Badge } from '@/components/ui/badge';
 import { buttonClass } from '@/components/ui/button';
 import { SubmitButton } from '@/components/common/submit-button';
 import { Card } from '@/components/ui/card';
-import { Label, Select } from '@/components/ui/field';
+import { Input, Label, Select } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
 import { IconBell, IconChevron, IconCoin, IconGift, IconHeart, IconTicket } from '@/components/common/icons';
 
@@ -44,11 +46,11 @@ function nextStep(o: Order): { text: string; href: string; cta: string } | null 
   return null;
 }
 
-export default async function AccountPage({ searchParams }: { searchParams: Promise<{ reorder?: string; tab?: string; birthday?: string }> }) {
-  const { reorder, tab: tabParam, birthday: birthdayMsg } = await searchParams;
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ reorder?: string; tab?: string; birthday?: string; referral?: string }> }) {
+  const { reorder, tab: tabParam, birthday: birthdayMsg, referral: referralMsg } = await searchParams;
   const member = await requireRole(['customer', 'staff', 'admin'], '/account');
   const repo = getRepo();
-  const [orders, notes, coupons, entries, favorites, tier, birthday] = await Promise.all([
+  const [orders, notes, coupons, entries, favorites, tier, birthday, referral] = await Promise.all([
     repo.listMemberOrders(member.id),
     repo.listNotifications(member.id),
     repo.listMemberCoupons(member.id),
@@ -56,6 +58,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     repo.listFavorites(member.id),
     repo.getMemberTier(member.id),
     repo.getBirthday(member.id),
+    repo.getReferral(member.id),
   ]);
   // Read the balance after the ledger call: it expires due credits first.
   const points = (await repo.getMember(member.id))?.points ?? member.points;
@@ -306,6 +309,50 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             </form>
           ) : (
             <p className="text-sm text-muted">生日修改次數已用完，如需更正請洽門市。</p>
+          )}
+        </Card>
+      </section>
+
+      {/* 21.14: referral code. */}
+      <section id="referral" aria-labelledby="referral-title" className="scroll-mt-20">
+        <Card className="gap-3">
+          <div className="flex flex-col gap-0.5">
+            <h2 id="referral-title" className="text-[17px] font-bold">
+              推薦好友
+            </h2>
+            <p className="text-sm text-muted">
+              朋友第一次下單前輸入你的推薦碼，第一筆訂單取貨後，你們各得 {REFERRAL_POINTS} 點。訂單取消不發點，退貨會收回。
+            </p>
+          </div>
+          {referralMsg === 'ok' ? <Notice tone="success">已登記推薦碼，第一筆訂單取貨後你和朋友各得 {REFERRAL_POINTS} 點。</Notice> : null}
+          {referralMsg && referralMsg !== 'ok' ? <Notice tone="danger">{referralMsg}</Notice> : null}
+          <p className="text-[15px]">
+            你的推薦碼：
+            <strong data-testid="referral-code" className="font-mono text-lg tracking-widest">
+              {referral.code}
+            </strong>
+          </p>
+          {referral.friendsRewarded > 0 ? <p className="text-sm text-muted">已有 {referral.friendsRewarded} 位朋友完成首購。</p> : null}
+          {referral.entered ? (
+            <p className="text-sm text-muted">
+              {referral.entered.status === 'pending'
+                ? '你已輸入朋友的推薦碼，第一筆訂單取貨後就會送點數。'
+                : referral.entered.status === 'rewarded'
+                  ? '推薦點數已送出。'
+                  : '推薦訂單已退貨，推薦點數已收回。'}
+            </p>
+          ) : referral.canEnter ? (
+            <form action={applyReferral} className="flex flex-wrap items-end gap-2">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="referral-input">朋友的推薦碼</Label>
+                <Input id="referral-input" name="code" required maxLength={20} autoComplete="off" placeholder="例如 R7KQ2MX" className="w-40 uppercase" />
+              </div>
+              <SubmitButton variant="secondary" pendingText="送出中…">
+                送出推薦碼
+              </SubmitButton>
+            </form>
+          ) : (
+            <p className="text-sm text-muted">推薦碼要在第一次下單前輸入。</p>
           )}
         </Card>
       </section>

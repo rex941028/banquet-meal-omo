@@ -182,6 +182,8 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
 生日禮（US-04.5，暫定 100 點待會館確認）：會員在會員中心填月、日（`set_my_birthday`，之後只能再改一次，不存在的日期被拒），存在 `member_birthdays`（會員只能讀自己的，不能直接改）。`birthday_gifts` 以 `(member_id, gift_year)` 唯一，保證每人每年（台北時間）只發一次；`_grant_birthday_gift` 在生日月份新增一列、以 `point_ledger.kind = 'birthday'` 入點（一般 12 個月到期）並建立 `birthday_gift` 通知。每日排程 `grant_birthday_gifts`（只給 service role）發當月壽星，所以多數人在 1 日拿到；在生日月才填的人儲存時當下補發；改生日不會讓同一年再拿一次。規則同時寫在 `lib/members/birthday.ts` 與 SQL。
 
+推薦碼（21.14，暫定雙方各 50 點待會館確認）：每位會員一組 `R`＋6 碼（排除 0/O/1/I），第一次看時由 `_referral_code_for` 產生並存在 `referral_codes`（會員只能讀自己的）。新會員在第一次下單前用 `apply_referral_code` 輸入朋友的碼（不分大小寫、忽略空白），自己的碼、查無、已輸入過、已下過單都會被拒並回傳原因；`referrals` 以被推薦人為主鍵，所以每人只會觸發一次，只能透過函式寫入，雙方與管理員可讀。被推薦人第一張訂單變成 `picked_up` 時觸發 `_reward_referral`：狀態 `pending → rewarded`、記下訂單，雙方各以 `point_ledger.kind = 'referral'` 入 50 點並建立 `referral_reward` 通知；取消的訂單不會取貨，所以不發點。送點的那張訂單登錄退貨時 `_void_referral` 把推薦改成 `void`，雙方各扣回 50 點（不超過餘額），之後不再發放。規則同時寫在 `lib/members/referral.ts` 與 SQL。
+
 取貨期限（對照業界與消保法調整，見 `docs/policy-research.md`）：確認入帳後到第 5 天（台北時間）結束前取貨，期限前一天提醒。逾期時冷凍品報廢、不退款（消保法第 19 條合理例外，結帳頁與商品頁事先告知）；常溫禮盒與小物回到可售庫存，依實付比例建立退款紀錄，並依比例退回折抵點數、扣回累積點數。規則同時寫在 `lib/orders/pickup-deadline.ts`、`lib/refunds/rules.ts` 與 SQL，要一起改。
 
 退款（消保法第 19 條之 2）：每筆退貨、每筆逾期的常溫品都會在 `order_refunds` 建立 15 天後到期的退款紀錄，金額＝實付金額 ×（退回商品金額 ÷ 小計），累計計算、無條件捨去，全退時剛好等於實付。退款由門市人工轉帳，在「待退款」頁按「已退款」（`mark_refund_paid`）。會員可在訂單頁看到自己的退款進度。

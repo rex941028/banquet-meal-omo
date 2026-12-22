@@ -873,6 +873,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"referral_codes": {
+                  Row: {
+                    "code": string,"created_at": string,"member_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"created_at"?: string,"member_id": string
+                  }
+                  Update: {
+                    "code"?: string,"created_at"?: string,"member_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "referral_codes_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: true
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"referrals": {
+                  Row: {
+                    "created_at": string,"order_id": string | null,"referee_id": string,"referrer_id": string,"rewarded_at": string | null,"status": string,"voided_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"order_id"?: string | null,"referee_id": string,"referrer_id": string,"rewarded_at"?: string | null,"status"?: string,"voided_at"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"order_id"?: string | null,"referee_id"?: string,"referrer_id"?: string,"rewarded_at"?: string | null,"status"?: string,"voided_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "referrals_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "referrals_referee_id_fkey"
+      columns: ["referee_id"]
+isOneToOne: true
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "referrals_referrer_id_fkey"
+      columns: ["referrer_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"restock_requests": {
                   Row: {
                     "created_at": string,"member_id": string,"product_id": string
@@ -1151,6 +1203,9 @@ isOneToOne: false
               "masked_phone": string,"member_id": string,"member_name": string,"order_id": string,"order_number": string,"product_name": string,"qty": number
             }[]
                            },
+"_referral_code_for":
+{ Args: { "p_member": string }; Returns: string
+                           },
 "_refresh_member_tier":
 { Args: { "p_member": string,"p_now"?: string,"p_reason": string }; Returns: boolean
                            },
@@ -1182,6 +1237,9 @@ isOneToOne: false
                            },
 "adjust_stock":
 { Args: { "p_delta": number,"p_lot": string,"p_reason": string }; Returns: Json
+                           },
+"apply_referral_code":
+{ Args: { "p_code": string }; Returns: Json
                            },
 "cancel_order":
 { Args: { "p_order": string }; Returns: Json
@@ -1237,6 +1295,9 @@ isOneToOne: false
                            },
 "moderate_review":
 { Args: { "p_hidden": boolean,"p_id": string,"p_reason"?: string,"p_reply"?: string }; Returns: Json
+                           },
+"my_referral_code":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "notify_restocked":
 { Args: Record<PropertyKey, never>; Returns: number

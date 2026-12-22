@@ -159,6 +159,7 @@ interface Store {
   birthdayGifts: { memberId: string; year: number; createdAt: string }[];
   referralCodes: Record<string, string>;
   auditLog: AuditRecord[];
+  inboxReads: Record<string, string[]>;
   referrals: { refereeId: string; referrerId: string; status: 'pending' | 'rewarded' | 'void'; orderId: string | null; createdAt: string }[];
   tickets: (RedemptionTicket & { usedBy: string | null })[];
   traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
@@ -202,6 +203,7 @@ function createStore(): Store {
     birthdayGifts: [],
     referralCodes: {},
     auditLog: [],
+    inboxReads: {},
     referrals: [],
     tickets: seedTickets().map((t) => ({ ...t, usedBy: null })),
     coupons: seedCoupons(),
@@ -1412,6 +1414,15 @@ export const memoryRepo: Repo = {
         : { lastError: outcome.error, nextAttemptAt: next.nextAttemptAt.toISOString() });
     }
     return d.status;
+  },
+
+  async listInboxReads(staffId) {
+    return [...(db().inboxReads[staffId] ?? [])];
+  },
+
+  async markInboxRead(staffId, keys) {
+    const s = db();
+    s.inboxReads[staffId] = [...new Set([...(s.inboxReads[staffId] ?? []), ...keys.filter((k) => k.length > 0 && k.length <= 120)])];
   },
 
   async listStaff() {

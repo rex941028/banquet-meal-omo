@@ -50,6 +50,10 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-14.4][AC-2]` 停用後對方下一次請求即被登出、不能再登入（手機與 LINE），名單顯示「已停用」，變更寫入操作紀錄；可重新啟用 | #138 | `tests/unit/staff-accounts.test.ts`、`supabase/tests/database/staff-accounts.test.sql`、`tests/e2e/staff-accounts.spec.ts` |
 | `[US-14.4][AC-3]` 不能停用自己，也不能降級或停用最後一位管理者；還有其他管理者時才可以 | #138 | `tests/unit/staff-accounts.test.ts`、`supabase/tests/database/staff-accounts.test.sql`、`tests/e2e/staff-accounts.spec.ts` |
 | `[US-14.4][AC-4]` 手機格式錯誤或已是員工時顯示錯誤，不建立重複帳號 | #138 | `tests/unit/staff-accounts.test.ts`、`supabase/tests/database/staff-accounts.test.sql`、`tests/e2e/staff-accounts.spec.ts` |
+| `[US-14.3][AC-1]` 待確認轉帳、低庫存、7 天內到期或已過期批號、客服轉真人、14 天內新評價列進通知，標類型、連到處理頁、新的在上；庫存狀態改變（低 → 無）會再次未讀 | #137 | `tests/unit/admin-inbox.test.ts` |
+| `[US-14.3][AC-2]` 未讀為 0 時鈴鐺不顯示數字 | #137 | `tests/unit/admin-inbox.test.ts`、`tests/e2e/admin-inbox.spec.ts` |
+| `[US-14.3][AC-3]` 未讀超過 99 顯示「99+」 | #137 | `tests/unit/admin-inbox.test.ts` |
+| `[US-14.3][AC-4]` 點開某則或「全部標為已讀」後未讀數減少，只影響這位員工自己；別人不能替他標已讀、看不到他的已讀 | #137 | `tests/unit/admin-inbox.test.ts`、`supabase/tests/database/admin-inbox-reads.test.sql`、`tests/e2e/admin-inbox.spec.ts` |
 | `[21.2][AC-1]` 票夾優惠券頁顯示折抵內容、門檻、期限、適用範圍與規則；後台發券每人一張 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
 | `[21.2][AC-2]` 過期、已用或不適用時顯示不可用原因 | #41 | `tests/unit/coupons.test.ts` |
 | `[21.2][AC-3]` 無券空狀態；看不到他人的券；門市人員不能發券 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |

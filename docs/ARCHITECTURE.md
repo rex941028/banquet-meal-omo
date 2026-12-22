@@ -190,6 +190,8 @@ LINE 登入（1.5）：登入頁的「使用 LINE 登入」連到 `/auth/line`�
 
 員工與權限（補充 US-14.4）：角色多了 `viewer`（報表檢視），`members.disabled_at` 記停用。`current_role_name()` 對停用帳號回 null，所以 `is_staff()`／`is_admin()` 與所有 RLS 在對方下一次請求就失效；`getSession()` 也把停用帳號當成未登入，手機驗證與 LINE 登入都會拒絕，Supabase 模式另外用 service role 對該 Auth 使用者設 ban。後台 `/admin/staff` 用 `admin_add_staff`、`admin_set_staff_role`、`admin_set_staff_disabled`（只給管理者；不能停用自己、不能降級或停用最後一位管理者，以 advisory lock 排隊）；新手機由 service role 先建 Auth 使用者。角色與停用變更都由 trigger 寫進操作紀錄。報表檢視可進後台 layout，但 `middleware.ts` 把路徑帶給 layout，只放行 `/admin/analytics` 底下；報表資料由伺服器以 service role 讀取（他在資料庫沒有讀取全部訂單的權限）。規則在 `lib/staff/rules.ts`、`memory.ts` 與 SQL。
 
+後台通知（補充 US-14.3）：通知清單不另存，每次由 `lib/inbox/build.ts` 從當下待處理的事組出來（待確認轉帳、低庫存／無庫存、7 天內到期或已過期批號、客服轉真人未跟進、14 天內未隱藏的新評價），每則有穩定的 key（例如 `transfer:<訂單>`、`low:<商品>:<等級>`，等級改變就是新的一則）。只把「誰讀過哪個 key」存在 `admin_inbox_reads`（RLS：只能讀寫自己的、要是員工），所以一個人讀了不會影響別人。後台頁首的「通知」顯示未讀數（0 不顯示、超過 99 顯示 99+），`/admin/inbox` 點一則會標已讀並導到處理頁，也可全部標為已讀。
+
 取貨期限（對照業界與消保法調整，見 `docs/policy-research.md`）：確認入帳後到第 5 天（台北時間）結束前取貨，期限前一天提醒。逾期時冷凍品報廢、不退款（消保法第 19 條合理例外，結帳頁與商品頁事先告知）；常溫禮盒與小物回到可售庫存，依實付比例建立退款紀錄，並依比例退回折抵點數、扣回累積點數。規則同時寫在 `lib/orders/pickup-deadline.ts`、`lib/refunds/rules.ts` 與 SQL，要一起改。
 
 退款（消保法第 19 條之 2）：每筆退貨、每筆逾期的常溫品都會在 `order_refunds` 建立 15 天後到期的退款紀錄，金額＝實付金額 ×（退回商品金額 ÷ 小計），累計計算、無條件捨去，全退時剛好等於實付。退款由門市人工轉帳，在「待退款」頁按「已退款」（`mark_refund_paid`）。會員可在訂單頁看到自己的退款進度。

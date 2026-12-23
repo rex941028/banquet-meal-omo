@@ -120,7 +120,7 @@ export const FAQ: FaqItem[] = [
   {
     "category": "聯絡",
     "q": "怎麼找真人客服？",
-    "a": "請加 LINE 官方帳號 @609gshdb：https://line.me/R/ti/p/@609gshdb"
+    "a": "請加 LINE 官方帳號 @喜宴好味（示意）。目前是展示用的示意，官方帳號還沒開通，點連結只會看到說明畫面。"
   }
 ];
 

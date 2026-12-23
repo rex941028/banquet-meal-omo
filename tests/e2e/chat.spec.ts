@@ -11,7 +11,12 @@ test('[22.5][AC-1] 小約 opens from any storefront page and answers from the FA
   await expect(chat.getByText('不提供宅配')).toBeVisible();
   await chat.getByLabel('輸入問題').fill('我要找真人');
   await chat.getByRole('button', { name: '送出' }).click();
-  await expect(chat.getByRole('link', { name: 'LINE @609gshdb' })).toHaveAttribute('href', 'https://line.me/R/ti/p/@609gshdb');
+  // 喜宴好味 has no LINE account yet: the hand-off link opens the on-site mock screen, never line.me.
+  const line = chat.getByRole('link', { name: 'LINE @喜宴好味（示意）' });
+  await expect(line).toHaveAttribute('href', '/line-demo');
+  await line.click();
+  await expect(page).toHaveURL(/\/line-demo$/);
+  await expect(page.getByRole('note')).toContainText('這是示意畫面');
 });
 
 test('[22.5][AC-2] the chat button stays out of the checkout flow', async ({ page }) => {

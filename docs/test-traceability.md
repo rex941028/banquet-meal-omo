@@ -58,6 +58,10 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-14.2][AC-2]` 該步元素不在頁面（例如購物車是空的、沒有待確認轉帳）時改成置中說明，可以繼續下一步 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
 | `[US-14.2][AC-3]` 跳出或關閉分頁後再開導覽，可從上次的步驟繼續，也可重新開始；壞掉的紀錄會被忽略 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
 | `[US-14.2][AC-4]` 375px 時說明框不超出畫面、不擋住「下一步」，沒有水平捲動 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
+| `[US-12.6][AC-1]` 菜單卡片「標語・菜名」拆成小字標語（沒有標語時顯示分類）與粗體菜名；同一列等高；最多一個角標（已售完／只剩 N 份／年菜預購／熱銷）；份量標籤；電腦版按鈕寫「加入」 | #147 | `tests/unit/product-card.test.ts`、`tests/e2e/product-card.spec.ts` |
+| `[US-12.6][AC-2]` 菜名超過兩行截斷加「…」，完整名稱在 aria-label 與商品頁 | #147 | `tests/e2e/product-card.spec.ts` |
+| `[US-12.6][AC-3]` 已售完顯示角標「已售完」，加入按鈕停用，螢幕閱讀器讀到「已售完，暫時不能加入購物車」 | #147 | `tests/unit/product-card.test.ts`、`tests/e2e/product-card.spec.ts`、`tests/e2e/ac-shop.spec.ts` |
+| `[US-12.6][AC-4]` 沒有照片或照片載入失敗時，用品牌磚紅底加菜名的替代圖，放在同樣 4:3 框內不跳動 | #147 | `tests/unit/product-card.test.ts`、`tests/e2e/product-card.spec.ts` |
 | `[21.2][AC-1]` 票夾優惠券頁顯示折抵內容、門檻、期限、適用範圍與規則；後台發券每人一張 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
 | `[21.2][AC-2]` 過期、已用或不適用時顯示不可用原因 | #41 | `tests/unit/coupons.test.ts` |
 | `[21.2][AC-3]` 無券空狀態；看不到他人的券；門市人員不能發券 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |

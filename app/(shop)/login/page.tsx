@@ -8,21 +8,23 @@ import { Notice } from '@/components/ui/notice';
 import { OtpForm } from '@/components/features/account/otp-form';
 import { DEMO_MEMBERS } from '@/lib/data/seed';
 import { BrandPhoto } from '@/components/common/brand-photo';
+import { hasPendingLine, lineLoginAvailable } from '@/lib/auth/line';
+import { LINE_FAILURE_TEXT, isLineFailure } from '@/lib/auth/line-text';
 
 export const metadata: Metadata = { title: '登入' };
 
-const ROLE_LABEL = { customer: '會員', staff: '門市人員', admin: '管理者' } as const;
 
-/** Only same-site relative paths are allowed as a post-login destination. */
-function safeNext(next: string | undefined): string {
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/account';
-}
+import { safeNext } from '@/lib/auth/line-rules';
+import { ROLE_LABEL } from '@/lib/staff/rules';
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; denied?: string }> }) {
-  const { next, denied } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; denied?: string; line?: string; line_error?: string }> }) {
+  const { next, denied, line_error: lineError } = await searchParams;
   const member = await getSession();
   const target = safeNext(next);
   if (member && !denied) redirect(target);
+  // 1.5 (#93) AC-2: LINE said who this is, but no member is bound yet; the phone check binds it.
+  const bindingLine = !member && (await hasPendingLine());
+  const showLine = lineLoginAvailable() && !bindingLine;
 
   return (
     <div className="mx-auto grid w-full max-w-md gap-6 md:max-w-4xl md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:items-start">
@@ -34,7 +36,29 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           {member ? `目前登入的是${ROLE_LABEL[member.role]}帳號，請改用有權限的帳號登入。` : '請先登入。'}
         </Notice>
       ) : null}
+      {isLineFailure(lineError) ? (
+        <Notice tone="danger" title="沒有登入">
+          {LINE_FAILURE_TEXT[lineError]}
+        </Notice>
+      ) : null}
+      {bindingLine ? (
+        <Notice tone="success" title="LINE 授權成功，還差一步">
+          第一次用 LINE 登入，請驗證手機號碼完成綁定。已經是會員的話會綁到原本的帳號，點數與訂單都沿用，不會多一個帳號。
+        </Notice>
+      ) : null}
       <Card>
+        {showLine ? (
+          <>
+            {/* A plain link: the route handler sets the state cookie and leaves for LINE. */}
+            <a
+              href={`/auth/line?next=${encodeURIComponent(target)}`}
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#06C755] px-5 text-base font-bold text-white hover:bg-[#05b14c]"
+            >
+              使用 LINE 登入
+            </a>
+            <p className="text-center text-sm text-muted">或用手機號碼</p>
+          </>
+        ) : null}
         <p className="text-sm text-muted">線上與門市消費都累積到同一個點數帳戶。</p>
         <OtpForm next={target} demo={isDemo()} />
         <p className="text-[13px] leading-5 text-muted" data-testid="privacy-notice">

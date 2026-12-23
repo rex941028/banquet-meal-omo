@@ -1,7 +1,8 @@
 // Domain types shared by every package. Money is always integer TWD.
 import type { InvoiceInfo } from '@/lib/orders/invoice';
 
-export type Role = 'customer' | 'staff' | 'admin';
+/** 補充 US-14.4: viewer (報表檢視) only reads the reports. */
+export type Role = 'customer' | 'staff' | 'admin' | 'viewer';
 /** Orders are paid by bank transfer and confirmed by staff (spec 31.2, 32.3). */
 export type PaymentMethod = 'transfer';
 export type LocationType = 'warehouse' | 'store';
@@ -135,6 +136,8 @@ export interface Member {
   points: number;
   /** 4.1: set once the member links LINE; LINE messages go here. */
   lineUserId?: string | null;
+  /** 補充 US-14.4: a disabled staff account counts as signed out. */
+  disabledAt?: string | null;
 }
 
 export interface OrderItem {
@@ -285,7 +288,7 @@ export interface ProductReview {
 }
 
 /** earn/refund/adjust credits open an expiring balance; redeem/expire/clawback spend it. */
-export type PointKind = 'earn' | 'redeem' | 'refund' | 'expire' | 'clawback' | 'adjust';
+export type PointKind = 'earn' | 'redeem' | 'refund' | 'expire' | 'clawback' | 'adjust' | 'birthday' | 'referral';
 
 export interface PointEntry {
   id: string;
@@ -308,7 +311,7 @@ export interface PointEntry {
 export interface Notification {
   id: string;
   memberId: string;
-  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue' | 'points_expiring' | 'back_in_stock' | 'lot_recall';
+  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue' | 'points_expiring' | 'back_in_stock' | 'lot_recall' | 'birthday_gift' | 'referral_reward';
   orderId: string | null;
   /** points_expiring only: the credit the reminder is about. */
   pointEntryId?: string | null;
@@ -497,4 +500,53 @@ export interface TierChange {
   spend: number;
   reason: string;
   createdAt: string;
+}
+
+/** US-04.5 (#91): the member's birthday and this year's gift. */
+export interface BirthdayStatus {
+  month: number | null;
+  day: number | null;
+  /** Changes still allowed after the first entry. */
+  changesLeft: number;
+  /** The gift was already given this (Taipei) year. */
+  giftedThisYear: boolean;
+}
+
+/** 21.14 (#92): the member's own code, and the code they entered as a new member. */
+export interface ReferralStatus {
+  code: string;
+  /** True while the member has never ordered and has not entered a code. */
+  canEnter: boolean;
+  entered: { status: 'pending' | 'rewarded' | 'void' } | null;
+  /** Friends whose first pickup rewarded this member. */
+  friendsRewarded: number;
+}
+
+/** 補充 US-14.1 (#135): one back-office action, written by the database and never changed. */
+export type AuditAction = 'payment_confirmed' | 'pickup_redeemed' | 'refund_paid' | 'price_changed' | 'lot_created' | 'stock_adjusted' | 'role_changed';
+export interface AuditEntry {
+  id: string;
+  createdAt: string;
+  actorId: string;
+  actorName: string;
+  action: AuditAction;
+  targetType: 'order' | 'refund' | 'product' | 'lot' | 'member';
+  targetId: string;
+  /** What staff recognise: order number, product slug, lot number or phone. */
+  targetLabel: string;
+  amount: number | null;
+  before: string | null;
+  after: string | null;
+  needsReview: boolean;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+}
+
+/** 補充 US-14.4 (#138): one row of the staff list. */
+export interface StaffMember {
+  id: string;
+  phone: string;
+  displayName: string;
+  role: Exclude<Role, 'customer'>;
+  disabledAt: string | null;
 }

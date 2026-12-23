@@ -107,7 +107,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[22.2][AC-1]` `[22.2][AC-2]` 價格、份量、加熱、過敏原、庫存直接取自商品資料 | Epic 22 | `tests/unit/chat.test.ts` |
 | `[22.2][AC-3]` 只查本人訂單，不承認他人訂單存在 | Epic 22 | `tests/unit/chat.test.ts` |
 | `[22.2][AC-4]` 轉帳截圖文字對到本人待轉帳訂單，不改訂單狀態 | Epic 22 | `tests/unit/chat.test.ts` |
-| `[22.3][AC-1]` `[22.3][AC-2]` 客訴、要求真人、連續答不出來時轉真人並標記待跟進；只有門市能結案 | Epic 22 | `tests/unit/chat.test.ts`、`supabase/tests/database/chat.test.sql` |
+| `[22.3][AC-1]` `[22.3][AC-2]` `[22.3][AC-3]` 要求真人顯示 LINE 與營業時間；退款、損壞、客訴、大量訂購、議價直接轉真人；連續答不出來轉真人並標記待跟進，不重複罐頭回覆；只有門市能結案 | #59 | `tests/unit/chat.test.ts`、`supabase/tests/database/chat.test.sql` |
 | `[22.5][AC-1]` `[22.5][AC-2]` 小約浮動按鈕與對話框、結帳流程不顯示 | Epic 22 | `tests/e2e/chat.spec.ts` |
 | `[22.6][AC-1]` 未登入查訂單、點數、轉帳截圖時引導登入 | Epic 22 | `tests/unit/chat.test.ts` |
 | `[22.8][AC-1]` `[22.8][AC-2]` `[22.8][AC-3]` 讀出人數與預算、配湯品主菜主食、超出預算時說明 | Epic 22 | `tests/unit/chat.test.ts` |

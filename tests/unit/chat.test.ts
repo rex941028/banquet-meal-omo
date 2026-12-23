@@ -105,18 +105,36 @@ describe('22.2 answering from the shop data', () => {
 });
 
 describe('22.3 / 22.12 handing off to a person', () => {
-  it('[22.3][AC-1] sends complaints and explicit requests to staff and flags them for follow-up', async () => {
-    for (const q of ['收到的東西壞掉了', '我要找真人', '我想大量訂購']) {
+  it('[22.3][AC-1] asking for a person shows the LINE link and when staff reply', async () => {
+    for (const q of ['我要找真人', '客服', '轉真人']) {
       const r = await ask(q);
       expect(r).toMatchObject({ intent: 'handoff', tier: 3, needsFollowup: true });
+      expect(r.links).toContainEqual({ label: 'LINE @609gshdb', href: LINE_OA_URL });
+      expect(r.text).toContain('營業時間');
     }
   });
 
-  it('[22.3][AC-2] hands off after a second question it cannot answer', async () => {
+  it('[22.3][AC-2] refunds, damage, complaints, bulk orders and bargaining go straight to staff with a reason', async () => {
+    const reasons: Record<string, string> = {
+      我要退款: '退款要由門市同仁核對',
+      收到的東西壞掉了: '很抱歉讓您遇到這個狀況',
+      我要客訴: '很抱歉讓您遇到這個狀況',
+      我想大量訂購: '幫您轉給真人',
+      可以議價嗎: '幫您轉給真人',
+    };
+    for (const [q, reason] of Object.entries(reasons)) {
+      const r = await ask(q);
+      expect(r, q).toMatchObject({ intent: 'handoff', tier: 3, needsFollowup: true });
+      expect(r.text, q).toContain(reason);
+    }
+  });
+
+  it('[22.3][AC-3] hands off after a second question it cannot answer instead of repeating the same reply', async () => {
     const first = await ask('今天天氣如何');
     expect(first).toMatchObject({ intent: 'unknown', needsFollowup: true });
     const second = await ask('那明天呢', null, { unknownStreak: 1 });
-    expect(second).toMatchObject({ intent: 'handoff', tier: 3 });
+    expect(second).toMatchObject({ intent: 'handoff', tier: 3, needsFollowup: true });
+    expect(second.text).not.toBe(first.text);
   });
 
   it('[22.12][AC-1] every handoff carries the LINE official account link', async () => {

@@ -49,7 +49,8 @@ function reply(
 
 const GREETING = /^(你好|您好|哈囉|嗨|hi|hello|hey|在嗎|有人嗎|早安|午安|晚安|安安)[!！?？~。.\s]*$/;
 const COMPLAINT_WORDS = ['客訴', '投訴', '不新鮮', '壞掉', '異味', '吃壞', '拉肚子', '發霉', '有蟲', '少寄', '少給', '漏給', '態度'];
-const HANDOFF_WORDS = ['真人', '專人', '找客服', '人工', '轉接', '大量訂購', '團購', '議價', '打折', '公司訂', '企業訂'];
+const MONEY_WORDS = ['退款', '退錢', '退費'];
+const HANDOFF_WORDS = ['真人', '專人', '客服', '人工', '轉接', '大量訂購', '團購', '議價', '打折', '公司訂', '企業訂'];
 const ORDER_NUMBER = /BM\d{12}/i;
 const ORDER_WORDS = ['我的訂單', '訂單狀態', '訂單到', '查訂單', '訂單查詢', '到哪', '轉了沒', '入帳了沒', '確認了沒', '可以取貨了', '取貨碼', '我的qr'];
 const MY_POINTS = /(我|我的).{0,4}點數|點數.{0,3}(剩|多少|幾點|餘額|到期|過期)|多少點/;
@@ -139,6 +140,7 @@ export async function answerChat(input: ChatInput, deps: ChatDeps): Promise<Chat
     return reply('blocked', 0, '這個我沒辦法幫忙。我可以回答菜色、取貨、付款和訂單的問題。', { quickReplies: DEFAULT_QUICK_REPLIES });
   }
   if (hasAny(text, COMPLAINT_WORDS)) return handoff('很抱歉讓您遇到這個狀況。');
+  if (hasAny(text, MONEY_WORDS)) return handoff('退款要由門市同仁核對訂單與付款紀錄，小約不能代為承諾。');
   if (hasAny(text, HANDOFF_WORDS)) return handoff('好的，幫您轉給真人。');
   if (GREETING.test(text)) {
     return reply('greeting', 0, `您好，我是小約${deps.member ? `，${deps.member.displayName}` : ''}！想問什麼呢？`, { quickReplies: DEFAULT_QUICK_REPLIES });

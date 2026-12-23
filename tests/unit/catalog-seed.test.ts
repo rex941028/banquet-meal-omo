@@ -44,7 +44,7 @@ describe('[US-02.2] Verbum food products in the demo catalog', () => {
     expect(all.filter((p) => p.category !== '組合')).toHaveLength(28);
     const onSale = all.filter((p) => p.isActive);
     for (const p of onSale) {
-      expect(p.imageUrl, p.slug).toBeTruthy();
+      expect(p.imageUrl, p.slug).toMatch(/^(\/|https:\/\/)\S+\.(jpg|jpeg|png|webp)(\?\S*)?$/);
       expect(PRODUCT_CATEGORIES, p.slug).toContain(p.category);
     }
   });

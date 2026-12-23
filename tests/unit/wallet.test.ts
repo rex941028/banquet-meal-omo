@@ -84,10 +84,11 @@ describe('[32.1] ticket wallet', () => {
       ],
       now,
     );
+    const reasons: Record<string, string> = { 'o-used01': '已取貨', 'o-back02': '已取貨，之後辦理退貨', 'o-over03': '超過取貨期限未取', 'o-rfnd04': '訂單已退款', 'o-stale5': '已超過取貨期限' };
     for (const p of passes) {
       expect(canPresent(p.state)).toBe(false);
       expect(p.token).toBeNull();
-      expect(p.note).toBeTruthy();
+      expect(p.note).toBe(reasons[p.orderId]);
     }
     expect(passes.find((p) => p.orderId === 'o-used01')).toMatchObject({ state: 'used', usedAt: h(-5), note: '已取貨' });
     expect(passes.find((p) => p.orderId === 'o-stale5')).toMatchObject({ state: 'invalid', note: '已超過取貨期限' });
@@ -156,7 +157,7 @@ describe('[32.1] demo data driver mirrors redeem_ticket and issue_ticket', () =>
     expect((await memoryRepo.redeemTicket('RD260001', staff!.id, true)).status).toBe('ok');
     const again = await memoryRepo.redeemTicket('RD260001', staff!.id, true);
     expect(again.status).toBe('already');
-    expect(again.status !== 'not_found' && again.ticket.usedAt).toBeTruthy();
+    expect(again.status !== 'not_found' && again.ticket.usedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
   });
 
   it('[32.1][AC-2] expired or unknown tickets are refused', async () => {

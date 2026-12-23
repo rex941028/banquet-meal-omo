@@ -1,4 +1,7 @@
 import type { ReferralError } from '@/lib/members/referral';
+import type { StaffRole } from '@/lib/staff/rules';
+
+export type StaffResult = { ok: true } | { ok: false; message: string };
 import type {
   ChatTurn,
   Coupon,
@@ -28,6 +31,7 @@ import type {
   BirthdayStatus,
   ReferralStatus,
   AuditEntry,
+  StaffMember,
   LotRecallPreview,
   FavoriteItem,
   RedemptionTicket,
@@ -198,6 +202,17 @@ export interface Repo {
   redeemTicket(code: string, staffId: string, commit: boolean): Promise<TicketLookup>;
   /** Admins only. */
   issueTicket(input: IssueTicketInput): Promise<IssueTicketResult>;
+
+  // Back-office notifications (補充 US-14.3, #137): each staff member's own read marks.
+  listInboxReads(staffId: string): Promise<string[]>;
+  markInboxRead(staffId: string, keys: string[]): Promise<void>;
+
+  // Staff accounts (補充 US-14.4, #138). Admins only.
+  listStaff(): Promise<StaffMember[]>;
+  /** Make a phone number staff with a role; a new phone gets an account it signs in to with the SMS code. */
+  addStaff(phone: string, role: StaffRole, adminId: string): Promise<StaffResult>;
+  setStaffRole(memberId: string, role: StaffRole, adminId: string): Promise<StaffResult>;
+  setStaffDisabled(memberId: string, disabled: boolean, adminId: string): Promise<StaffResult>;
 
   // Back-office audit log (補充 US-14.1, #135). Admins only; entries are written by the actions themselves.
   listAuditLog(): Promise<AuditEntry[]>;

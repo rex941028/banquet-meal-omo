@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type {
   AuditAction,
   AuditEntry,
+  StaffMember,
   ChatTurn,
   Coupon,
   Promotion,
@@ -75,6 +76,8 @@ import { normalizeTicketCode, ticketState } from '@/lib/wallet/wallet';
 import { authorLabel, canReview, checkReviewInput, HIDE_REASON_MAX_LENGTH, REPLY_MAX_LENGTH, REVIEW_ERROR } from '@/lib/reviews/rules';
 import { maskPhone } from '@/lib/utils';
 import { needsSecondReview } from '@/lib/audit/rules';
+import { otherActiveAdmins, STAFF_ERRORS } from '@/lib/staff/rules';
+import { normalizeTwPhone } from '@/lib/utils';
 import { makeReferralCode, normalizeReferralCode, REFERRAL_ERRORS, REFERRAL_POINTS } from '@/lib/members/referral';
 import { BIRTHDAY_CHANGES_ALLOWED, BIRTHDAY_GIFT_POINTS, taipeiYearMonth, validBirthday } from '@/lib/members/birthday';
 import { multiplierText, nextTier, tierFor, tierPointsFor, tierRule, tierSpend, type MemberTier } from '@/lib/members/tiers';
@@ -156,6 +159,7 @@ interface Store {
   birthdayGifts: { memberId: string; year: number; createdAt: string }[];
   referralCodes: Record<string, string>;
   auditLog: AuditRecord[];
+  inboxReads: Record<string, string[]>;
   referrals: { refereeId: string; referrerId: string; status: 'pending' | 'rewarded' | 'void'; orderId: string | null; createdAt: string }[];
   tickets: (RedemptionTicket & { usedBy: string | null })[];
   traces: (Omit<TraceRecord, 'productSlug' | 'productName'> & { document: { name: string; type: string; bytes: Uint8Array } })[];
@@ -199,6 +203,7 @@ function createStore(): Store {
     birthdayGifts: [],
     referralCodes: {},
     auditLog: [],
+    inboxReads: {},
     referrals: [],
     tickets: seedTickets().map((t) => ({ ...t, usedBy: null })),
     coupons: seedCoupons(),
@@ -841,6 +846,13 @@ function audit(s: Store, e: Omit<AuditRecord, 'id' | 'createdAt' | 'needsReview'
   });
 }
 
+/** 補充 US-14.4: mirrors the is_admin() check in the staff functions; a disabled admin is not one. */
+function requireAdmin(s: Store, adminId: string): void {
+  const admin = s.members.find((m) => m.id === adminId);
+  if (!admin || admin.role !== 'admin' || admin.disabledAt) throw new Error('forbidden');
+}
+const staffOf = (s: Store) => s.members.map((m) => ({ id: m.id, role: m.role, disabledAt: m.disabledAt ?? null }));
+
 /** 21.14: mirrors _referral_code_for. Each member gets one code, made on first use. */
 function referralCode(s: Store, memberId: string): string {
   let code = s.referralCodes[memberId];
@@ -1402,6 +1414,67 @@ export const memoryRepo: Repo = {
         : { lastError: outcome.error, nextAttemptAt: next.nextAttemptAt.toISOString() });
     }
     return d.status;
+  },
+
+  async listInboxReads(staffId) {
+    return [...(db().inboxReads[staffId] ?? [])];
+  },
+
+  async markInboxRead(staffId, keys) {
+    const s = db();
+    s.inboxReads[staffId] = [...new Set([...(s.inboxReads[staffId] ?? []), ...keys.filter((k) => k.length > 0 && k.length <= 120)])];
+  },
+
+  async listStaff() {
+    return db()
+      .members.filter((m) => m.role !== 'customer')
+      .map((m) => ({ id: m.id, phone: m.phone, displayName: m.displayName, role: m.role as StaffMember['role'], disabledAt: m.disabledAt ?? null }))
+      .sort((a, b) => Number(Boolean(a.disabledAt)) - Number(Boolean(b.disabledAt)) || a.phone.localeCompare(b.phone));
+  },
+
+  async addStaff(phone, role, adminId) {
+    const s = db();
+    requireAdmin(s, adminId);
+    const normalized = normalizeTwPhone(phone);
+    if (!normalized) return { ok: false as const, message: STAFF_ERRORS.INVALID_PHONE };
+    const existing = s.members.find((m) => m.phone === normalized);
+    if (existing && existing.role !== 'customer') return { ok: false as const, message: STAFF_ERRORS.ALREADY_STAFF };
+    const id = existing?.id ?? demoUpsertMember(normalized).id;
+    const member = s.members.find((m) => m.id === id)!;
+    const before = member.role;
+    member.role = role;
+    member.disabledAt = null;
+    audit(s, { actorId: adminId, action: 'role_changed', targetType: 'member', targetId: member.id, targetLabel: member.phone, amount: null, before, after: role });
+    return { ok: true as const };
+  },
+
+  async setStaffRole(memberId, role, adminId) {
+    const s = db();
+    requireAdmin(s, adminId);
+    const member = s.members.find((m) => m.id === memberId && m.role !== 'customer');
+    if (!member) return { ok: false as const, message: STAFF_ERRORS.NOT_FOUND };
+    if (member.role === 'admin' && role !== 'admin' && !member.disabledAt && otherActiveAdmins(staffOf(s), member.id) === 0) {
+      return { ok: false as const, message: STAFF_ERRORS.LAST_ADMIN_DEMOTE };
+    }
+    if (member.role === role) return { ok: true as const };
+    audit(s, { actorId: adminId, action: 'role_changed', targetType: 'member', targetId: member.id, targetLabel: member.phone, amount: null, before: member.role, after: role });
+    member.role = role;
+    return { ok: true as const };
+  },
+
+  async setStaffDisabled(memberId, disabled, adminId) {
+    const s = db();
+    requireAdmin(s, adminId);
+    if (disabled && memberId === adminId) return { ok: false as const, message: STAFF_ERRORS.SELF_DISABLE };
+    const member = s.members.find((m) => m.id === memberId && m.role !== 'customer');
+    if (!member) return { ok: false as const, message: STAFF_ERRORS.NOT_FOUND };
+    if (disabled && member.role === 'admin' && !member.disabledAt && otherActiveAdmins(staffOf(s), member.id) === 0) {
+      return { ok: false as const, message: STAFF_ERRORS.LAST_ADMIN_DISABLE };
+    }
+    if (Boolean(member.disabledAt) === disabled) return { ok: true as const };
+    member.disabledAt = disabled ? new Date().toISOString() : null;
+    audit(s, { actorId: adminId, action: 'role_changed', targetType: 'member', targetId: member.id, targetLabel: member.phone, amount: null, before: member.role, after: disabled ? '已停用' : '已啟用' });
+    return { ok: true as const };
   },
 
   async listAuditLog() {

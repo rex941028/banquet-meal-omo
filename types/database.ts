@@ -89,6 +89,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"admin_inbox_reads": {
+                  Row: {
+                    "item_key": string,"read_at": string,"staff_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "item_key": string,"read_at"?: string,"staff_id": string
+                  }
+                  Update: {
+                    "item_key"?: string,"read_at"?: string,"staff_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "admin_inbox_reads_staff_id_fkey"
+      columns: ["staff_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"birthday_gifts": {
                   Row: {
                     "created_at": string,"gift_year": number,"id": string,"member_id": string,"points": number
@@ -401,14 +421,14 @@ isOneToOne: true
                   ]
                 },"members": {
                   Row: {
-                    "created_at": string,"display_name": string,"id": string,"line_user_id": string | null,"phone": string | null,"points": number,"role": string
+                    "created_at": string,"disabled_at": string | null,"display_name": string,"id": string,"line_user_id": string | null,"phone": string | null,"points": number,"role": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"display_name"?: string,"id": string,"line_user_id"?: string | null,"phone"?: string | null,"points"?: number,"role"?: string
+                    "created_at"?: string,"disabled_at"?: string | null,"display_name"?: string,"id": string,"line_user_id"?: string | null,"phone"?: string | null,"points"?: number,"role"?: string
                   }
                   Update: {
-                    "created_at"?: string,"display_name"?: string,"id"?: string,"line_user_id"?: string | null,"phone"?: string | null,"points"?: number,"role"?: string
+                    "created_at"?: string,"disabled_at"?: string | null,"display_name"?: string,"id"?: string,"line_user_id"?: string | null,"phone"?: string | null,"points"?: number,"role"?: string
                   }
                   Relationships: [
                     
@@ -1235,6 +1255,9 @@ isOneToOne: false
 "_order_points_earned":
 { Args: { "p_order": string }; Returns: number
                            },
+"_other_active_admins":
+{ Args: { "p_member": string }; Returns: number
+                           },
 "_pickup_due_from":
 { Args: { "p_from": string }; Returns: string
                            },
@@ -1286,6 +1309,15 @@ isOneToOne: false
                            },
 "adjust_stock":
 { Args: { "p_delta": number,"p_lot": string,"p_reason": string }; Returns: Json
+                           },
+"admin_add_staff":
+{ Args: { "p_phone": string,"p_role": string }; Returns: Json
+                           },
+"admin_set_staff_disabled":
+{ Args: { "p_disabled": boolean,"p_member": string }; Returns: Json
+                           },
+"admin_set_staff_role":
+{ Args: { "p_member": string,"p_role": string }; Returns: Json
                            },
 "apply_referral_code":
 { Args: { "p_code": string }; Returns: Json

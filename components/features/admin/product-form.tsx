@@ -51,7 +51,7 @@ export function ProductForm({ product }: { product: Product }) {
     setLabel((s) => ({ ...s, [k]: e.target.value }));
 
   return (
-    <form action={action} className="flex flex-col gap-5">
+    <form action={action} data-tour="product-form" className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={product.slug} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="flex items-center gap-3 text-2xl font-bold">

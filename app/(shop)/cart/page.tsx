@@ -124,7 +124,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
             <span>−{formatTWD(promo.applied.discount)}</span>
           </div>
         ) : null}
-        <Link href="/checkout" className={buttonClass('primary', 'md', 'w-full')}>
+        <Link href="/checkout" data-tour="cart-checkout" className={buttonClass('primary', 'md', 'w-full')}>
           前往結帳
         </Link>
       </StickyActionBar>

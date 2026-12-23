@@ -12,7 +12,7 @@ export default async function InventoryPage() {
         <p className="text-sm text-muted">同一商品依地點與批號分開記錄；出貨依「先到期先出」。訂單保留中的數量不能被調整掉。</p>
       </div>
       <div className="overflow-x-auto rounded-3xl border border-border bg-card">
-        <table className="w-full min-w-[720px] text-[15px]">
+        <table data-tour="lots-table" className="w-full min-w-[720px] text-[15px]">
           <thead className="bg-subtle text-left text-[13px] text-muted">
             <tr>
               {['商品', '地點', '批號', '有效期限', '數量', ''].map((h) => (

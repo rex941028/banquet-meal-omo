@@ -28,8 +28,8 @@ export async function ShopChrome({ children }: { children: React.ReactNode }) {
             <Link href="/about" className="text-foreground hover:text-primary">品牌故事</Link>
             <Link href="/guide" className="text-foreground hover:text-primary">訂購與取貨</Link>
             <Link href="/column" className="text-foreground hover:text-primary">專欄</Link>
-            {member && member.role !== 'customer' ? <Link href="/store" className="text-foreground hover:text-primary">門市</Link> : null}
-            {member?.role === 'admin' ? <Link href="/admin" className="text-foreground hover:text-primary">後台</Link> : null}
+            {member && (member.role === 'staff' || member.role === 'admin') ? <Link href="/store" className="text-foreground hover:text-primary">門市</Link> : null}
+            {member?.role === 'admin' || member?.role === 'viewer' ? <Link href={member.role === 'viewer' ? '/admin/analytics' : '/admin'} className="text-foreground hover:text-primary">後台</Link> : null}
           </nav>
           <Link href="/account" className="ml-auto hidden min-h-11 items-center rounded-full border border-primary px-4 text-[15px] font-bold text-primary hover:bg-subtle md:inline-flex">
             {member ? '會員中心' : '登入'}

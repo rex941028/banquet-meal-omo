@@ -15,6 +15,8 @@ import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { StockBadge } from '@/components/features/catalog/stock-badge';
 import { FavoriteButton } from '@/components/features/catalog/favorite-button';
 import { favoriteIdsForSession } from '@/lib/favorites/server';
+import { RestockButton } from '@/components/features/catalog/restock-button';
+import { getSession } from '@/lib/auth/session';
 import { RelatedProducts } from '@/components/features/catalog/related-products';
 import { ProductReviews } from '@/components/features/reviews/product-reviews';
 import { relatedProducts } from '@/lib/recommend/related';
@@ -31,7 +33,13 @@ export default async function ProductPage({ params }: Props) {
   const { slug } = await params;
   const [product, cart, menu, favoriteIds] = await Promise.all([getRepo().getProduct(slug), readCart(), getRepo().listProducts(), favoriteIdsForSession()]);
   if (!product || !product.isActive) notFound();
-  const [coPurchases, reviews] = await Promise.all([coPurchasesFor(product.id), getRepo().listReviews({ productId: product.id })]);
+  const soldOut = product.available <= 0;
+  const member = soldOut ? await getSession() : null;
+  const [coPurchases, reviews, restockRequested] = await Promise.all([
+    coPurchasesFor(product.id),
+    getRepo().listReviews({ productId: product.id }),
+    member ? getRepo().hasRestockRequest(member.id, product.id) : Promise.resolve(false),
+  ]);
   const related = relatedProducts(product, menu, coPurchases);
   const inCart = cart.find((l) => l.slug === slug)?.qty ?? 0;
   const atMax = inCart >= product.available;
@@ -148,7 +156,11 @@ export default async function ProductPage({ params }: Props) {
 
         <StickyActionBar>
           {inCart > 0 ? <p className="text-sm text-muted">購物車已有 {inCart} 份{atMax ? '，已達目前庫存' : ''}</p> : null}
-          <AddToCart slug={product.slug} name={product.name} label={`加入購物車・${formatTWD(product.price)}`} disabled={atMax || product.available <= 0} />
+          {soldOut ? (
+            <RestockButton productId={product.id} slug={product.slug} name={product.name} requested={restockRequested} />
+          ) : (
+            <AddToCart slug={product.slug} name={product.name} label={`加入購物車・${formatTWD(product.price)}`} disabled={atMax} />
+          )}
         </StickyActionBar>
       </div>
     </article>

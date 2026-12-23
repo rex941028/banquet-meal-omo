@@ -6,11 +6,19 @@ import { cn, formatDate, formatDateTime, formatTWD, maskPhone } from '@/lib/util
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/orders/status';
 import { NOTIFICATION_TEXT as NOTE } from '@/lib/notifications/delivery';
 import { nextExpiring, type OpenCredit } from '@/lib/points/rules';
+import { multiplierText } from '@/lib/members/tiers';
+import { saveBirthday } from '@/app/actions/birthday';
+import { BIRTHDAY_CHANGES_ALLOWED, BIRTHDAY_GIFT_POINTS } from '@/lib/members/birthday';
+import { applyReferral } from '@/app/actions/referral';
+import { REFERRAL_POINTS } from '@/lib/members/referral';
+
 import { signOut } from '@/app/actions/auth';
 import type { Order, OrderStatus, PointEntry } from '@/types/domain';
 import { Badge } from '@/components/ui/badge';
 import { buttonClass } from '@/components/ui/button';
 import { SubmitButton } from '@/components/common/submit-button';
+import { Card } from '@/components/ui/card';
+import { Input, Label, Select } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
 import { IconBell, IconChevron, IconCoin, IconGift, IconHeart, IconTicket } from '@/components/common/icons';
 
@@ -38,16 +46,19 @@ function nextStep(o: Order): { text: string; href: string; cta: string } | null 
   return null;
 }
 
-export default async function AccountPage({ searchParams }: { searchParams: Promise<{ reorder?: string; tab?: string }> }) {
-  const { reorder, tab: tabParam } = await searchParams;
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ reorder?: string; tab?: string; birthday?: string; referral?: string }> }) {
+  const { reorder, tab: tabParam, birthday: birthdayMsg, referral: referralMsg } = await searchParams;
   const member = await requireRole(['customer', 'staff', 'admin'], '/account');
   const repo = getRepo();
-  const [orders, notes, coupons, entries, favorites] = await Promise.all([
+  const [orders, notes, coupons, entries, favorites, tier, birthday, referral] = await Promise.all([
     repo.listMemberOrders(member.id),
     repo.listNotifications(member.id),
     repo.listMemberCoupons(member.id),
     repo.listPointEntries(member.id),
     repo.listFavorites(member.id),
+    repo.getMemberTier(member.id),
+    repo.getBirthday(member.id),
+    repo.getReferral(member.id),
   ]);
   // Read the balance after the ledger call: it expires due credits first.
   const points = (await repo.getMember(member.id))?.points ?? member.points;
@@ -83,6 +94,17 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             {member.displayName ? `${member.displayName}，您好` : '您好'}・{maskPhone(member.phone)}
           </p>
           <h1 className="font-serif text-2xl">會員中心</h1>
+          {/* 21.1: tier, spend and what the next tier needs. */}
+          <Link href="/account/points#tier" className="mt-1 flex flex-col gap-0.5 text-[13px] opacity-95 hover:opacity-100">
+            <span>
+              <span className="mr-1.5 rounded-full bg-white px-2.5 py-0.5 text-[13px] font-bold text-primary">{tier.label}</span>
+              點數 {multiplierText(tier.multiplierPct)}
+            </span>
+            <span>
+              近 12 個月消費 {formatTWD(tier.spend)}
+              {tier.next ? `・再 ${formatTWD(tier.next.need)} 升${tier.next.label}` : '・已是最高等級'}
+            </span>
+          </Link>
         </div>
         <div className="flex flex-col gap-1 md:items-end">
           <p className="text-sm opacity-90">可用點數</p>
@@ -90,7 +112,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             {points}
             <span className="ml-1 text-base font-normal">點</span>
           </p>
-          <p className="text-[13px] opacity-90">{soon ? `${soon.points} 點將於 ${formatDate(soon.expiresAt)} 到期` : '1 點折 NT$1・每消費 NT$100 得 1 點'}</p>
+          <p className="text-[13px] opacity-90">{soon ? `${soon.points} 點將於 ${formatDate(soon.expiresAt)} 到期` : `1 點折 NT$1・每消費 NT$100 得 ${tier.multiplierPct / 100} 點`}</p>
         </div>
       </section>
 
@@ -232,6 +254,108 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           登出
         </SubmitButton>
       </form>
+
+      {/* US-04.5: birthday month gift. */}
+      <section id="birthday" aria-labelledby="birthday-title" className="scroll-mt-20">
+        <Card className="gap-3">
+          <div className="flex flex-col gap-0.5">
+            <h2 id="birthday-title" className="text-[17px] font-bold">
+              生日禮
+            </h2>
+            <p className="text-sm text-muted">
+              生日當月送 {BIRTHDAY_GIFT_POINTS} 點，每年一次，會在會員中心通知你。生日填好後只能再修改 {BIRTHDAY_CHANGES_ALLOWED} 次。
+            </p>
+          </div>
+          {birthdayMsg === 'gift' ? <Notice tone="success">生日快樂！今年的生日禮 {BIRTHDAY_GIFT_POINTS} 點已經送到你的帳戶。</Notice> : null}
+          {birthdayMsg === 'saved' ? <Notice tone="success">已儲存生日。</Notice> : null}
+          {birthdayMsg && birthdayMsg !== 'gift' && birthdayMsg !== 'saved' ? <Notice tone="danger">{birthdayMsg}</Notice> : null}
+          {birthday.month ? (
+            <p className="text-[15px]">
+              你的生日：<strong>{birthday.month} 月 {birthday.day} 日</strong>
+              {birthday.giftedThisYear ? '・今年的生日禮已送出' : ''}
+            </p>
+          ) : null}
+          {!birthday.month || birthday.changesLeft > 0 ? (
+            <form action={saveBirthday} className="flex flex-wrap items-end gap-2">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="birthday-month">月</Label>
+                <Select id="birthday-month" name="month" defaultValue={birthday.month ?? ''} required className="w-24">
+                  <option value="" disabled>
+                    選擇
+                  </option>
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <option key={i + 1} value={i + 1}>
+                      {i + 1} 月
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="birthday-day">日</Label>
+                <Select id="birthday-day" name="day" defaultValue={birthday.day ?? ''} required className="w-24">
+                  <option value="" disabled>
+                    選擇
+                  </option>
+                  {Array.from({ length: 31 }, (_, i) => (
+                    <option key={i + 1} value={i + 1}>
+                      {i + 1} 日
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <SubmitButton variant="secondary" pendingText="儲存中…">
+                {birthday.month ? `修改生日（剩 ${birthday.changesLeft} 次）` : '儲存生日'}
+              </SubmitButton>
+            </form>
+          ) : (
+            <p className="text-sm text-muted">生日修改次數已用完，如需更正請洽門市。</p>
+          )}
+        </Card>
+      </section>
+
+      {/* 21.14: referral code. */}
+      <section id="referral" aria-labelledby="referral-title" className="scroll-mt-20">
+        <Card className="gap-3">
+          <div className="flex flex-col gap-0.5">
+            <h2 id="referral-title" className="text-[17px] font-bold">
+              推薦好友
+            </h2>
+            <p className="text-sm text-muted">
+              朋友第一次下單前輸入你的推薦碼，第一筆訂單取貨後，你們各得 {REFERRAL_POINTS} 點。訂單取消不發點，退貨會收回。
+            </p>
+          </div>
+          {referralMsg === 'ok' ? <Notice tone="success">已登記推薦碼，第一筆訂單取貨後你和朋友各得 {REFERRAL_POINTS} 點。</Notice> : null}
+          {referralMsg && referralMsg !== 'ok' ? <Notice tone="danger">{referralMsg}</Notice> : null}
+          <p className="text-[15px]">
+            你的推薦碼：
+            <strong data-testid="referral-code" className="font-mono text-lg tracking-widest">
+              {referral.code}
+            </strong>
+          </p>
+          {referral.friendsRewarded > 0 ? <p className="text-sm text-muted">已有 {referral.friendsRewarded} 位朋友完成首購。</p> : null}
+          {referral.entered ? (
+            <p className="text-sm text-muted">
+              {referral.entered.status === 'pending'
+                ? '你已輸入朋友的推薦碼，第一筆訂單取貨後就會送點數。'
+                : referral.entered.status === 'rewarded'
+                  ? '推薦點數已送出。'
+                  : '推薦訂單已退貨，推薦點數已收回。'}
+            </p>
+          ) : referral.canEnter ? (
+            <form action={applyReferral} className="flex flex-wrap items-end gap-2">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="referral-input">朋友的推薦碼</Label>
+                <Input id="referral-input" name="code" required maxLength={20} autoComplete="off" placeholder="例如 R7KQ2MX" className="w-40 uppercase" />
+              </div>
+              <SubmitButton variant="secondary" pendingText="送出中…">
+                送出推薦碼
+              </SubmitButton>
+            </form>
+          ) : (
+            <p className="text-sm text-muted">推薦碼要在第一次下單前輸入。</p>
+          )}
+        </Card>
+      </section>
     </div>
   );
 }

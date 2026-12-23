@@ -29,6 +29,39 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[31.7][AC-1]` 結帳選取貨時段，和訂單同一交易保存並增加已預約數；自取免運；時段晚於 5 天規則時期限延到該日結束 | #18 | `tests/unit/pickup-slots.test.ts`、`supabase/tests/database/pickup-slots.test.sql`、`tests/e2e/pickup-slots.spec.ts` |
 | `[31.7][AC-2]` 額滿或已開始的時段標「已額滿」不能選，後端拒絕超額預約 | #18 | `tests/unit/pickup-slots.test.ts`、`supabase/tests/database/pickup-slots.test.sql` |
 | `[31.7][AC-3]` 期限內改到有名額的時段（原子轉移）；逾期不可改；取消與 24 小時逾期只回補一次 | #18 | `tests/unit/pickup-slots.test.ts`、`supabase/tests/database/pickup-slots.test.sql` |
+| `[補充][US-04.5][AC-1]` 已填生日，生日當月 1 日排程發放一次 100 點生日禮並建立通知（連到點數頁） | #91 | `tests/unit/birthday-gifts.test.ts`、`supabase/tests/database/birthday-gifts.test.sql` |
+| `[補充][US-04.5][AC-2]` 排程重跑、當月稍後或同年再執行都不重發；隔年再發一次；會員不能自行寫入或執行排程 | #91 | `tests/unit/birthday-gifts.test.ts`、`supabase/tests/database/birthday-gifts.test.sql` |
+| `[補充][US-04.5][AC-3]` 生日月才填生日當下補發；可修改一次且不會重發，第二次修改被拒；不存在的日期被拒 | #91 | `tests/unit/birthday-gifts.test.ts`、`supabase/tests/database/birthday-gifts.test.sql`、`tests/e2e/birthday-gift.spec.ts` |
+| `[21.1][AC-1]` 近 12 個月實付達門檻，取貨完成時升等並記錄異動；之後的訂單依新倍率得點，點數帳本記錄倍率；會員中心顯示等級、升等差額與權益；會員只能讀自己的等級 | #90 | `tests/unit/member-tiers.test.ts`、`supabase/tests/database/member-tiers.test.sql`、`tests/e2e/member-tiers.spec.ts` |
+| `[21.1][AC-2]` 退貨退款從累積金額扣回、必要時降級並記錄；扣回點數依該訂單實際發放的點數（31.4） | #90 | `tests/unit/member-tiers.test.ts`、`supabase/tests/database/member-tiers.test.sql`、`tests/e2e/member-tiers.spec.ts` |
+| `[21.1][AC-3]` 每日排程重跑結果一致，不重複升降級、不另外發點；超過 12 個月的訂單只會被移出一次；會員不能自行改等級、寫異動或執行排程 | #90 | `tests/unit/member-tiers.test.ts`、`supabase/tests/database/member-tiers.test.sql` |
+| `[21.14][AC-1]` 每位會員有固定、好辨識的推薦碼；新會員首次下單前輸入朋友的碼，首筆訂單取貨後雙方各得 50 點並各收到一則通知；雙方與管理員看得到推薦紀錄 | #92 | `tests/unit/referral.test.ts`、`supabase/tests/database/referrals.test.sql`、`tests/e2e/referral.spec.ts` |
+| `[21.14][AC-2]` 輸入自己的碼、無效碼、第二組碼，或已經下過單，都被拒絕並說明原因；會員不能自行寫入推薦紀錄或查別人的碼 | #92 | `tests/unit/referral.test.ts`、`supabase/tests/database/referrals.test.sql`、`tests/e2e/referral.spec.ts` |
+| `[21.14][AC-3]` 首筆訂單取消不發點；之後的取貨只觸發一次；送點的訂單退貨時雙方點數收回、推薦作廢，之後不再發放 | #92 | `tests/unit/referral.test.ts`、`supabase/tests/database/referrals.test.sql` |
+| `[1.5][AC-1]` 已綁定 LINE 的顧客用 LINE 登入，直接進入原本要去的頁面，與手機登入是同一個會員；授權網址帶 state 與 nonce，登入後只導向站內路徑 | #93 | `tests/unit/line-login.test.ts`、`supabase/tests/database/line-login.test.sql`、`tests/e2e/line-login.spec.ts` |
+| `[1.5][AC-2]` 第一次用 LINE 登入先驗證手機，綁定到既有會員、不另建帳號，點數與訂單沿用；等待中的 LINE 身分有簽章與 10 分鐘期限；會員不能自行綁定或改 LINE | #93 | `tests/unit/line-login.test.ts`、`supabase/tests/database/line-login.test.sql`、`tests/e2e/line-login.spec.ts` |
+| `[1.5][AC-3]` 取消或授權失敗時顯示原因並提供手機登入，不建立登入狀態；已綁定其他會員的 LINE 不會被搬走 | #93 | `tests/unit/line-login.test.ts`、`supabase/tests/database/line-login.test.sql`、`tests/e2e/line-login.spec.ts` |
+| `[US-14.1][AC-1]` 確認入帳、核銷、退款、改價、新增批號、調庫存、權限變更由資料庫自動寫入紀錄（時間、員工、動作、對象、金額或前後值）；沒有登入員工的排程不記；後台依台北日期分組、新的在上，可依動作、員工、日期篩選，每筆連到對象頁 | #135 | `tests/unit/audit-log.test.ts`、`supabase/tests/database/admin-audit-log.test.sql`、`tests/e2e/audit-log.spec.ts` |
+| `[US-14.1][AC-2]` 任何人（含資料庫擁有者）都不能修改或刪除紀錄與覆核；畫面沒有編輯或刪除按鈕 | #135 | `tests/unit/audit-log.test.ts`、`supabase/tests/database/admin-audit-log.test.sql`、`tests/e2e/audit-log.spec.ts` |
+| `[US-14.1][AC-3]` 門市店員與一般會員開操作紀錄頁會被導回登入；資料庫讀不到任何紀錄、不能覆核 | #135 | `supabase/tests/database/admin-audit-log.test.sql`、`tests/e2e/audit-log.spec.ts` |
+| `[US-14.1][AC-4]` 篩選沒有符合的紀錄時顯示「這段期間沒有符合的操作」 | #135 | `tests/unit/audit-log.test.ts`、`tests/e2e/audit-log.spec.ts` |
+| `[US-14.1][AC-5]` 退款超過 NT$2,000 標示「需第二人覆核」並出現在今日總覽待辦；付款的管理者不能自己覆核，另一位管理者覆核一次後完成 | #135 | `tests/unit/audit-log.test.ts`、`supabase/tests/database/admin-audit-log.test.sql` |
+| `[US-14.4][AC-1]` 管理者以手機新增員工並選角色（管理者、門市店員、報表檢視）；新手機會建立可用驗證碼登入的帳號；報表檢視只能開數據分析，商品、門市等頁被導回登入，資料庫沒有員工或管理權限；非管理者不能新增或自行升級 | #138 | `tests/unit/staff-accounts.test.ts`、`supabase/tests/database/staff-accounts.test.sql`、`tests/e2e/staff-accounts.spec.ts` |
+| `[US-14.4][AC-2]` 停用後對方下一次請求即被登出、不能再登入（手機與 LINE），名單顯示「已停用」，變更寫入操作紀錄；可重新啟用 | #138 | `tests/unit/staff-accounts.test.ts`、`supabase/tests/database/staff-accounts.test.sql`、`tests/e2e/staff-accounts.spec.ts` |
+| `[US-14.4][AC-3]` 不能停用自己，也不能降級或停用最後一位管理者；還有其他管理者時才可以 | #138 | `tests/unit/staff-accounts.test.ts`、`supabase/tests/database/staff-accounts.test.sql`、`tests/e2e/staff-accounts.spec.ts` |
+| `[US-14.4][AC-4]` 手機格式錯誤或已是員工時顯示錯誤，不建立重複帳號 | #138 | `tests/unit/staff-accounts.test.ts`、`supabase/tests/database/staff-accounts.test.sql`、`tests/e2e/staff-accounts.spec.ts` |
+| `[US-14.3][AC-1]` 待確認轉帳、低庫存、7 天內到期或已過期批號、客服轉真人、14 天內新評價列進通知，標類型、連到處理頁、新的在上；庫存狀態改變（低 → 無）會再次未讀 | #137 | `tests/unit/admin-inbox.test.ts` |
+| `[US-14.3][AC-2]` 未讀為 0 時鈴鐺不顯示數字 | #137 | `tests/unit/admin-inbox.test.ts`、`tests/e2e/admin-inbox.spec.ts` |
+| `[US-14.3][AC-3]` 未讀超過 99 顯示「99+」 | #137 | `tests/unit/admin-inbox.test.ts` |
+| `[US-14.3][AC-4]` 點開某則或「全部標為已讀」後未讀數減少，只影響這位員工自己；別人不能替他標已讀、看不到他的已讀 | #137 | `tests/unit/admin-inbox.test.ts`、`supabase/tests/database/admin-inbox-reads.test.sql`、`tests/e2e/admin-inbox.spec.ts` |
+| `[US-14.2][AC-1]` 後台右上「導覽」選六條流程之一，畫面變暗、只亮出該步元素並顯示說明，可上一步、下一步、跳出，顯示第幾步與進度條；每條流程逐步走完 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
+| `[US-14.2][AC-2]` 該步元素不在頁面（例如購物車是空的、沒有待確認轉帳）時改成置中說明，可以繼續下一步 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
+| `[US-14.2][AC-3]` 跳出或關閉分頁後再開導覽，可從上次的步驟繼續，也可重新開始；壞掉的紀錄會被忽略 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
+| `[US-14.2][AC-4]` 375px 時說明框不超出畫面、不擋住「下一步」，沒有水平捲動 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
+| `[US-12.6][AC-1]` 菜單卡片「標語・菜名」拆成小字標語（沒有標語時顯示分類）與粗體菜名；同一列等高；最多一個角標（已售完／只剩 N 份／年菜預購／熱銷）；份量標籤；電腦版按鈕寫「加入」 | #147 | `tests/unit/product-card.test.ts`、`tests/e2e/product-card.spec.ts` |
+| `[US-12.6][AC-2]` 菜名超過兩行截斷加「…」，完整名稱在 aria-label 與商品頁 | #147 | `tests/e2e/product-card.spec.ts` |
+| `[US-12.6][AC-3]` 已售完顯示角標「已售完」，加入按鈕停用，螢幕閱讀器讀到「已售完，暫時不能加入購物車」 | #147 | `tests/unit/product-card.test.ts`、`tests/e2e/product-card.spec.ts`、`tests/e2e/ac-shop.spec.ts` |
+| `[US-12.6][AC-4]` 沒有照片或照片載入失敗時，用品牌磚紅底加菜名的替代圖，放在同樣 4:3 框內不跳動 | #147 | `tests/unit/product-card.test.ts`、`tests/e2e/product-card.spec.ts` |
 | `[21.2][AC-1]` 票夾優惠券頁顯示折抵內容、門檻、期限、適用範圍與規則；後台發券每人一張 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
 | `[21.2][AC-2]` 過期、已用或不適用時顯示不可用原因 | #41 | `tests/unit/coupons.test.ts` |
 | `[21.2][AC-3]` 無券空狀態；看不到他人的券；門市人員不能發券 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |

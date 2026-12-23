@@ -1,9 +1,13 @@
 'use client';
 import { useActionState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { sendOtp, verifyOtp, type OtpState } from '@/app/actions/auth';
 import { Input, Label, FieldError } from '@/components/ui/field';
 import { SubmitButton } from '@/components/common/submit-button';
+import { Notice } from '@/components/ui/notice';
+import { buttonClass } from '@/components/ui/button';
+import { LINE_FAILURE_TEXT } from '@/lib/auth/line-text';
 
 /** Phone OTP sign-in (US-1.1). Verifying creates the member, so there is no separate sign-up. */
 export function OtpForm({ next, demo }: { next?: string; demo: boolean }) {
@@ -11,13 +15,26 @@ export function OtpForm({ next, demo }: { next?: string; demo: boolean }) {
   const [phoneState, sendAction] = useActionState<OtpState, FormData>(sendOtp, { step: 'phone' });
   const [codeState, verifyAction] = useActionState<OtpState, FormData>(verifyOtp, { step: 'phone' });
   const step = codeState.step === 'done' ? 'done' : phoneState.step;
+  // 1.5 (#93): the phone check signed the member in, but the waiting LINE account belongs to someone else.
+  const lineTaken = codeState.step === 'done' && codeState.line === 'taken';
 
   useEffect(() => {
-    if (codeState.step === 'done') {
+    if (codeState.step === 'done' && !lineTaken) {
       if (next) router.push(next);
       router.refresh();
     }
-  }, [codeState.step, next, router]);
+  }, [codeState.step, lineTaken, next, router]);
+
+  if (lineTaken) {
+    return (
+      <div className="flex flex-col gap-3">
+        <Notice tone="danger">{LINE_FAILURE_TEXT.taken}</Notice>
+        <Link href={next ?? '/account'} className={buttonClass('secondary')}>
+          已用手機登入，繼續
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3">

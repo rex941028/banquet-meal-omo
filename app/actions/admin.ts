@@ -35,7 +35,7 @@ const productSchema = z.object({
 });
 
 export async function saveProduct(_prev: FormState, formData: FormData): Promise<FormState> {
-  await requireRole(['admin'], '/admin/products');
+  const admin = await requireRole(['admin'], '/admin/products');
   const slug = String(formData.get('slug') ?? '');
   const parsed = productSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? '資料格式錯誤' };
@@ -62,7 +62,7 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     makerAddress: v.makerAddress,
     liabilityInsuranceNo: v.liabilityInsuranceNo,
     foodBusinessRegNo: v.foodBusinessRegNo,
-  });
+  }, admin.id);
   if (formData.get('intent') === 'publish') {
     const res = await getRepo().setProductActive(slug, true);
     revalidatePath('/', 'layout');

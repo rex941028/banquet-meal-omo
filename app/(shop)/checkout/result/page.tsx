@@ -5,7 +5,6 @@ import { notFound, redirect } from 'next/navigation';
 import { getRepo } from '@/lib/data';
 import { getSession } from '@/lib/auth/session';
 import { formatDateTime, formatTWD, maskPhone } from '@/lib/utils';
-import { pointsEarnedFor } from '@/lib/orders/pricing';
 import { Card } from '@/components/ui/card';
 import { buttonClass } from '@/components/ui/button';
 import { IconCheck, IconClock, IconX } from '@/components/common/icons';
@@ -62,6 +61,11 @@ export default async function ResultPage({ searchParams }: { searchParams: Promi
     );
   }
 
+  // 21.1: what this order actually earned, at the member's tier when the transfer was confirmed.
+  const earned = (await getRepo().listPointEntries(member.id))
+    .filter((e) => e.orderId === order.id && e.kind === 'earn')
+    .reduce((sum, e) => sum + e.delta, 0);
+
   return (
     <>
     <CheckoutStepper current={4} />
@@ -82,7 +86,7 @@ export default async function ResultPage({ searchParams }: { searchParams: Promi
         </div>
         <div className="flex justify-between">
           <span className="text-muted">本次獲得</span>
-          <strong>{pointsEarnedFor(order.total)} 點</strong>
+          <strong>{earned} 點</strong>
         </div>
         <div className="flex justify-between">
           <span className="text-muted">取貨方式</span>

@@ -13,7 +13,7 @@ export function ScanInput({ action = lookupPickup, label = '掃描取貨 QR 或�
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => ref.current?.focus(), []);
   return (
-    <form action={action} className="flex flex-wrap items-end justify-center gap-2">
+    <form action={action} data-tour="store-scan" className="flex flex-wrap items-end justify-center gap-2">
       <div>
         <Label htmlFor="code">{label}</Label>
         <Input ref={ref} id="code" name="code" maxLength={8} pattern="\d{6}|[Rr][Dd]\d{6}" placeholder={placeholder} required className="w-56 text-xl tracking-[0.2em] uppercase" autoComplete="off" autoCapitalize="characters" />

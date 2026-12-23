@@ -1,7 +1,8 @@
 // Domain types shared by every package. Money is always integer TWD.
 import type { InvoiceInfo } from '@/lib/orders/invoice';
 
-export type Role = 'customer' | 'staff' | 'admin';
+/** 補充 US-14.4: viewer (報表檢視) only reads the reports. */
+export type Role = 'customer' | 'staff' | 'admin' | 'viewer';
 /** Orders are paid by bank transfer and confirmed by staff (spec 31.2, 32.3). */
 export type PaymentMethod = 'transfer';
 export type LocationType = 'warehouse' | 'store';
@@ -135,6 +136,8 @@ export interface Member {
   points: number;
   /** 4.1: set once the member links LINE; LINE messages go here. */
   lineUserId?: string | null;
+  /** 補充 US-14.4: a disabled staff account counts as signed out. */
+  disabledAt?: string | null;
 }
 
 export interface OrderItem {
@@ -517,4 +520,33 @@ export interface ReferralStatus {
   entered: { status: 'pending' | 'rewarded' | 'void' } | null;
   /** Friends whose first pickup rewarded this member. */
   friendsRewarded: number;
+}
+
+/** 補充 US-14.1 (#135): one back-office action, written by the database and never changed. */
+export type AuditAction = 'payment_confirmed' | 'pickup_redeemed' | 'refund_paid' | 'price_changed' | 'lot_created' | 'stock_adjusted' | 'role_changed';
+export interface AuditEntry {
+  id: string;
+  createdAt: string;
+  actorId: string;
+  actorName: string;
+  action: AuditAction;
+  targetType: 'order' | 'refund' | 'product' | 'lot' | 'member';
+  targetId: string;
+  /** What staff recognise: order number, product slug, lot number or phone. */
+  targetLabel: string;
+  amount: number | null;
+  before: string | null;
+  after: string | null;
+  needsReview: boolean;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+}
+
+/** 補充 US-14.4 (#138): one row of the staff list. */
+export interface StaffMember {
+  id: string;
+  phone: string;
+  displayName: string;
+  role: Exclude<Role, 'customer'>;
+  disabledAt: string | null;
 }

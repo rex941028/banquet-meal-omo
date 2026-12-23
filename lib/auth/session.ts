@@ -11,13 +11,17 @@ export const DEMO_SESSION_COOKIE = 'demo_member';
 
 /** The signed-in member for this request, or null. Cached per request. */
 export const getSession = cache(async (): Promise<Member | null> => {
+  let member: Member | null = null;
   if (dataMode() === 'memory') {
     const id = (await cookies()).get(DEMO_SESSION_COOKIE)?.value;
-    return id ? getRepo().getMember(id) : null;
+    member = id ? await getRepo().getMember(id) : null;
+  } else {
+    const sb = await createServerSupabase();
+    const { data } = await sb.auth.getUser();
+    member = data.user ? await getRepo().getMember(data.user.id) : null;
   }
-  const sb = await createServerSupabase();
-  const { data } = await sb.auth.getUser();
-  return data.user ? getRepo().getMember(data.user.id) : null;
+  // 補充 US-14.4 AC-2: a disabled staff account is signed out on its next request.
+  return member && !member.disabledAt ? member : null;
 });
 
 /** Redirects to the login page unless the member has one of the roles. */

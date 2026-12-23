@@ -1,4 +1,7 @@
 import type { ReferralError } from '@/lib/members/referral';
+import type { StaffRole } from '@/lib/staff/rules';
+
+export type StaffResult = { ok: true } | { ok: false; message: string };
 import type {
   ChatTurn,
   Coupon,
@@ -27,6 +30,8 @@ import type {
   MemberTierStatus,
   BirthdayStatus,
   ReferralStatus,
+  AuditEntry,
+  StaffMember,
   LotRecallPreview,
   FavoriteItem,
   RedemptionTicket,
@@ -198,6 +203,22 @@ export interface Repo {
   /** Admins only. */
   issueTicket(input: IssueTicketInput): Promise<IssueTicketResult>;
 
+  // Back-office notifications (補充 US-14.3, #137): each staff member's own read marks.
+  listInboxReads(staffId: string): Promise<string[]>;
+  markInboxRead(staffId: string, keys: string[]): Promise<void>;
+
+  // Staff accounts (補充 US-14.4, #138). Admins only.
+  listStaff(): Promise<StaffMember[]>;
+  /** Make a phone number staff with a role; a new phone gets an account it signs in to with the SMS code. */
+  addStaff(phone: string, role: StaffRole, adminId: string): Promise<StaffResult>;
+  setStaffRole(memberId: string, role: StaffRole, adminId: string): Promise<StaffResult>;
+  setStaffDisabled(memberId: string, disabled: boolean, adminId: string): Promise<StaffResult>;
+
+  // Back-office audit log (補充 US-14.1, #135). Admins only; entries are written by the actions themselves.
+  listAuditLog(): Promise<AuditEntry[]>;
+  /** AC-5: a second administrator signs off a large refund. The one who paid it cannot. */
+  reviewAuditEntry(id: string, adminId: string): Promise<{ ok: true; already: boolean } | { ok: false; message: string }>;
+
   // LINE Login (1.5, #93). Server only: the callback and the sign-in call these, never the browser.
   /** The member bound to this LINE user, or null. */
   findMemberByLine(lineUserId: string): Promise<Member | null>;
@@ -316,7 +337,7 @@ export interface Repo {
   listLots(): Promise<(InventoryLot & { productName: string; locationName: string })[]>;
   listAdjustments(): Promise<StockAdjustment[]>;
   adjustStock(lotId: string, delta: number, reason: string, actorId: string): Promise<{ ok: boolean; message?: string }>;
-  updateProduct(slug: string, update: LabelUpdate): Promise<Product>;
+  updateProduct(slug: string, update: LabelUpdate, actorId?: string): Promise<Product>;
   setProductActive(slug: string, active: boolean): Promise<{ ok: boolean; message?: string }>;
   listAllOrders(): Promise<AdminOrderRow[]>;
 

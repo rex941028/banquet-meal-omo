@@ -308,9 +308,11 @@ export function CheckoutForm({
           <span className="font-bold">應付</span>
           <strong className="text-2xl text-primary-hover">{formatTWD(quote.total)}</strong>
         </div>
-        <SubmitButton className="w-full" disabled={!signedIn || shortages.length > 0 || !slots.some((s) => !s.full)} pendingText="建立訂單中…">
-          {signedIn ? '確認訂單並取得轉帳資訊' : '請先完成手機驗證'}
-        </SubmitButton>
+        <div data-tour="checkout-submit">
+          <SubmitButton className="w-full" disabled={!signedIn || shortages.length > 0 || !slots.some((s) => !s.full)} pendingText="建立訂單中…">
+            {signedIn ? '確認訂單並取得轉帳資訊' : '請先完成手機驗證'}
+          </SubmitButton>
+        </div>
       </StickyActionBar>
     </form>
   );

@@ -6,6 +6,8 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 
 | 測試名稱前綴 | Issue | 檔案 |
 | :--- | :--- | :--- |
+| `[US-07.2][AC-1]` 禮盒數量達最低量時顯示品項、數量與整數小計 | #32 | `tests/e2e/gift-boxes.spec.ts` |
+| `[6.1][AC-4]` 不存在的專欄文章顯示找不到頁面並可回專欄列表 | #57 | `tests/e2e/site-pages.spec.ts` |
 | `[補充][US-12.4][AC-1]` 常一起買的菜排最前；商品頁推薦其他菜、不重複本商品 | #88 | `tests/unit/related-products.test.ts`、`tests/e2e/product-page.spec.ts` |
 | `[補充][US-12.4][AC-2]` 不推薦本商品、售完或下架的菜 | #88 | `tests/unit/related-products.test.ts` |
 | `[補充][US-12.4][AC-3]` 一起買少於 2 筆不採用，以同分類補足 | #88 | `tests/unit/related-products.test.ts` |

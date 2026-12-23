@@ -48,3 +48,10 @@ test('[6.1][AC-1] the about and guide pages name the Xinzhuang founding store', 
   expect(await photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   await expect(page.getByRole('main').getByText('示意圖', { exact: true })).toBeVisible();
 });
+
+test('[6.1][AC-4] an unknown column article shows not found with a way back to the column list', async ({ page }) => {
+  await page.goto('/column/no-such-article');
+  await expect(page.getByRole('heading', { name: '找不到這篇文章' })).toBeVisible();
+  await page.getByRole('link', { name: '回到專欄列表' }).click();
+  await expect(page).toHaveURL(/\/column$/);
+});

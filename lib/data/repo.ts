@@ -203,6 +203,10 @@ export interface Repo {
   /** Admins only. */
   issueTicket(input: IssueTicketInput): Promise<IssueTicketResult>;
 
+  // Back-office notifications (補充 US-14.3, #137): each staff member's own read marks.
+  listInboxReads(staffId: string): Promise<string[]>;
+  markInboxRead(staffId: string, keys: string[]): Promise<void>;
+
   // Staff accounts (補充 US-14.4, #138). Admins only.
   listStaff(): Promise<StaffMember[]>;
   /** Make a phone number staff with a role; a new phone gets an account it signs in to with the SMS code. */

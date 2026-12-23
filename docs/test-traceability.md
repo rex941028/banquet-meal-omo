@@ -50,6 +50,18 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-14.4][AC-2]` 停用後對方下一次請求即被登出、不能再登入（手機與 LINE），名單顯示「已停用」，變更寫入操作紀錄；可重新啟用 | #138 | `tests/unit/staff-accounts.test.ts`、`supabase/tests/database/staff-accounts.test.sql`、`tests/e2e/staff-accounts.spec.ts` |
 | `[US-14.4][AC-3]` 不能停用自己，也不能降級或停用最後一位管理者；還有其他管理者時才可以 | #138 | `tests/unit/staff-accounts.test.ts`、`supabase/tests/database/staff-accounts.test.sql`、`tests/e2e/staff-accounts.spec.ts` |
 | `[US-14.4][AC-4]` 手機格式錯誤或已是員工時顯示錯誤，不建立重複帳號 | #138 | `tests/unit/staff-accounts.test.ts`、`supabase/tests/database/staff-accounts.test.sql`、`tests/e2e/staff-accounts.spec.ts` |
+| `[US-14.3][AC-1]` 待確認轉帳、低庫存、7 天內到期或已過期批號、客服轉真人、14 天內新評價列進通知，標類型、連到處理頁、新的在上；庫存狀態改變（低 → 無）會再次未讀 | #137 | `tests/unit/admin-inbox.test.ts` |
+| `[US-14.3][AC-2]` 未讀為 0 時鈴鐺不顯示數字 | #137 | `tests/unit/admin-inbox.test.ts`、`tests/e2e/admin-inbox.spec.ts` |
+| `[US-14.3][AC-3]` 未讀超過 99 顯示「99+」 | #137 | `tests/unit/admin-inbox.test.ts` |
+| `[US-14.3][AC-4]` 點開某則或「全部標為已讀」後未讀數減少，只影響這位員工自己；別人不能替他標已讀、看不到他的已讀 | #137 | `tests/unit/admin-inbox.test.ts`、`supabase/tests/database/admin-inbox-reads.test.sql`、`tests/e2e/admin-inbox.spec.ts` |
+| `[US-14.2][AC-1]` 後台右上「導覽」選六條流程之一，畫面變暗、只亮出該步元素並顯示說明，可上一步、下一步、跳出，顯示第幾步與進度條；每條流程逐步走完 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
+| `[US-14.2][AC-2]` 該步元素不在頁面（例如購物車是空的、沒有待確認轉帳）時改成置中說明，可以繼續下一步 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
+| `[US-14.2][AC-3]` 跳出或關閉分頁後再開導覽，可從上次的步驟繼續，也可重新開始；壞掉的紀錄會被忽略 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
+| `[US-14.2][AC-4]` 375px 時說明框不超出畫面、不擋住「下一步」，沒有水平捲動 | #136 | `tests/unit/admin-tour.test.ts`、`tests/e2e/admin-tour.spec.ts` |
+| `[US-12.6][AC-1]` 菜單卡片「標語・菜名」拆成小字標語（沒有標語時顯示分類）與粗體菜名；同一列等高；最多一個角標（已售完／只剩 N 份／年菜預購／熱銷）；份量標籤；電腦版按鈕寫「加入」 | #147 | `tests/unit/product-card.test.ts`、`tests/e2e/product-card.spec.ts` |
+| `[US-12.6][AC-2]` 菜名超過兩行截斷加「…」，完整名稱在 aria-label 與商品頁 | #147 | `tests/e2e/product-card.spec.ts` |
+| `[US-12.6][AC-3]` 已售完顯示角標「已售完」，加入按鈕停用，螢幕閱讀器讀到「已售完，暫時不能加入購物車」 | #147 | `tests/unit/product-card.test.ts`、`tests/e2e/product-card.spec.ts`、`tests/e2e/ac-shop.spec.ts` |
+| `[US-12.6][AC-4]` 沒有照片或照片載入失敗時，用品牌磚紅底加菜名的替代圖，放在同樣 4:3 框內不跳動 | #147 | `tests/unit/product-card.test.ts`、`tests/e2e/product-card.spec.ts` |
 | `[21.2][AC-1]` 票夾優惠券頁顯示折抵內容、門檻、期限、適用範圍與規則；後台發券每人一張 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
 | `[21.2][AC-2]` 過期、已用或不適用時顯示不可用原因 | #41 | `tests/unit/coupons.test.ts` |
 | `[21.2][AC-3]` 無券空狀態；看不到他人的券；門市人員不能發券 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |

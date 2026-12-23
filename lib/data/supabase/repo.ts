@@ -1093,6 +1093,20 @@ export const supabaseRepo: Repo = {
     }));
   },
 
+  async listInboxReads(staffId) {
+    // RLS: staff read only their own marks.
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('admin_inbox_reads').select('item_key').eq('staff_id', staffId).limit(5000)) as Row[];
+    return rows.map((r) => r.item_key as string);
+  },
+
+  async markInboxRead(staffId, keys) {
+    const rows = keys.filter((k) => k.length > 0 && k.length <= 120).map((k) => ({ staff_id: staffId, item_key: k }));
+    if (!rows.length) return;
+    const sb = await createServerSupabase();
+    must(await sb.from('admin_inbox_reads').upsert(rows, { onConflict: 'staff_id,item_key', ignoreDuplicates: true }));
+  },
+
   async listStaff() {
     // RLS: admins read every member.
     const sb = await createServerSupabase();

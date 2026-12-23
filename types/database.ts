@@ -89,6 +89,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"admin_inbox_reads": {
+                  Row: {
+                    "item_key": string,"read_at": string,"staff_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "item_key": string,"read_at"?: string,"staff_id": string
+                  }
+                  Update: {
+                    "item_key"?: string,"read_at"?: string,"staff_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "admin_inbox_reads_staff_id_fkey"
+      columns: ["staff_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"birthday_gifts": {
                   Row: {
                     "created_at": string,"gift_year": number,"id": string,"member_id": string,"points": number

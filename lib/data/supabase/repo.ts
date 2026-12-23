@@ -1,9 +1,14 @@
 import 'server-only';
 import { nextTier, tierRule, type MemberTier } from '@/lib/members/tiers';
 import type { ReferralError } from '@/lib/members/referral';
+import { STAFF_ERRORS } from '@/lib/staff/rules';
+import { normalizeTwPhone, toE164 } from '@/lib/utils';
 import { BIRTHDAY_CHANGES_ALLOWED, taipeiYearMonth } from '@/lib/members/birthday';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
+  AuditAction,
+  AuditEntry,
+  StaffMember,
   ProductReview,
   LotRecall,
   RedemptionTicket,
@@ -318,6 +323,7 @@ function toMember(r: Row): Member {
     role: r.role as Member['role'],
     points: r.points as number,
     lineUserId: (r.line_user_id as string | null) ?? null,
+    disabledAt: (r.disabled_at as string | null) ?? null,
   };
 }
 
@@ -1085,6 +1091,120 @@ export const supabaseRepo: Repo = {
       sourceExpiresAt: (r.source_expires_at as string | null) ?? null,
       multiplierPct: (r.multiplier_pct as number | null) ?? null,
     }));
+  },
+
+  async listInboxReads(staffId) {
+    // RLS: staff read only their own marks.
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('admin_inbox_reads').select('item_key').eq('staff_id', staffId).limit(5000)) as Row[];
+    return rows.map((r) => r.item_key as string);
+  },
+
+  async markInboxRead(staffId, keys) {
+    const rows = keys.filter((k) => k.length > 0 && k.length <= 120).map((k) => ({ staff_id: staffId, item_key: k }));
+    if (!rows.length) return;
+    const sb = await createServerSupabase();
+    must(await sb.from('admin_inbox_reads').upsert(rows, { onConflict: 'staff_id,item_key', ignoreDuplicates: true }));
+  },
+
+  async listStaff() {
+    // RLS: admins read every member.
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('members').select('id, phone, display_name, role, disabled_at').neq('role', 'customer').order('phone')) as Row[];
+    return rows
+      .map((r) => ({
+        id: r.id as string,
+        phone: (r.phone as string | null) ?? '',
+        displayName: (r.display_name as string) ?? '',
+        role: r.role as StaffMember['role'],
+        disabledAt: (r.disabled_at as string | null) ?? null,
+      }))
+      .sort((a, b) => Number(Boolean(a.disabledAt)) - Number(Boolean(b.disabledAt)));
+  },
+
+  async addStaff(phone, role) {
+    const normalized = normalizeTwPhone(phone);
+    if (!normalized) return { ok: false, message: STAFF_ERRORS.INVALID_PHONE };
+    const sb = await createServerSupabase();
+    // Only an admin may go on; the function checks again.
+    if (!(must(await sb.rpc('is_admin')) as boolean)) throw new Error('forbidden');
+    const known = must(await sb.from('members').select('id').eq('phone', normalized).maybeSingle()) as Row | null;
+    if (!known) {
+      // A new phone: create the auth user (and so the member) it will sign in to with the SMS code.
+      const { error } = await createServiceSupabase().auth.admin.createUser({ phone: toE164(normalized), phone_confirm: true });
+      if (error) return { ok: false, message: '建立帳號失敗，請稍後再試' };
+    }
+    const r = must(await sb.rpc('admin_add_staff', { p_phone: normalized, p_role: role })) as Row;
+    return r.ok ? { ok: true } : { ok: false, message: r.message as string };
+  },
+
+  async setStaffRole(memberId, role) {
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('admin_set_staff_role', { p_member: memberId, p_role: role })) as Row;
+    return r.ok ? { ok: true } : { ok: false, message: r.message as string };
+  },
+
+  async setStaffDisabled(memberId, disabled) {
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('admin_set_staff_disabled', { p_member: memberId, p_disabled: disabled })) as Row;
+    if (!r.ok) return { ok: false, message: r.message as string };
+    // Also stop the auth user from getting new tokens; the database check already signs them out.
+    await createServiceSupabase()
+      .auth.admin.updateUserById(memberId, { ban_duration: disabled ? '876000h' : 'none' })
+      .catch(() => undefined);
+    return { ok: true };
+  },
+
+  async listAuditLog() {
+    // RLS: admins only. Names come from members, which admins can read.
+    const sb = await createServerSupabase();
+    const rows = must(
+      await sb
+        .from('admin_audit_log')
+        .select('*, actor:members!admin_audit_log_actor_id_fkey(display_name), review:admin_audit_reviews(created_at, reviewer:members(display_name))')
+        .order('created_at', { ascending: false })
+        .limit(1000),
+    ) as Row[];
+    return rows.map((r) => {
+      const review = (Array.isArray(r.review) ? r.review[0] : r.review) as Row | null | undefined;
+      return {
+        id: r.id as string,
+        createdAt: r.created_at as string,
+        actorId: r.actor_id as string,
+        actorName: ((r.actor as Row | null)?.display_name as string) || '員工',
+        action: r.action as AuditAction,
+        targetType: r.target_type as AuditEntry['targetType'],
+        targetId: r.target_id as string,
+        targetLabel: r.target_label as string,
+        amount: (r.amount as number | null) ?? null,
+        before: (r.before_value as string | null) ?? null,
+        after: (r.after_value as string | null) ?? null,
+        needsReview: r.needs_review as boolean,
+        reviewedByName: review ? (((review.reviewer as Row | null)?.display_name as string) || '管理者') : null,
+        reviewedAt: review ? (review.created_at as string) : null,
+      };
+    });
+  },
+
+  async reviewAuditEntry(id) {
+    // review_audit_entry checks that the caller is an admin other than the one who acted.
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('review_audit_entry', { p_id: id })) as Row;
+    if (!r.ok) return { ok: false, message: r.message as string };
+    return { ok: true, already: Boolean(r.already) };
+  },
+
+  async findMemberByLine(lineUserId) {
+    // Before sign-in there is no member session, so the LINE callback reads with the service role.
+    const row = must(await createServiceSupabase().from('members').select('*').eq('line_user_id', lineUserId).maybeSingle()) as Row | null;
+    return row ? toMember(row) : null;
+  },
+
+  async bindLine(memberId, lineUserId) {
+    // Only the service role may bind; the server calls this right after the phone check.
+    const r = must(await createServiceSupabase().rpc('bind_member_line', { p_member: memberId, p_line_user_id: lineUserId })) as Row;
+    if (!r.ok) return { ok: false, code: r.code as 'LINE_TAKEN' | 'HAS_OTHER_LINE' };
+    return { ok: true };
   },
 
   async getReferral(memberId) {

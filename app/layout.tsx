@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import { TourRunner } from '@/components/features/tour/tour-runner';
 
 export const metadata: Metadata = {
   title: { default: '喜宴好味｜喜宴招牌菜冷凍調理包', template: '%s｜喜宴好味' },
@@ -17,7 +18,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link href="https://fonts.googleapis.com/css2?family=Huninn&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
       </head>
-      <body className="min-h-dvh antialiased">{children}</body>
+      <body className="min-h-dvh antialiased">
+        {children}
+        {/* 補充 US-14.2: the back-office tour can lead across shop, store and admin pages. */}
+        <TourRunner />
+      </body>
     </html>
   );
 }

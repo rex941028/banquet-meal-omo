@@ -33,7 +33,7 @@ export default async function AnalyticsToday() {
   const insights = ruleInsights(report).slice(0, 3);
   return (
     <>
-      <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <dl data-tour="today-stats" className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label={`今天營收（${tpeDay(new Date()).slice(5).replace('-', '/')}）`} value={`NT$ ${(today?.revenue ?? 0).toLocaleString('en-US')}`} hint={`昨天 NT$ ${(yesterday?.revenue ?? 0).toLocaleString('en-US')}`} />
         <Stat label="今天確認的訂單" value={`${today?.orders ?? 0} 筆`} />
         <Stat label="近 7 天營收" value={`NT$ ${report.revenue.total.toLocaleString('en-US')}`} hint={report.revenue.change === null ? undefined : `比前 7 天 ${report.revenue.change >= 0 ? '+' : ''}${Math.round(report.revenue.change * 100)}%`} tone={report.revenue.change === null ? undefined : report.revenue.change >= 0 ? 'up' : 'down'} />

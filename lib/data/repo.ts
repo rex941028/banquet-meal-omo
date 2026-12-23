@@ -1,3 +1,7 @@
+import type { ReferralError } from '@/lib/members/referral';
+import type { StaffRole } from '@/lib/staff/rules';
+
+export type StaffResult = { ok: true } | { ok: false; message: string };
 import type {
   ChatTurn,
   Coupon,
@@ -22,6 +26,14 @@ import type {
   ProductWithStock,
   StockAdjustment,
   ProductReview,
+  LotRecall,
+  MemberTierStatus,
+  BirthdayStatus,
+  ReferralStatus,
+  AuditEntry,
+  StaffMember,
+  LotRecallPreview,
+  FavoriteItem,
   RedemptionTicket,
 } from '@/types/domain';
 import type {
@@ -113,6 +125,10 @@ export interface AdminOrderRow {
  * Data access contract. Two drivers implement it: `supabase` (production,
  * every write goes through a Postgres function) and `memory` (demo mode).
  */
+export type SetBirthdayResult =
+  | { ok: true; gifted: boolean }
+  | { ok: false; code: 'INVALID' | 'LOCKED'; message: string };
+
 export interface Repo {
   readonly mode: 'supabase' | 'memory';
 
@@ -187,6 +203,71 @@ export interface Repo {
   /** Admins only. */
   issueTicket(input: IssueTicketInput): Promise<IssueTicketResult>;
 
+  // Back-office notifications (補充 US-14.3, #137): each staff member's own read marks.
+  listInboxReads(staffId: string): Promise<string[]>;
+  markInboxRead(staffId: string, keys: string[]): Promise<void>;
+
+  // Staff accounts (補充 US-14.4, #138). Admins only.
+  listStaff(): Promise<StaffMember[]>;
+  /** Make a phone number staff with a role; a new phone gets an account it signs in to with the SMS code. */
+  addStaff(phone: string, role: StaffRole, adminId: string): Promise<StaffResult>;
+  setStaffRole(memberId: string, role: StaffRole, adminId: string): Promise<StaffResult>;
+  setStaffDisabled(memberId: string, disabled: boolean, adminId: string): Promise<StaffResult>;
+
+  // Back-office audit log (補充 US-14.1, #135). Admins only; entries are written by the actions themselves.
+  listAuditLog(): Promise<AuditEntry[]>;
+  /** AC-5: a second administrator signs off a large refund. The one who paid it cannot. */
+  reviewAuditEntry(id: string, adminId: string): Promise<{ ok: true; already: boolean } | { ok: false; message: string }>;
+
+  // LINE Login (1.5, #93). Server only: the callback and the sign-in call these, never the browser.
+  /** The member bound to this LINE user, or null. */
+  findMemberByLine(lineUserId: string): Promise<Member | null>;
+  /** Bind a LINE user to a member once. A LINE user bound elsewhere, or a member bound to another LINE user, is refused. */
+  bindLine(memberId: string, lineUserId: string): Promise<{ ok: true } | { ok: false; code: 'LINE_TAKEN' | 'HAS_OTHER_LINE' }>;
+
+  // Referrals (21.14, #92).
+  /** The member's own code (made on first use) and the state of the code they entered. */
+  getReferral(memberId: string): Promise<ReferralStatus>;
+  /** A new member enters a friend's code before their first order. */
+  applyReferralCode(memberId: string, code: string): Promise<{ ok: true } | { ok: false; code: ReferralError; message: string }>;
+
+  // Birthday gifts (US-04.5, #91).
+  getBirthday(memberId: string): Promise<BirthdayStatus>;
+  /** First entry, or one change; a member who enters a birthday in its month gets this year's gift at once. */
+  setBirthday(memberId: string, month: number, day: number): Promise<SetBirthdayResult>;
+  /** Daily job: gives this year's gift once to members whose birthday month it is. Returns gifts given. */
+  grantBirthdayGifts(now?: Date): Promise<number>;
+
+  // Member tiers (21.1, #90).
+  /** The member's tier, spend over the last 12 months, what the next tier needs, and past changes. */
+  getMemberTier(memberId: string): Promise<MemberTierStatus>;
+  /** Daily job: re-work out every member's tier as old orders leave the 12-month window. Returns tiers changed. */
+  refreshMemberTiers(now?: Date): Promise<number>;
+
+  // Lot recalls (US-13.2). Admins only.
+  /** Picked-up orders that took this lot number, and the recall if there is one; null when no lot has this number. */
+  previewLotRecall(lotNo: string): Promise<LotRecallPreview | null>;
+  /**
+   * Recalls every lot with this number once: stops selling it, moves open reservations to other
+   * lots, and notifies each member who picked it up once. A second call returns the first recall.
+   */
+  recallLot(lotNo: string, reason: string, adminId: string): Promise<{ ok: true; recall: LotRecall; already: boolean } | { ok: false; code: 'NOT_FOUND' | 'NO_ORDERS' | 'INVALID' | 'FORBIDDEN'; message: string }>;
+  listLotRecalls(): Promise<LotRecall[]>;
+
+  // Back-in-stock notices (US-12.3)
+  /** Whether the member asked to hear when this product is back. */
+  hasRestockRequest(memberId: string, productId: string): Promise<boolean>;
+  /** Asks (on) or stops asking (off). Asking needs a product on sale; asking twice keeps one request. */
+  setRestockRequest(memberId: string, productId: string, on: boolean): Promise<{ ok: true } | { ok: false; message: string }>;
+  /** Sends one back_in_stock notice per request whose product can be bought again, and clears it. Returns how many were sent. */
+  notifyRestocked(): Promise<number>;
+
+  // Favorites (3.2)
+  /** The member's saved products, newest first, including ones taken off sale. */
+  listFavorites(memberId: string): Promise<FavoriteItem[]>;
+  /** Saves (on) or removes a product. Saving needs a product on sale; removing always works. */
+  setFavorite(memberId: string, productId: string, on: boolean): Promise<{ ok: true } | { ok: false; message: string }>;
+
   // Reviews (21.3, 21.8)
   /** Newest first. Hidden reviews only with includeHidden (staff, or the author's own order). */
   listReviews(filter?: ReviewFilter): Promise<ProductReview[]>;
@@ -256,7 +337,7 @@ export interface Repo {
   listLots(): Promise<(InventoryLot & { productName: string; locationName: string })[]>;
   listAdjustments(): Promise<StockAdjustment[]>;
   adjustStock(lotId: string, delta: number, reason: string, actorId: string): Promise<{ ok: boolean; message?: string }>;
-  updateProduct(slug: string, update: LabelUpdate): Promise<Product>;
+  updateProduct(slug: string, update: LabelUpdate, actorId?: string): Promise<Product>;
   setProductActive(slug: string, active: boolean): Promise<{ ok: boolean; message?: string }>;
   listAllOrders(): Promise<AdminOrderRow[]>;
 

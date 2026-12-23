@@ -85,7 +85,8 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
       </div>
       {all.length === 0 ? <p className="text-muted">還沒有訂單。到前台下一筆試試。</p> : null}
       {all.length > 0 && rows.length === 0 ? <p className="text-muted">沒有符合條件的訂單，請放寬篩選條件。</p> : null}
-      <div className="overflow-x-auto rounded-3xl border border-border bg-card">
+      {/* relative: the sr-only amount labels are absolutely positioned; without a containing block here they escape the scroll box and widen the phone page (US-14.3 moved the table below the 1st screen, so E2E clicks missed). */}
+      <div className="relative overflow-x-auto rounded-3xl border border-border bg-card">
         <table className="w-full min-w-[820px] text-[15px]">
           <thead className="bg-subtle text-left text-[13px] text-muted">
             <tr>
@@ -108,7 +109,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                 </td>
                 <td className="px-4 py-3 text-right">
                   {order.status === 'pending_payment' ? (
-                    <form action={confirmTransfer} className="flex items-center justify-end gap-2">
+                    <form action={confirmTransfer} data-tour="confirm-transfer" className="flex items-center justify-end gap-2">
                       <input type="hidden" name="orderId" value={order.id} />
                       <label className="sr-only" htmlFor={`amount-${order.id}`}>
                         {order.number} 入帳金額

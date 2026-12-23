@@ -4,6 +4,8 @@ import { COLUMNS } from '@/lib/content/columns';
 import { columnCover } from '@/lib/content/column-covers';
 import { SITE } from '@/lib/content/site';
 import { ProductGrid } from '@/components/features/catalog/product-card';
+import { hotIds } from '@/lib/recommend/hot';
+import { favoriteIdsForSession } from '@/lib/favorites/server';
 import { ProductVisual } from '@/components/common/product-visual';
 import { buttonClass } from '@/components/ui/button';
 import { StorePhoto } from '@/components/common/store-photo';
@@ -17,7 +19,7 @@ const STEPS: { title: string; body: string; photo: BrandPhotoKey }[] = [
 
 /** Brand front door: hero, picks, how to buy, story, store and column. The full menu lives at /products. */
 export default async function HomePage() {
-  const products = await getRepo().listProducts();
+  const [products, favoriteIds, hot] = await Promise.all([getRepo().listProducts(), favoriteIdsForSession(), hotIds()]);
   const picks = products.slice(0, 4);
   const hero = products.find((p) => p.imageUrl) ?? products[0];
 
@@ -55,7 +57,7 @@ export default async function HomePage() {
             看完整菜單 ›
           </Link>
         </div>
-        <ProductGrid products={picks} />
+        <ProductGrid products={picks} favoriteIds={favoriteIds} back="/" hot={hot} />
       </section>
 
       <section aria-labelledby="how" className="mt-6 rounded-[32px] bg-card px-5 py-7 md:px-10">

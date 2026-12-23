@@ -178,6 +178,24 @@ export default async function ProductPage({ params }: { params: { slug: string }
 
 點數規則（暫定，待會館確認，#8）：實付每 NT$100 得 1 點（無條件捨去），1 點折 NT$1；折抵上限為小計 20%，不超過餘額；入點自取得起 12 個月到期，扣點先用先到期的；訂單取消或退貨退回的點數沿用原本最晚到期日，但至少保留 30 天。規則同時寫在 `lib/orders/pricing.ts`、`lib/points/rules.ts` 與 SQL，要一起改。
 
+會員等級（21.1，暫定門檻待會館確認）：近 12 個月取貨完成（含之後退貨）的訂單實付金額，扣掉退貨退款，滿 NT$3,000 為銀卡（點數 1.5 倍）、滿 NT$8,000 為金卡（2 倍），其餘一般會員（1 倍）。等級存在 `member_tiers`（會員只能讀自己的，不能改；`members` 會員可自行更新，所以不放那裡），只有等級真的改變才寫 `member_tier_changes`。`_refresh_member_tier` 每次都從訂單與退款重算，所以取貨（`orders` 狀態改成 `picked_up` 的觸發器）、退貨退款（`order_refunds` 新增或金額改變的觸發器）與每日排程 `refresh_member_tiers` 重跑結果一致。點數在確認入帳時（`_fulfill_paid_order`）依當下等級發放，`point_ledger.multiplier_pct` 記倍率；退貨與逾期扣回改用該訂單實際發放的點數 `_order_points_earned`，不再用實付金額重算。門市 `pos_sale` 目前前端未使用，仍按基本倍率。規則同時寫在 `lib/members/tiers.ts` 與 SQL，要一起改。
+
+生日禮（US-04.5，暫定 100 點待會館確認）：會員在會員中心填月、日（`set_my_birthday`，之後只能再改一次，不存在的日期被拒），存在 `member_birthdays`（會員只能讀自己的，不能直接改）。`birthday_gifts` 以 `(member_id, gift_year)` 唯一，保證每人每年（台北時間）只發一次；`_grant_birthday_gift` 在生日月份新增一列、以 `point_ledger.kind = 'birthday'` 入點（一般 12 個月到期）並建立 `birthday_gift` 通知。每日排程 `grant_birthday_gifts`（只給 service role）發當月壽星，所以多數人在 1 日拿到；在生日月才填的人儲存時當下補發；改生日不會讓同一年再拿一次。規則同時寫在 `lib/members/birthday.ts` 與 SQL。
+
+推薦碼（21.14，暫定雙方各 50 點待會館確認）：每位會員一組 `R`＋6 碼（排除 0/O/1/I），第一次看時由 `_referral_code_for` 產生並存在 `referral_codes`（會員只能讀自己的）。新會員在第一次下單前用 `apply_referral_code` 輸入朋友的碼（不分大小寫、忽略空白），自己的碼、查無、已輸入過、已下過單都會被拒並回傳原因；`referrals` 以被推薦人為主鍵，所以每人只會觸發一次，只能透過函式寫入，雙方與管理員可讀。被推薦人第一張訂單變成 `picked_up` 時觸發 `_reward_referral`：狀態 `pending → rewarded`、記下訂單，雙方各以 `point_ledger.kind = 'referral'` 入 50 點並建立 `referral_reward` 通知；取消的訂單不會取貨，所以不發點。送點的那張訂單登錄退貨時 `_void_referral` 把推薦改成 `void`，雙方各扣回 50 點（不超過餘額），之後不再發放。規則同時寫在 `lib/members/referral.ts` 與 SQL。
+
+LINE 登入（1.5）：登入頁的「使用 LINE 登入」連到 `/auth/line`，用 httpOnly cookie 記下 state、nonce 與登入後要去的站內路徑，再導向 LINE 授權頁（`LINE_CHANNEL_ID`、`LINE_CHANNEL_SECRET`，Callback `<網站>/auth/line/callback`；未設定時正式模式不顯示按鈕，展示模式改用 `/auth/line/demo` 模擬授權頁）。`/auth/line/callback` 比對 state、用 code 換 ID token 並交給 LINE 驗證（含 nonce）取得 LINE user ID：已綁定的會員直接登入並導回原頁（Supabase 模式由 service role 為手機會員設一個不寄信的佔位信箱、產生一次性 magic link token，伺服器端換成 session）；還沒綁定的把 LINE user ID 以 HMAC 簽章存在 10 分鐘的 cookie，請顧客驗證手機，驗證成功後由 service role 呼叫 `bind_member_line` 綁到那位會員（已是會員就沿用原帳號、點數與訂單）；取消或失敗則回登入頁顯示原因、不建立登入狀態。`members.line_user_id` 唯一，會員只能改 `display_name`，所以不能自行綁定；已綁定別人的 LINE、或會員已綁另一個 LINE 都會被拒。綁定後 4.1 通知就會走 LINE。規則在 `lib/auth/line-rules.ts`、`lib/auth/line.ts` 與 SQL。
+
+操作紀錄（補充 US-14.1）：`admin_audit_log` 由資料庫自己寫——`payments` 新增（確認入帳）、`orders` 變成 `picked_up`（核銷）、`order_refunds` 填上 `refunded_at`（退款）、`products.price` 改變（改價）、`inventory_lots` 新增（新增批號）、`stock_adjustments` 新增（調整庫存）、`members.role` 改變（權限變更）各有一個 trigger，透過 `_audit` 記下操作員工（`auth.uid()` 或該列的 `confirmed_by`／`refunded_by`／`actor_id`）、對象、金額或前後值；沒有登入員工的排程與 seed 不記。紀錄與覆核（`admin_audit_reviews`）都有 trigger 擋掉 update、delete、truncate，連資料庫擁有者也改不了；只有管理者讀得到。退款超過 NT$2,000 時 `needs_review`，在今日總覽「退款需第二人覆核」出現，直到另一位管理者用 `review_audit_entry` 覆核（付款的人不能覆核自己的）。後台頁 `/admin/audit` 依台北日期分組、可依動作、員工、日期篩選。規則在 `lib/audit/rules.ts`、`memory.ts` 與 SQL。
+
+員工與權限（補充 US-14.4）：角色多了 `viewer`（報表檢視），`members.disabled_at` 記停用。`current_role_name()` 對停用帳號回 null，所以 `is_staff()`／`is_admin()` 與所有 RLS 在對方下一次請求就失效；`getSession()` 也把停用帳號當成未登入，手機驗證與 LINE 登入都會拒絕，Supabase 模式另外用 service role 對該 Auth 使用者設 ban。後台 `/admin/staff` 用 `admin_add_staff`、`admin_set_staff_role`、`admin_set_staff_disabled`（只給管理者；不能停用自己、不能降級或停用最後一位管理者，以 advisory lock 排隊）；新手機由 service role 先建 Auth 使用者。角色與停用變更都由 trigger 寫進操作紀錄。報表檢視可進後台 layout，但 `middleware.ts` 把路徑帶給 layout，只放行 `/admin/analytics` 底下；報表資料由伺服器以 service role 讀取（他在資料庫沒有讀取全部訂單的權限）。規則在 `lib/staff/rules.ts`、`memory.ts` 與 SQL。
+
+後台通知（補充 US-14.3）：通知清單不另存，每次由 `lib/inbox/build.ts` 從當下待處理的事組出來（待確認轉帳、低庫存／無庫存、7 天內到期或已過期批號、客服轉真人未跟進、14 天內未隱藏的新評價），每則有穩定的 key（例如 `transfer:<訂單>`、`low:<商品>:<等級>`，等級改變就是新的一則）。只把「誰讀過哪個 key」存在 `admin_inbox_reads`（RLS：只能讀寫自己的、要是員工），所以一個人讀了不會影響別人。後台頁首的「通知」顯示未讀數（0 不顯示、超過 99 顯示 99+），`/admin/inbox` 點一則會標已讀並導到處理頁，也可全部標為已讀。
+
+後台導覽（補充 US-14.2）：流程與步驟寫在 `lib/tour/flows.ts`（每步有頁面路徑、要亮的 CSS 選擇器、標題與說明），共六條：顧客下單到結帳、轉帳對帳到取貨、門市核銷、商品上架與食品標示、庫存與效期警示、報表與模擬。後台頁首的「導覽」（`TourLauncher`）選流程；`TourRunner` 放在根 layout，所以導覽可以跨前台、門市與後台頁面，它把狀態存在 localStorage（`bmo-admin-tour`），跳出或關閉分頁後可以繼續或重新開始。元素找不到（約 1.5 秒）就改成置中說明。說明框位置由 `placeCard` 計算：手機貼底、電腦放在元素下方（放不下就上方），都限制在畫面內。不用資料庫。
+
+菜單商品卡（US-12.6）：卡片要顯示什麼寫在 `lib/products/card.ts`（拆標語與菜名、角標優先序 已售完 → 只剩 N 份 → 年菜預購 → 熱銷、停用原因、熱銷計算）。「熱銷」是近 30 天已付款（不含退款、退貨）份數前 3 名，由 `lib/recommend/hot.ts` 在伺服器用 service role 算、快取一小時，只把商品 id 傳給前台，失敗就不顯示角標。照片放在固定 4:3 框內，沒照片或載入失敗都換成品牌磚紅底加菜名（`ProductVisual`）。
+
 取貨期限（對照業界與消保法調整，見 `docs/policy-research.md`）：確認入帳後到第 5 天（台北時間）結束前取貨，期限前一天提醒。逾期時冷凍品報廢、不退款（消保法第 19 條合理例外，結帳頁與商品頁事先告知）；常溫禮盒與小物回到可售庫存，依實付比例建立退款紀錄，並依比例退回折抵點數、扣回累積點數。規則同時寫在 `lib/orders/pickup-deadline.ts`、`lib/refunds/rules.ts` 與 SQL，要一起改。
 
 退款（消保法第 19 條之 2）：每筆退貨、每筆逾期的常溫品都會在 `order_refunds` 建立 15 天後到期的退款紀錄，金額＝實付金額 ×（退回商品金額 ÷ 小計），累計計算、無條件捨去，全退時剛好等於實付。退款由門市人工轉帳，在「待退款」頁按「已退款」（`mark_refund_paid`）。會員可在訂單頁看到自己的退款進度。
@@ -197,6 +215,12 @@ export default async function ProductPage({ params }: { params: { slug: string }
 商品評價（21.3、21.8）：`product_reviews` 每筆訂單每個商品一則（`unique (order_id, product_id)`），1～5 星、文字最多 300 字，`author_label` 存遮罩後的名字（「陳**」）。只能透過 `submit_review` 寫入：本人訂單、已取貨（`picked_up`／`returned`）、商品在訂單內；再送一次就是修改，修改不會解除隱藏。RLS：沒隱藏的大家都看得到，隱藏的只有作者和門市人員看得到；平均星等只算沒隱藏的。管理者在 `/admin/reviews` 用 `moderate_review` 隱藏與回覆。規則在 `lib/reviews/rules.ts` 與 SQL 同步。
 
 兌換券（32.1）：`redemption_tickets` 每張券屬於一位會員，號碼 `RD`＋6 位數（取貨碼是 6 位數，同一個掃描欄就分得出來），有開始與到期時間。管理者在 `/admin/tickets` 用 `issue_ticket` 發給全部顧客或單一手機；門市在 `/store/tickets`（或自取核銷的掃描欄）用 `redeem_ticket` 查詢與兌換，`for update` 鎖列，每張只能兌換一次。兌換券不扣庫存。票夾 `/account/wallet` 直接讀訂單（取貨憑證）、`member_coupons`、`redemption_tickets`，不另存一份票券。
+
+收藏（3.2）：`favorites` 主鍵 `(member_id, product_id)`，RLS 只能讀、加、刪自己的列，且只能收藏上架中的商品。商品 RLS 對會員隱藏下架商品，所以「我的收藏」透過 `list_my_favorites()`（security definer、只回自己的列）讀，下架的商品仍列出並標「已下架」。訪客點收藏時把商品 id 放進 10 分鐘的 `pending_favorite` cookie 再導向登入，由 `verifyOtp` 登入成功後存入，頁面載入本身不寫資料。規則在 `lib/favorites/rules.ts`。
+
+貨到通知（US-12.3）：`restock_requests` 主鍵 `(member_id, product_id)`，RLS 只能讀、加、刪自己的列，只能登記上架商品。`notify_restocked()`（只給 service role）找出取貨門市可售量大於 0 的登記，在同一個語句裡刪除登記並新增 `back_in_stock` 通知（`notifications.product_id`），所以重跑或很快又售完都不會重發。`inventory_lots` 數量增加時由觸發器馬上執行，每 5 分鐘的 `expire-orders` 排程也會跑一次，接住訂單取消釋出的庫存。LINE 副本由 `claim_notification_deliveries` 多回傳 `product_slug` 組連結。訪客登記用 10 分鐘的 `pending_restock` cookie，登入成功時存入。
+
+批號召回（US-13.2）：`inventory_lots.recalled_at` 有值的批號不算進 `_inventory_lot_availability`，不再販售或保留。`lot_recall_preview(lot_no)` 與 `recall_lot(lot_no, reason)` 只有管理者能執行（否則 42501），批號比對不分大小寫。已取貨訂單由 `order_lot_allocations` 加上訂單狀態 `picked_up`／`returned` 找出，手機遮成 `0912-***-678`。召回時把未取貨訂單的保留改到同門市其他批號，不夠的留在原批號並計為缺貨；每位會員新增一則 `lot_recall` 通知（`notifications.recall_id`，部分唯一索引保證一人一則），連到最近一筆訂單。`lot_recalls` 一個批號一列（`lot_key` 唯一），用 advisory lock 防止同時召回，觸發器禁止修改與刪除；只有管理者能讀。後台頁 `/admin/recalls`。
 
 通知與 LINE（4.1）：站內通知 `notifications` 仍是唯一來源（每個事件一則，靠既有唯一索引）。觸發器替每則通知排一筆 `notification_deliveries`：會員沒連結 LINE 就記「未發送」與原因。每 5 分鐘的排程用 `claim_notification_deliveries`（skip locked、每次算一次嘗試、租約 10 分鐘）取出、`lib/notifications/line.ts` 呼叫 LINE Messaging API、再用 `record_notification_delivery` 回報；失敗在 5／30／120 分鐘後重試，第 4 次失敗停下，後台 `/admin/notifications` 可按重試。沒設 `LINE_CHANNEL_ACCESS_TOKEN` 時一律記為未發送，不會堆積重試。會員在 `/account/notifications` 看全部通知。
 

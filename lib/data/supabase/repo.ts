@@ -1,7 +1,16 @@
 import 'server-only';
+import { nextTier, tierRule, type MemberTier } from '@/lib/members/tiers';
+import type { ReferralError } from '@/lib/members/referral';
+import { STAFF_ERRORS } from '@/lib/staff/rules';
+import { normalizeTwPhone, toE164 } from '@/lib/utils';
+import { BIRTHDAY_CHANGES_ALLOWED, taipeiYearMonth } from '@/lib/members/birthday';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
+  AuditAction,
+  AuditEntry,
+  StaffMember,
   ProductReview,
+  LotRecall,
   RedemptionTicket,
   ChatTurn,
   Coupon,
@@ -302,6 +311,7 @@ function toPointEntry(r: Row): PointEntry {
     expiresAt: (r.expires_at as string | null) ?? null,
     remaining: (r.remaining as number | null) ?? null,
     sourceExpiresAt: (r.source_expires_at as string | null) ?? null,
+    multiplierPct: (r.multiplier_pct as number | null) ?? null,
   };
 }
 
@@ -313,6 +323,7 @@ function toMember(r: Row): Member {
     role: r.role as Member['role'],
     points: r.points as number,
     lineUserId: (r.line_user_id as string | null) ?? null,
+    disabledAt: (r.disabled_at as string | null) ?? null,
   };
 }
 
@@ -365,6 +376,21 @@ async function withStock(sb: SupabaseClient, products: Product[]): Promise<Produ
 async function orderById(sb: SupabaseClient, id: string): Promise<Order | null> {
   const { data } = await sb.from('orders').select(ORDER_SELECT).eq('id', id).maybeSingle();
   return data ? toOrder(data as Row) : null;
+}
+
+function toRecall(r: Row): LotRecall {
+  return {
+    id: r.id as string,
+    lotNo: r.lot_no as string,
+    productName: r.product_name as string,
+    reason: r.reason as string,
+    recalledByName: r.recalled_by_name as string,
+    ordersCount: r.orders_count as number,
+    membersNotified: r.members_notified as number,
+    reservationsMoved: r.reservations_moved as number,
+    ordersShort: r.orders_short as number,
+    createdAt: r.created_at as string,
+  };
 }
 
 export const supabaseRepo: Repo = {
@@ -704,6 +730,7 @@ export const supabaseRepo: Repo = {
       lineUserId: (r.line_user_id as string | null) ?? null,
       orderId: (r.order_id as string | null) ?? null,
       orderNumber: (r.order_number as string | null) ?? null,
+      productSlug: (r.product_slug as string | null) ?? null,
       attempts: r.attempts as number,
     }));
   },
@@ -716,6 +743,82 @@ export const supabaseRepo: Repo = {
       p_now: now.toISOString(),
     });
     return must(res) as NotificationDelivery['status'] | 'not_found';
+  },
+
+  async hasRestockRequest(memberId, productId) {
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('restock_requests').select('product_id').eq('member_id', memberId).eq('product_id', productId)) as Row[];
+    return rows.length > 0;
+  },
+
+  async setRestockRequest(memberId, productId, on) {
+    // RLS keeps each member to their own requests and only allows products on sale.
+    const sb = await createServerSupabase();
+    if (!on) {
+      must(await sb.from('restock_requests').delete().eq('member_id', memberId).eq('product_id', productId));
+      return { ok: true };
+    }
+    const { error } = await sb.from('restock_requests').upsert({ member_id: memberId, product_id: productId }, { onConflict: 'member_id,product_id', ignoreDuplicates: true });
+    return error ? { ok: false, message: '這項商品目前沒有販售' } : { ok: true };
+  },
+
+  async notifyRestocked() {
+    // Cron only: the function is granted to the service role.
+    return must(await createServiceSupabase().rpc('notify_restocked')) as number;
+  },
+
+  async previewLotRecall(lotNo) {
+    // lot_recall_preview is admin only and masks phone numbers itself.
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('lot_recall_preview', { p_lot_no: lotNo })) as Row | null;
+    if (!r) return null;
+    return {
+      lotNo: r.lot_no as string,
+      productName: (r.product_name as string | null) ?? '',
+      orders: ((r.orders as Row[]) ?? []).map((o) => ({
+        orderId: o.order_id as string,
+        orderNumber: o.order_number as string,
+        memberName: o.member_name as string,
+        maskedPhone: o.masked_phone as string,
+        productName: o.product_name as string,
+        qty: o.qty as number,
+      })),
+      recall: r.recall ? toRecall(r.recall as Row) : null,
+    };
+  },
+
+  async recallLot(lotNo, reason) {
+    const sb = await createServerSupabase();
+    const { data, error } = await sb.rpc('recall_lot', { p_lot_no: lotNo, p_reason: reason });
+    if (error?.code === '42501') return { ok: false, code: 'FORBIDDEN', message: '只有管理者可以執行召回' };
+    const r = must({ data, error }) as Row;
+    if (!r.ok) return { ok: false, code: r.code as 'NOT_FOUND' | 'NO_ORDERS' | 'INVALID', message: r.message as string };
+    return { ok: true, recall: toRecall(r.recall as Row), already: r.already as boolean };
+  },
+
+  async listLotRecalls() {
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('lot_recalls').select('*').order('created_at', { ascending: false })) as Row[];
+    return rows.map(toRecall);
+  },
+
+  async listFavorites() {
+    // list_my_favorites reads the signed-in member's own rows, including products taken off sale.
+    const sb = await createServerSupabase();
+    const rows = must(await sb.rpc('list_my_favorites')) as Row[];
+    const products = await withStock(sb, rows.map((r) => toProduct(r.product as Row)));
+    return products.map((product, i) => ({ product, favoritedAt: rows[i]!.favorited_at as string }));
+  },
+
+  async setFavorite(memberId, productId, on) {
+    // RLS keeps each member to their own rows and only lets them save products on sale.
+    const sb = await createServerSupabase();
+    if (!on) {
+      must(await sb.from('favorites').delete().eq('member_id', memberId).eq('product_id', productId));
+      return { ok: true };
+    }
+    const { error } = await sb.from('favorites').upsert({ member_id: memberId, product_id: productId }, { onConflict: 'member_id,product_id', ignoreDuplicates: true });
+    return error ? { ok: false, message: '這項商品目前沒有販售，不能收藏' } : { ok: true };
   },
 
   async listMemberTickets(memberId) {
@@ -986,7 +1089,204 @@ export const supabaseRepo: Repo = {
       expiresAt: (r.expires_at as string | null) ?? null,
       remaining: (r.remaining as number | null) ?? null,
       sourceExpiresAt: (r.source_expires_at as string | null) ?? null,
+      multiplierPct: (r.multiplier_pct as number | null) ?? null,
     }));
+  },
+
+  async listInboxReads(staffId) {
+    // RLS: staff read only their own marks.
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('admin_inbox_reads').select('item_key').eq('staff_id', staffId).limit(5000)) as Row[];
+    return rows.map((r) => r.item_key as string);
+  },
+
+  async markInboxRead(staffId, keys) {
+    const rows = keys.filter((k) => k.length > 0 && k.length <= 120).map((k) => ({ staff_id: staffId, item_key: k }));
+    if (!rows.length) return;
+    const sb = await createServerSupabase();
+    must(await sb.from('admin_inbox_reads').upsert(rows, { onConflict: 'staff_id,item_key', ignoreDuplicates: true }));
+  },
+
+  async listStaff() {
+    // RLS: admins read every member.
+    const sb = await createServerSupabase();
+    const rows = must(await sb.from('members').select('id, phone, display_name, role, disabled_at').neq('role', 'customer').order('phone')) as Row[];
+    return rows
+      .map((r) => ({
+        id: r.id as string,
+        phone: (r.phone as string | null) ?? '',
+        displayName: (r.display_name as string) ?? '',
+        role: r.role as StaffMember['role'],
+        disabledAt: (r.disabled_at as string | null) ?? null,
+      }))
+      .sort((a, b) => Number(Boolean(a.disabledAt)) - Number(Boolean(b.disabledAt)));
+  },
+
+  async addStaff(phone, role) {
+    const normalized = normalizeTwPhone(phone);
+    if (!normalized) return { ok: false, message: STAFF_ERRORS.INVALID_PHONE };
+    const sb = await createServerSupabase();
+    // Only an admin may go on; the function checks again.
+    if (!(must(await sb.rpc('is_admin')) as boolean)) throw new Error('forbidden');
+    const known = must(await sb.from('members').select('id').eq('phone', normalized).maybeSingle()) as Row | null;
+    if (!known) {
+      // A new phone: create the auth user (and so the member) it will sign in to with the SMS code.
+      const { error } = await createServiceSupabase().auth.admin.createUser({ phone: toE164(normalized), phone_confirm: true });
+      if (error) return { ok: false, message: '建立帳號失敗，請稍後再試' };
+    }
+    const r = must(await sb.rpc('admin_add_staff', { p_phone: normalized, p_role: role })) as Row;
+    return r.ok ? { ok: true } : { ok: false, message: r.message as string };
+  },
+
+  async setStaffRole(memberId, role) {
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('admin_set_staff_role', { p_member: memberId, p_role: role })) as Row;
+    return r.ok ? { ok: true } : { ok: false, message: r.message as string };
+  },
+
+  async setStaffDisabled(memberId, disabled) {
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('admin_set_staff_disabled', { p_member: memberId, p_disabled: disabled })) as Row;
+    if (!r.ok) return { ok: false, message: r.message as string };
+    // Also stop the auth user from getting new tokens; the database check already signs them out.
+    await createServiceSupabase()
+      .auth.admin.updateUserById(memberId, { ban_duration: disabled ? '876000h' : 'none' })
+      .catch(() => undefined);
+    return { ok: true };
+  },
+
+  async listAuditLog() {
+    // RLS: admins only. Names come from members, which admins can read.
+    const sb = await createServerSupabase();
+    const rows = must(
+      await sb
+        .from('admin_audit_log')
+        .select('*, actor:members!admin_audit_log_actor_id_fkey(display_name), review:admin_audit_reviews(created_at, reviewer:members(display_name))')
+        .order('created_at', { ascending: false })
+        .limit(1000),
+    ) as Row[];
+    return rows.map((r) => {
+      const review = (Array.isArray(r.review) ? r.review[0] : r.review) as Row | null | undefined;
+      return {
+        id: r.id as string,
+        createdAt: r.created_at as string,
+        actorId: r.actor_id as string,
+        actorName: ((r.actor as Row | null)?.display_name as string) || '員工',
+        action: r.action as AuditAction,
+        targetType: r.target_type as AuditEntry['targetType'],
+        targetId: r.target_id as string,
+        targetLabel: r.target_label as string,
+        amount: (r.amount as number | null) ?? null,
+        before: (r.before_value as string | null) ?? null,
+        after: (r.after_value as string | null) ?? null,
+        needsReview: r.needs_review as boolean,
+        reviewedByName: review ? (((review.reviewer as Row | null)?.display_name as string) || '管理者') : null,
+        reviewedAt: review ? (review.created_at as string) : null,
+      };
+    });
+  },
+
+  async reviewAuditEntry(id) {
+    // review_audit_entry checks that the caller is an admin other than the one who acted.
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('review_audit_entry', { p_id: id })) as Row;
+    if (!r.ok) return { ok: false, message: r.message as string };
+    return { ok: true, already: Boolean(r.already) };
+  },
+
+  async findMemberByLine(lineUserId) {
+    // Before sign-in there is no member session, so the LINE callback reads with the service role.
+    const row = must(await createServiceSupabase().from('members').select('*').eq('line_user_id', lineUserId).maybeSingle()) as Row | null;
+    return row ? toMember(row) : null;
+  },
+
+  async bindLine(memberId, lineUserId) {
+    // Only the service role may bind; the server calls this right after the phone check.
+    const r = must(await createServiceSupabase().rpc('bind_member_line', { p_member: memberId, p_line_user_id: lineUserId })) as Row;
+    if (!r.ok) return { ok: false, code: r.code as 'LINE_TAKEN' | 'HAS_OTHER_LINE' };
+    return { ok: true };
+  },
+
+  async getReferral(memberId) {
+    // my_referral_code makes the signed-in member's code on first use; RLS covers the rest.
+    const sb = await createServerSupabase();
+    const code = must(await sb.rpc('my_referral_code')) as string;
+    const entered = must(await sb.from('referrals').select('status').eq('referee_id', memberId).maybeSingle()) as Row | null;
+    const ordered = must(await sb.from('orders').select('id').eq('member_id', memberId).limit(1)) as Row[];
+    const { count } = await sb.from('referrals').select('referee_id', { count: 'exact', head: true }).eq('referrer_id', memberId).eq('status', 'rewarded');
+    return {
+      code,
+      canEnter: !entered && ordered.length === 0,
+      entered: entered ? { status: entered.status as 'pending' | 'rewarded' | 'void' } : null,
+      friendsRewarded: count ?? 0,
+    };
+  },
+
+  async applyReferralCode(_memberId, code) {
+    // apply_referral_code acts on the signed-in member only.
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('apply_referral_code', { p_code: code })) as Row;
+    if (!r.ok) return { ok: false, code: r.code as ReferralError, message: r.message as string };
+    return { ok: true };
+  },
+
+  async getBirthday(memberId) {
+    // RLS: members read their own rows.
+    const sb = await createServerSupabase();
+    const row = must(await sb.from('member_birthdays').select('birth_month, birth_day, changes_used').eq('member_id', memberId).maybeSingle()) as Row | null;
+    const { year } = taipeiYearMonth(new Date());
+    const gift = must(await sb.from('birthday_gifts').select('id').eq('member_id', memberId).eq('gift_year', year).maybeSingle()) as Row | null;
+    return {
+      month: (row?.birth_month as number | undefined) ?? null,
+      day: (row?.birth_day as number | undefined) ?? null,
+      changesLeft: row ? Math.max(BIRTHDAY_CHANGES_ALLOWED - (row.changes_used as number), 0) : BIRTHDAY_CHANGES_ALLOWED,
+      giftedThisYear: Boolean(gift),
+    };
+  },
+
+  async setBirthday(_memberId, month, day) {
+    // set_my_birthday acts on the signed-in member only.
+    const sb = await createServerSupabase();
+    const r = must(await sb.rpc('set_my_birthday', { p_month: month, p_day: day })) as Row;
+    if (!r.ok) return { ok: false, code: r.code as 'INVALID' | 'LOCKED', message: r.message as string };
+    return { ok: true, gifted: r.gifted as boolean };
+  },
+
+  async grantBirthdayGifts(now = new Date()) {
+    // Cron only: the function is granted to the service role.
+    return must(await createServiceSupabase().rpc('grant_birthday_gifts', { p_now: now.toISOString() })) as number;
+  },
+
+  async getMemberTier(memberId) {
+    // RLS: members read their own tier rows; admins read all.
+    const sb = await createServerSupabase();
+    const row = must(await sb.from('member_tiers').select('tier, spend').eq('member_id', memberId).maybeSingle()) as Row | null;
+    const changes = must(
+      await sb.from('member_tier_changes').select('*').eq('member_id', memberId).order('created_at', { ascending: false }).limit(20),
+    ) as Row[];
+    const spend = (row?.spend as number | undefined) ?? 0;
+    const rule = tierRule(((row?.tier as MemberTier | undefined) ?? 'regular'));
+    const next = nextTier(spend);
+    return {
+      tier: rule.tier,
+      label: rule.label,
+      multiplierPct: rule.multiplierPct,
+      spend,
+      next: next ? { tier: next.rule.tier, label: next.rule.label, multiplierPct: next.rule.multiplierPct, need: next.need } : null,
+      changes: changes.map((c) => ({
+        id: c.id as string,
+        fromTier: c.from_tier as MemberTier,
+        toTier: c.to_tier as MemberTier,
+        spend: c.spend as number,
+        reason: c.reason as string,
+        createdAt: c.created_at as string,
+      })),
+    };
+  },
+
+  async refreshMemberTiers(now = new Date()) {
+    // Cron only: the function is granted to the service role.
+    return must(await createServiceSupabase().rpc('refresh_member_tiers', { p_now: now.toISOString() })) as number;
   },
 
   async expirePoints() {
@@ -995,13 +1295,15 @@ export const supabaseRepo: Repo = {
 
   async listNotifications(memberId): Promise<Notification[]> {
     const sb = await createServerSupabase();
-    const rows = must(await sb.from('notifications').select('*').eq('member_id', memberId).order('created_at', { ascending: false }).limit(20)) as Row[];
+    // products(slug) is null once the product is taken off sale (RLS); the notice then links to the menu.
+    const rows = must(await sb.from('notifications').select('*, products(slug)').eq('member_id', memberId).order('created_at', { ascending: false }).limit(20)) as Row[];
     return rows.map((r) => ({
       id: r.id as string,
       memberId: r.member_id as string,
       kind: r.kind as Notification['kind'],
       orderId: (r.order_id as string | null) ?? null,
       pointEntryId: (r.point_entry_id as string | null) ?? null,
+      productSlug: ((r.products as Row | null)?.slug as string | undefined) ?? null,
       createdAt: r.created_at as string,
     }));
   },
@@ -1154,6 +1456,7 @@ export const supabaseRepo: Repo = {
       lotNo: r.lot_no as string,
       expiresOn: r.expires_on as string,
       qty: r.qty as number,
+      recalledAt: (r.recalled_at as string | null) ?? null,
       productName: ((r.products as Row | null)?.name as string) ?? '',
       locationName: ((r.locations as Row | null)?.name as string) ?? '',
     })) satisfies (InventoryLot & { productName: string; locationName: string })[];

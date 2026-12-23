@@ -186,10 +186,12 @@ export type IssueCouponResult = { ok: true; couponId: string; issued: number } |
 /** 4.1: a delivery the sender took; attempts already counts this one. */
 export interface ClaimedDelivery {
   id: string;
-  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue' | 'points_expiring';
+  kind: 'ready_for_pickup' | 'pickup_reminder' | 'pickup_overdue' | 'points_expiring' | 'back_in_stock' | 'lot_recall' | 'birthday_gift' | 'referral_reward';
   lineUserId: string | null;
   orderId: string | null;
   orderNumber: string | null;
+  /** back_in_stock only. */
+  productSlug?: string | null;
   attempts: number;
 }
 

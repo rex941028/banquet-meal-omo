@@ -26,9 +26,12 @@ test('[31.1][AC-2][31.5][AC-1] low stock is flagged and sold-out items cannot be
   await adjustLot(page, HOTPOT.lot, -2);
   await page.goto(`/products/${HOTPOT.slug}`);
   await expect(page.getByText(/已售完/)).toBeVisible();
-  await expect(page.getByRole('button', { name: /加入購物車/ })).toBeDisabled();
+  // US-12.3: a sold-out product page offers 貨到通知我 instead of the cart button.
+  await expect(page.getByRole('button', { name: /加入購物車/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: `${HOTPOT.name} 貨到通知我` })).toBeVisible();
   await page.goto('/products');
-  await expect(page.getByRole('button', { name: `把 ${HOTPOT.name} 加入購物車` })).toBeDisabled();
+  // US-12.6 AC-3: the disabled card button tells a screen reader why.
+  await expect(page.getByRole('button', { name: `${HOTPOT.name} 已售完，暫時不能加入購物車` })).toBeDisabled();
 
   await adjustLot(page, HOTPOT.lot, 5);
   await page.goto(`/products/${HOTPOT.slug}`);

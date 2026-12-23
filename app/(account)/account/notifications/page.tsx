@@ -26,7 +26,7 @@ export default async function NotificationsPage() {
       {notes.length === 0 ? (
         <Card>
           <p>目前沒有通知。</p>
-          <p className="text-sm text-muted">入帳確認、取貨提醒和點數到期都會通知你；連結 LINE 後也會收到 LINE 訊息。</p>
+          <p className="text-sm text-muted">入帳確認、取貨提醒、點數到期和貨到通知都會通知你；連結 LINE 後也會收到 LINE 訊息。</p>
         </Card>
       ) : (
         <ul className="flex flex-col gap-2">

@@ -21,7 +21,7 @@
 | 資料來源與量 | 商品 17 項（原有 seed 加上 verbum 搬來的 15 項，見 verbum-15-products.patch）、門市庫存、訂單、點數；FAQ 要新建，初稿 23 題改寫自 verbum-wedding 的常見問題、專欄文章與商城說明（見 chatbot-faq-draft.md）。資料量小，不需要 RAG | `lib/data/seed.ts`、`supabase/migrations/*` | 高 |
 | 是否要執行動作 | 只要**查詢**（商品、庫存、我的訂單、點數）；不下單、不改單、不退款 | 使用者決定（AI功能討論串） | 高 |
 | 介面 | 網站右下角浮動客服鈕＋對話框，手機是主要情境；角色沿用 verbum「小約」邱比特 | 使用者決定；`app/layout.tsx` 已是響應式網站 | 高 |
-| 轉真人 | LINE 官方帳號 @609gshdb，客人端連結 `https://line.me/R/ti/p/@609gshdb` | 使用者決定 | 高 |
+| 轉真人 | 12-23 改為示意：@609gshdb 是聖言之約 VERBUM 的帳號，喜宴好味不連過去；所有 LINE 連結開站內 `/line-demo` 示意畫面，有自己的帳號後改 `lib/content/site.ts` | 使用者決定 | 高 |
 | 預算 | 第一版**只用免費做法**（Tier 0，不呼叫模型） | 使用者決定 | 高 |
 | 技術堆疊 | Next.js 15.5、React 19、TypeScript、Supabase、zod、vitest、Playwright；部署 Vercel；沒設 Supabase 時有記憶體展示模式 | `package.json`、`docs/ARCHITECTURE.md`、`lib/data/index.ts` | 高 |
 

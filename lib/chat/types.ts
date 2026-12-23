@@ -1,3 +1,4 @@
+import { SITE } from '@/lib/content/site';
 // Chatbot types (spec Epic 22). Version 1 answers everything at Tier 0: rules, lookups and
 // database queries, no model calls. Tier 1–2 are reserved for a model once logs prove the need.
 
@@ -34,7 +35,8 @@ export interface ChatReply {
   needsFollowup: boolean;
 }
 
-export const LINE_OA_ID = '@609gshdb';
-export const LINE_OA_URL = 'https://line.me/R/ti/p/@609gshdb';
+/** Same placeholder as SITE.lineId / SITE.lineUrl: a mock screen until the shop has its own account. */
+export const LINE_OA_ID = SITE.lineId;
+export const LINE_OA_URL = SITE.lineUrl;
 
 export const DEFAULT_QUICK_REPLIES = ['可以宅配嗎？', '怎麼付款？', '我的訂單到哪了', '推薦送禮'];

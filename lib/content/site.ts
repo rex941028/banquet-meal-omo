@@ -11,8 +11,11 @@ export const SITE = {
   transit: '捷運新莊線「輔大站」1 號出口，出站就是輔大校門',
   bus: '299、615、635、637、797、799、802、842 等公車到「輔大」站',
   car: '國道一號五股交流道下，導航設定「輔仁大學」',
-  lineId: '@609gshdb',
-  lineUrl: 'https://line.me/R/ti/p/@609gshdb',
+  // 喜宴好味 has no LINE official account of its own yet (decided 2026-12-23: @609gshdb belongs to
+  // 聖言之約 VERBUM, so this site must not send people there). Every LINE link opens /line-demo,
+  // a mock screen that says so. Put the real ID and https://line.me/R/ti/p/<id> here once it exists.
+  lineId: '@喜宴好味（示意）',
+  lineUrl: '/line-demo',
 } as const;
 
 /**

@@ -53,7 +53,7 @@ test('[US-11.2][AC-1] every storefront page footer shows the operator and how to
     await page.goto(path);
     const info = page.getByRole('contentinfo').getByTestId('operator-info');
     for (const label of ['公司名稱', '統一編號', '客服電話', '服務時間', '門市地址', 'LINE 客服']) await expect(info.getByText(label, { exact: true })).toBeVisible();
-    await expect(info.getByRole('link', { name: '@609gshdb' })).toHaveAttribute('href', 'https://line.me/R/ti/p/@609gshdb');
+    await expect(info.getByRole('link', { name: '@喜宴好味（示意）' })).toHaveAttribute('href', '/line-demo');
   }
   await page.goto('/guide');
   await expect(page.getByRole('heading', { name: '營業人資訊' })).toBeVisible();
@@ -68,7 +68,7 @@ test('[US-11.2][AC-2] details not provided yet read 「待確認」', async ({ p
 test('[US-11.2][AC-3] at 375px the footer is not covered by the bottom tab bar', async ({ page }) => {
   await page.goto('/products');
   await page.waitForLoadState('networkidle');
-  const line = page.getByRole('contentinfo').getByRole('link', { name: '@609gshdb' });
+  const line = page.getByRole('contentinfo').getByRole('link', { name: '@喜宴好味（示意）' });
   // The product grid can still grow after load, so scroll again until the footer link is on screen.
   await expect(async () => {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -109,7 +109,7 @@ test('[US-11.2][AC-3] on a product page the 「問小約」 button drops back do
     await expect(chat.getByText('問小約')).toBeHidden({ timeout: 1000 });
   }).toPass({ timeout: 10_000 });
   const chatBox = (await chat.boundingBox())!;
-  for (const name of ['@609gshdb', '隱私權政策', '服務條款', '退換貨政策']) {
+  for (const name of ['@喜宴好味（示意）', '隱私權政策', '服務條款', '退換貨政策']) {
     const box = (await page.getByRole('contentinfo').getByRole('link', { name }).boundingBox())!;
     const overlap = box.x < chatBox.x + chatBox.width && chatBox.x < box.x + box.width && box.y < chatBox.y + chatBox.height && chatBox.y < box.y + box.height;
     expect(overlap, name).toBe(false);

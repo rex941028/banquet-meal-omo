@@ -109,7 +109,7 @@ describe('22.3 / 22.12 handing off to a person', () => {
     for (const q of ['我要找真人', '客服', '轉真人']) {
       const r = await ask(q);
       expect(r).toMatchObject({ intent: 'handoff', tier: 3, needsFollowup: true });
-      expect(r.links).toContainEqual({ label: 'LINE @609gshdb', href: LINE_OA_URL });
+      expect(r.links).toContainEqual({ label: 'LINE @喜宴好味（示意）', href: LINE_OA_URL });
       expect(r.text).toContain('營業時間');
     }
   });
@@ -139,7 +139,7 @@ describe('22.3 / 22.12 handing off to a person', () => {
 
   it('[22.12][AC-1] every handoff carries the LINE official account link', async () => {
     const r = await ask('客訴');
-    expect(r.links).toContainEqual({ label: 'LINE @609gshdb', href: LINE_OA_URL });
+    expect(r.links).toContainEqual({ label: 'LINE @喜宴好味（示意）', href: LINE_OA_URL });
   });
 });
 
@@ -205,5 +205,12 @@ describe('22.10 reviewing what customers asked', () => {
     expect(await memoryRepo.markChatFollowedUp(open!.id, other.id)).toBe(true);
     expect(await memoryRepo.markChatFollowedUp(open!.id, other.id)).toBe(false);
     expect(await memoryRepo.listChatTurns({ followupOnly: true })).toHaveLength(before);
+  });
+});
+
+describe('LINE hand-off placeholder (2026-12-23)', () => {
+  it('[22.3][AC-1] the hand-off never points at a real LINE account until 喜宴好味 has its own', () => {
+    expect(LINE_OA_URL).toBe('/line-demo');
+    expect(LINE_OA_URL).not.toMatch(/line\.me/);
   });
 });

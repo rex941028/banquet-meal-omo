@@ -214,7 +214,7 @@ export function ChatWidget() {
                           {l.label}
                         </Link>
                       ) : (
-                        <a key={l.href + l.label} href={l.href} target="_blank" rel="noopener noreferrer" className="rounded-full border border-primary-line px-3 py-1 text-sm text-primary hover:bg-primary-soft">
+                        <a key={l.href + l.label} href={l.href} {...(l.href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className="rounded-full border border-primary-line px-3 py-1 text-sm text-primary hover:bg-primary-soft">
                           {l.label}
                         </a>
                       ),

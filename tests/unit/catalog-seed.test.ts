@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { memoryRepo, resetMemoryStore } from '@/lib/data/memory';
 import { VERBUM_LOTS, VERBUM_PRODUCTS } from '@/lib/data/catalog-seed';
@@ -46,6 +47,16 @@ describe('[US-02.2] Verbum food products in the demo catalog', () => {
     for (const p of onSale) {
       expect(p.imageUrl, p.slug).toMatch(/^(\/|https:\/\/)\S+\.(jpg|jpeg|png|webp)(\?\S*)?$/);
       expect(PRODUCT_CATEGORIES, p.slug).toContain(p.category);
+    }
+  });
+
+  it('[US-02.2][AC-1] every dish photo is a file in this repo, not a link to another project', async () => {
+    const seedSql = readFileSync('supabase/seed.sql', 'utf8');
+    expect(seedSql).not.toMatch(/https?:\/\/[^'\s]+\.(jpg|jpeg|png|webp)/);
+    const all = await memoryRepo.listProducts({ includeInactive: true });
+    for (const p of all.filter((p) => p.imageUrl)) {
+      expect(p.imageUrl, p.slug).toMatch(/^\//);
+      expect(existsSync(`public${p.imageUrl}`), `${p.slug} ${p.imageUrl}`).toBe(true);
     }
   });
 });

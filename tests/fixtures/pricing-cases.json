@@ -1,0 +1,70 @@
+{
+  "about": "Carts priced by hand from the seed prices and rules. tests/unit/pricing-parity.test.ts checks the checkout preview (TypeScript) and supabase/tests/pricing-parity.mjs checks place_order (SQL) against the same numbers, so the two cannot drift apart.",
+  "cases": [
+    {
+      "name": "[31.2][AC-1] no discount: 1280",
+      "lines": [{ "slug": "ec-sp-003", "qty": 1 }], "addons": [], "coupon": null, "points": 0, "usePoints": false,
+      "expected": { "subtotal": 1280, "promotionDiscount": 0, "addonDiscount": 0, "discount": 0, "pointsUsed": 0, "total": 1280 }
+    },
+    {
+      "name": "[6.3][AC-1] spend promotion only: 2 x 2680 + 680 - 300",
+      "lines": [{ "slug": "ec-sp-004", "qty": 2 }, { "slug": "ec-sp-002", "qty": 1 }], "addons": [], "coupon": null, "points": 0, "usePoints": false,
+      "expected": { "subtotal": 6040, "promotionDiscount": 300, "addonDiscount": 0, "discount": 0, "pointsUsed": 0, "total": 5740 }
+    },
+    {
+      "name": "[補充][US-12.2][AC-3] promotion and add-ons: 3 x 420 with 2 of them at 299",
+      "lines": [{ "slug": "ec-sp-004", "qty": 2 }, { "slug": "ec-sp-002", "qty": 1 }], "addons": [{ "slug": "ec-rc-001", "qty": 3 }], "coupon": null, "points": 0, "usePoints": false,
+      "expected": { "subtotal": 7300, "promotionDiscount": 300, "addonDiscount": 242, "discount": 0, "pointsUsed": 0, "total": 6758 }
+    },
+    {
+      "name": "[21.15][AC-1] promotion, add-ons, coupon and points together",
+      "lines": [{ "slug": "ec-sp-004", "qty": 2 }, { "slug": "ec-sp-002", "qty": 1 }], "addons": [{ "slug": "ec-rc-001", "qty": 3 }], "coupon": "WELCOME100", "points": 120, "usePoints": true,
+      "expected": { "subtotal": 7300, "promotionDiscount": 300, "addonDiscount": 242, "discount": 100, "pointsUsed": 120, "total": 6538 }
+    },
+    {
+      "name": "[6.3][AC-3] the 20% points cap uses the subtotal after the promotion, before the coupon: floor(5740 x 20%) = 1148",
+      "lines": [{ "slug": "ec-sp-004", "qty": 2 }, { "slug": "ec-sp-002", "qty": 1 }], "addons": [], "coupon": "WELCOME100", "points": 5000, "usePoints": true,
+      "expected": { "subtotal": 6040, "promotionDiscount": 300, "addonDiscount": 0, "discount": 100, "pointsUsed": 1148, "total": 4492 }
+    },
+    {
+      "name": "[補充][US-16.2][AC-3] a cap that is not a whole number is rounded down: floor((480 + 299) x 20%) = 155",
+      "lines": [{ "slug": "ec-mt-002", "qty": 1 }], "addons": [{ "slug": "ec-rc-001", "qty": 1 }], "coupon": null, "points": 500, "usePoints": true,
+      "expected": { "subtotal": 900, "promotionDiscount": 0, "addonDiscount": 121, "discount": 0, "pointsUsed": 155, "total": 624 }
+    },
+    {
+      "name": "[US-04.4][AC-2] a balance exactly at the 20% cap is used up",
+      "lines": [{ "slug": "ec-mt-002", "qty": 1 }], "addons": [], "coupon": null, "points": 96, "usePoints": true,
+      "expected": { "subtotal": 480, "promotionDiscount": 0, "addonDiscount": 0, "discount": 0, "pointsUsed": 96, "total": 384 }
+    },
+    {
+      "name": "[US-04.4][AC-2] one point over the 20% cap is not used",
+      "lines": [{ "slug": "ec-mt-002", "qty": 1 }], "addons": [], "coupon": null, "points": 97, "usePoints": true,
+      "expected": { "subtotal": 480, "promotionDiscount": 0, "addonDiscount": 0, "discount": 0, "pointsUsed": 96, "total": 384 }
+    },
+    {
+      "name": "[21.15][AC-1] a category coupon discounts only its dishes: 10% of 2 x 480",
+      "lines": [{ "slug": "ec-mt-002", "qty": 2 }, { "slug": "ec-sp-003", "qty": 1 }], "addons": [], "coupon": "MAIN90", "points": 0, "usePoints": false,
+      "expected": { "subtotal": 2240, "promotionDiscount": 0, "addonDiscount": 0, "discount": 96, "pointsUsed": 0, "total": 2144 }
+    },
+    {
+      "name": "[21.15][AC-1] a percent coupon stops at its cap: 10% of 5 x 780 is 390, capped at 300",
+      "lines": [{ "slug": "ec-mt-003", "qty": 5 }], "addons": [], "coupon": "MAIN90", "points": 0, "usePoints": false,
+      "expected": { "subtotal": 3900, "promotionDiscount": 0, "addonDiscount": 0, "discount": 300, "pointsUsed": 0, "total": 3600 }
+    },
+    {
+      "name": "[6.3][AC-2] a gift worth more than the discount wins and takes nothing off",
+      "lines": [{ "slug": "ec-sp-004", "qty": 3 }], "addons": [], "coupon": "WELCOME100", "points": 0, "usePoints": false,
+      "expected": { "subtotal": 8040, "promotionDiscount": 0, "addonDiscount": 0, "discount": 100, "pointsUsed": 0, "total": 7940 }
+    },
+    {
+      "name": "[6.3][AC-1] buy-two promotion with points: 1180 + 680 - 150 - 100",
+      "lines": [{ "slug": "ec-hotpot-001", "qty": 1 }, { "slug": "ec-hotpot-002", "qty": 1 }], "addons": [], "coupon": null, "points": 100, "usePoints": true,
+      "expected": { "subtotal": 1860, "promotionDiscount": 150, "addonDiscount": 0, "discount": 0, "pointsUsed": 100, "total": 1610 }
+    },
+    {
+      "name": "[補充][US-12.2][AC-1] a bundle at its bundle price with a coupon",
+      "lines": [{ "slug": "ec-set-001", "qty": 1 }], "addons": [], "coupon": "WELCOME100", "points": 0, "usePoints": false,
+      "expected": { "subtotal": 1580, "promotionDiscount": 0, "addonDiscount": 0, "discount": 100, "pointsUsed": 0, "total": 1480 }
+    }
+  ]
+}

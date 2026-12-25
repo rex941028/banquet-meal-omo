@@ -38,7 +38,7 @@ insert into public.products (id, slug, name, category, description, price, servi
    array['雞湯（水、土雞）','花膠（魚膠）','老薑','紅棗','米酒','鹽']::text[], array['魚類']::text[], '冷凍 −18°C 以下保存', 180,
    array['隔水加熱 15 分鐘','微波 5 分鐘']::text[],
    '每 100 公克：熱量 120.9 大卡、蛋白質 11.2 公克、脂肪 8.1 公克、飽和脂肪 2 公克、反式脂肪 未標示、碳水化合物 0.8 公克、糖 0 公克、鈉 162 毫克（參考值，來源：同類市售商品 鯉魚 富貴蔘煲雞湯；非本商品檢驗數據）',
-   '#8E3B2A', 'https://alayjdkvhdjemadzbmkl.supabase.co/storage/v1/object/public/product-images/demo/soup-chicken.jpg', 'ready', true, now() + interval '1 second'),
+   '#8E3B2A', '/products/ec-sp-001.jpg', 'ready', true, now() + interval '1 second'),
   ('11111111-0000-4000-8000-000000000102', 'ec-sp-002', '黑蒜暖身・黑蒜頭燉跑山雞湯', '湯品',
    '適合天冷時暖身，也適合家常晚餐加一道湯。
 
@@ -53,7 +53,7 @@ insert into public.products (id, slug, name, category, description, price, servi
    array['雞湯（水、土雞）','黑蒜','枸杞','黨參','米酒','鹽']::text[], array['無']::text[], '冷凍 −18°C 以下保存', 180,
    array['隔水加熱 15 分鐘','微波 5 分鐘']::text[],
    '每 100 公克：熱量 120.9 大卡、蛋白質 11.2 公克、脂肪 8.1 公克、飽和脂肪 2 公克、反式脂肪 未標示、碳水化合物 0.8 公克、糖 0 公克、鈉 162 毫克（參考值，來源：同類市售商品 鯉魚 富貴蔘煲雞湯；非本商品檢驗數據）',
-   '#8E3B2A', 'https://alayjdkvhdjemadzbmkl.supabase.co/storage/v1/object/public/product-images/demo/soup-garlic.jpg', 'ready', true, now() + interval '2 second'),
+   '#8E3B2A', '/products/ec-sp-002.jpg', 'ready', true, now() + interval '2 second'),
   ('11111111-0000-4000-8000-000000000103', 'ec-sp-003', '瑤池玉露・招牌魚翅羹', '湯品',
    '宴席上的經典羹湯，適合年菜、壽宴或家中請客時端上桌。
 
@@ -68,7 +68,7 @@ insert into public.products (id, slug, name, category, description, price, servi
    array['高湯（水、雞骨）','魚翅','蟹肉','香菇','竹筍','樹薯澱粉','鹽','白胡椒']::text[], array['甲殼類','魚類']::text[], '冷凍 −18°C 以下保存', 150,
    array['隔水加熱 15 分鐘']::text[],
    '每 100 公克：熱量 41.6 大卡、蛋白質 2.2 公克、脂肪 1.6 公克、飽和脂肪 0.5 公克、反式脂肪 0 公克、碳水化合物 4.6 公克、糖 0.9 公克、鈉 379.1 毫克（參考值，來源：同類市售商品 豪氣食堂 芙蓉富貴海鮮羹；非本商品檢驗數據）',
-   '#8E3B2A', 'https://alayjdkvhdjemadzbmkl.supabase.co/storage/v1/object/public/product-images/demo/soup-thick.jpg', 'ready', true, now() + interval '3 second'),
+   '#8E3B2A', '/products/ec-sp-003.jpg', 'ready', true, now() + interval '3 second'),
   ('11111111-0000-4000-8000-000000000104', 'ec-sp-004', '佛光普照・頂級佛跳牆', '湯品',
    '年菜桌上的主角，適合除夕圍爐、尾牙春酒或宴客。
 
@@ -188,7 +188,7 @@ insert into public.products (id, slug, name, category, description, price, servi
    array['鴨肉','水','老薑','黑麻油','米酒','魚餃（魚漿、豬肉、大豆蛋白）','漢方藥材（當歸、川芎、枸杞、紅棗、黃耆）','鹽']::text[], array['芝麻','大豆','魚類']::text[], '冷凍 −18°C 以下保存', 180,
    array['直接加熱至沸騰']::text[],
    '每 100 公克：熱量 60.1 大卡、蛋白質 6.5 公克、脂肪 3.7 公克、飽和脂肪 1.2 公克、反式脂肪 0 公克、碳水化合物 0.2 公克、糖 0 公克、鈉 222 毫克（參考值，來源：同類市售商品 台亞 薑母鴨；非本商品檢驗數據）',
-   '#7A2E22', 'https://alayjdkvhdjemadzbmkl.supabase.co/storage/v1/object/public/product-images/demo/duck-pot.jpg', 'ready', true, now() + interval '11 second'),
+   '#7A2E22', '/products/ec-hotpot-001.jpg', 'ready', true, now() + interval '11 second'),
   ('11111111-0000-4000-8000-000000000112', 'ec-hotpot-002', '團圓暖鍋・經典火鍋湯底＋湯圓', '火鍋',
    '取「團圓」之意，適合年夜飯圍爐、家庭聚餐。
 
@@ -203,7 +203,7 @@ insert into public.products (id, slug, name, category, description, price, servi
    array['火鍋湯底（水、豬骨、雞骨、鮮奶、高麗菜、洋蔥、鹽）','紅白小湯圓（糯米粉、水、甜菜根粉）','沾醬包（蔥、蒜、辣椒、白醋、糖、鹽）']::text[], array['牛奶及乳製品']::text[], '冷凍 −18°C 以下保存', 150,
    array['直接加熱至沸騰']::text[],
    '每 100 公克：熱量 28.3 大卡、蛋白質 2.5 公克、脂肪 0.7 公克、飽和脂肪 0.1 公克、反式脂肪 0 公克、碳水化合物 3 公克、糖 0 公克、鈉 63 毫克（參考值，來源：同類市售商品 永豐餘生技 豬大骨高湯；非本商品檢驗數據）',
-   '#7A2E22', 'https://alayjdkvhdjemadzbmkl.supabase.co/storage/v1/object/public/product-images/demo/hotpot.jpg', 'ready', true, now() + interval '12 second'),
+   '#7A2E22', '/products/ec-hotpot-002.jpg', 'ready', true, now() + interval '12 second'),
   ('11111111-0000-4000-8000-000000000113', 'ec-bakery-001', '花好月圓・柚香流心酥禮盒（8入）', '禮盒',
    '中秋送禮、拜訪親友的伴手禮。
 
@@ -218,7 +218,7 @@ insert into public.products (id, slug, name, category, description, price, servi
    array['麵粉（小麥）','柚子餡（白鳳豆、糖、柚子皮）','奶黃流心餡（鹹蛋黃、奶油、鮮奶、糖）','奶油','雞蛋','糖','鹽']::text[], array['牛奶及乳製品','蛋','含麩質之穀物']::text[], '常溫保存，避免高溫潮濕與陽光直射', 21,
    array['免加熱','烤箱回溫 3 分鐘']::text[],
    '每 100 公克：熱量 484 大卡、蛋白質 4.2 公克、脂肪 24.4 公克、飽和脂肪 14.4 公克、反式脂肪 0.21 公克、碳水化合物 62 公克、糖 20.2 公克、鈉 59 毫克（參考值，來源：衛福部食品營養成分資料庫；非本商品檢驗數據）',
-   '#B07A3A', 'https://alayjdkvhdjemadzbmkl.supabase.co/storage/v1/object/public/product-images/demo/pastry-sesame.jpg', 'ready', true, now() + interval '13 second'),
+   '#B07A3A', '/products/ec-bakery-001.jpg', 'ready', true, now() + interval '13 second'),
   ('11111111-0000-4000-8000-000000000114', 'ec-bakery-002', '月滿人團圓・特製精緻月餅禮盒（6入）', '禮盒',
    '中秋節送禮、公司行號致贈客戶的月餅禮盒。
 
@@ -233,7 +233,7 @@ insert into public.products (id, slug, name, category, description, price, servi
    array['麵粉（小麥）','紅豆沙（紅豆、糖、植物油）','蓮蓉（蓮子、糖、植物油）','鹹蛋黃','奶油','轉化糖漿','雞蛋','鹽']::text[], array['牛奶及乳製品','蛋','含麩質之穀物']::text[], '常溫保存，避免高溫潮濕與陽光直射', 30,
    array['免加熱']::text[],
    '每 100 公克：熱量 461 大卡、蛋白質 11.4 公克、脂肪 26.4 公克、飽和脂肪 12 公克、反式脂肪 0.26 公克、碳水化合物 44.5 公克、糖 12.6 公克、鈉 196 毫克（參考值，來源：衛福部食品營養成分資料庫；非本商品檢驗數據）',
-   '#B07A3A', 'https://alayjdkvhdjemadzbmkl.supabase.co/storage/v1/object/public/product-images/demo/mooncake-tea.jpg', 'ready', true, now() + interval '14 second'),
+   '#B07A3A', '/products/ec-bakery-002.jpg', 'ready', true, now() + interval '14 second'),
   ('11111111-0000-4000-8000-000000000115', 'ec-bakery-003', '豆沙團圓・綠豆椪禮盒（8入）', '禮盒',
    '中秋節與年節常見的傳統糕餅，適合送禮或自己品嚐。
 
@@ -248,7 +248,7 @@ insert into public.products (id, slug, name, category, description, price, servi
    array['麵粉（小麥）','綠豆沙（綠豆、糖、植物油）','滷肉燥（豬肉、醬油、紅蔥頭）','紅蔥頭','豬油','奶油','雞蛋','糖','鹽']::text[], array['牛奶及乳製品','蛋','含麩質之穀物','大豆']::text[], '常溫保存，避免高溫潮濕與陽光直射', 21,
    array['免加熱']::text[],
    '每 100 公克：熱量 394 大卡、蛋白質 6.9 公克、脂肪 15.9 公克、飽和脂肪 6.8 公克、反式脂肪 0.1 公克、碳水化合物 55.8 公克、糖 21.1 公克、鈉 14 毫克（參考值，來源：衛福部食品營養成分資料庫；非本商品檢驗數據）',
-   '#B07A3A', 'https://alayjdkvhdjemadzbmkl.supabase.co/storage/v1/object/public/product-images/demo/pastry-mungbean.jpg', 'ready', true, now() + interval '15 second');
+   '#B07A3A', '/products/ec-bakery-003.jpg', 'ready', true, now() + interval '15 second');
 
 insert into public.inventory_lots (id, product_id, location_id, lot_no, expires_on, qty) values
   ('lot-ec-sp-001-w', '11111111-0000-4000-8000-000000000101', 'wh-main', 'EC-SP-001-W01', current_date + 160, 500),

@@ -1,0 +1,204 @@
+// Two people (or two devices) act on the same thing at the same moment. pgTAP
+// can only try one after the other, so these use two real connections: the
+// first transaction stays open while the second is proven to wait on its lock.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { as, connect, finish, sql, waitUntil } from './psql-session.mjs';
+
+/** Runs `first` and `second` as overlapping transactions; returns both answers. */
+async function race(first, second) {
+  const tag = `race-${randomUUID()}`;
+  const a = connect();
+  let b;
+  try {
+    a.child.stdin.write(`${as(first.member)}${first.call};\n`);
+    await waitUntil(() => a.out.trim() !== '' || a.error, 'the first transaction did not answer');
+    assert.equal(a.error, '', a.error);
+    b = connect();
+    b.child.stdin.end(`${as(second.member)}set local application_name = '${tag}';\n${second.call};\ncommit;\n`);
+    await waitUntil(
+      async () => (await sql(`select exists (select 1 from pg_stat_activity where application_name = '${tag}' and wait_event_type = 'Lock');`)) === 't',
+      'the second transaction did not wait for the first',
+    );
+    a.child.stdin.end('commit;\n');
+    return [JSON.parse(await finish(a)), JSON.parse(await finish(b))];
+  } finally {
+    if (!a.child.stdin.writableEnded) a.child.stdin.end('rollback;\n');
+    await Promise.all([a.done, b?.done]);
+  }
+}
+
+// Fixtures of its own, so nothing here depends on or changes the seed data.
+const id = randomUUID();
+const slug = `race-${id}`;
+const SHOPPER = randomUUID();
+const OTHER = randomUUID();
+const STAFF = randomUUID();
+const members = `'${SHOPPER}', '${OTHER}', '${STAFF}'`;
+const phone = () => `8869${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const line = `[{"slug":"${slug}","qty":1}]`;
+const order = (options = {}) => `select public.place_order('${line}', false, '${JSON.stringify(options)}')`;
+const place = async (options) => JSON.parse(await sql(`${as(SHOPPER)}${order(options)};\ncommit;`)).order_id;
+const totalOf = (orderId) => sql(`select total from public.orders where id = '${orderId}';`);
+const confirm = async (orderId) => sql(`${as(STAFF)}select public.confirm_payment('${orderId}', ${await totalOf(orderId)});\ncommit;`);
+
+const tests = {
+  '[21.15][AC-3] one coupon used by two orders at once is spent on one of them': async () => {
+    const mc = await sql(`
+      insert into public.coupons (id, code, title, kind, value, min_subtotal, starts_at, ends_at)
+        values ('${id}', '${slug}', 'Race coupon', 'amount', 30, 0, now() - interval '1 day', now() + interval '1 day');
+      insert into public.member_coupons (member_id, coupon_id) values ('${SHOPPER}', '${id}') returning id;`);
+    const call = order({ member_coupon_id: mc });
+    const [a, b] = await race({ member: SHOPPER, call }, { member: SHOPPER, call });
+    assert.equal(a.ok, true);
+    assert.deepEqual([b.ok, b.code], [false, 'COUPON_INVALID']);
+    assert.equal(await sql(`select status || ':' || (order_id = '${a.order_id}') from public.member_coupons where id = '${mc}';`), 'used:true');
+    assert.equal(await sql(`select count(*) || ':' || sum(discount) from public.orders o join public.order_items i on i.order_id = o.id where i.product_id = '${id}' and discount > 0;`), '1:30');
+  },
+
+  '[31.7][AC-2] the last place in a pickup slot goes to one order': async () => {
+    const slot = await sql(`
+      insert into public.pickup_slots (location_id, starts_at, ends_at, capacity)
+        select 'st-hall', t, t + interval '1 hour', 1 from (select date_trunc('day', now()) + interval '3 days 3 hours 7 minutes' as t) x returning id;`);
+    try {
+      const call = order({ slot_id: slot });
+      const [a, b] = await race({ member: SHOPPER, call }, { member: OTHER, call });
+      assert.equal(a.ok, true);
+      assert.deepEqual([b.ok, b.code], [false, 'SLOT_FULL']);
+      assert.equal(await sql(`select booked from public.pickup_slots where id = '${slot}';`), '1');
+      assert.equal(await sql(`select count(*) from public.orders where pickup_slot_id = '${slot}';`), '1');
+    } finally {
+      await cleanOrders();
+      await sql(`delete from public.pickup_slots where id = '${slot}';`);
+    }
+  },
+
+  '[補充][US-12.1][AC-3] the last preorder portion goes to one buyer': async () => {
+    const campaign = randomUUID();
+    await sql(`
+      insert into public.preorder_campaigns (id, title, opens_at, closes_at, pickup_from, pickup_to)
+        values ('${campaign}', 'Race campaign', now() - interval '1 day', now() + interval '1 day', current_date + 10, current_date + 12);
+      insert into public.preorder_items (campaign_id, product_id, quota) values ('${campaign}', '${id}', 1);`);
+    try {
+      const call = `select public.place_preorder('${campaign}', '${line}', current_date + 11)`;
+      const [a, b] = await race({ member: SHOPPER, call }, { member: OTHER, call });
+      assert.equal(a.ok, true);
+      assert.deepEqual([b.ok, b.code, b.remaining], [false, 'PREORDER_FULL', 0]);
+      assert.equal(await sql(`select sold from public.preorder_items where campaign_id = '${campaign}';`), '1');
+      assert.equal(await sql(`select count(*) from public.orders where preorder_campaign_id = '${campaign}';`), '1');
+    } finally {
+      await cleanOrders();
+      await sql(`delete from public.preorder_items where campaign_id = '${campaign}'; delete from public.preorder_campaigns where id = '${campaign}';`);
+    }
+  },
+
+  '[32.3][AC-2] two staff confirming the same transfer record one payment and one pickup code': async () => {
+    const orderId = await place();
+    const call = `select public.confirm_payment('${orderId}', ${await totalOf(orderId)})`;
+    const [a, b] = await race({ member: STAFF, call }, { member: STAFF, call });
+    assert.deepEqual([a.ok, a.already, b.ok, b.already], [true, false, true, true]);
+    assert.equal(await sql(`
+      select (select count(*) from public.payments where order_id = o.id) || ':' ||
+        (select count(*) from public.notifications where order_id = o.id and kind = 'ready_for_pickup') || ':' || (pickup_token is not null)
+      from public.orders o where id = '${orderId}';`), '1:1:true');
+  },
+
+  '[31.3][AC-3][32.2][AC-3] two devices redeeming one pickup code deduct stock once': async () => {
+    const orderId = await place();
+    await confirm(orderId);
+    const token = await sql(`select pickup_token from public.orders where id = '${orderId}';`);
+    const stock = Number(await sql(`select qty from public.inventory_lots where id = '${slug}';`));
+    const call = `select public.redeem_pickup('${token}', 'st-hall')`;
+    const [a, b] = await race({ member: STAFF, call }, { member: STAFF, call });
+    assert.deepEqual([a.status, b.status], ['ok', 'already']);
+    assert.equal(Number(await sql(`select qty from public.inventory_lots where id = '${slug}';`)), stock - 1);
+    assert.equal(await sql(`select sum(qty) from public.order_lot_allocations where order_id = '${orderId}';`), '1');
+  },
+
+  '[32.1][AC-2] two devices redeeming one ticket use it once': async () => {
+    const code = `RD${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}`;
+    await sql(`insert into public.redemption_tickets (member_id, code, title, starts_at, ends_at)
+      values ('${SHOPPER}', '${code}', 'Race ticket', now() - interval '1 day', now() + interval '1 day');`);
+    try {
+      const call = `select public.redeem_ticket('${code}')`;
+      const [a, b] = await race({ member: STAFF, call }, { member: STAFF, call });
+      assert.deepEqual([a.status, b.status], ['ok', 'already']);
+      assert.equal(await sql(`select status from public.redemption_tickets where code = '${code}';`), 'used');
+    } finally {
+      await sql(`delete from public.redemption_tickets where code = '${code}';`);
+    }
+  },
+
+  '[US-04.4][AC-3] two cancel requests for one order return its points once': async () => {
+    const before = await sql(`select points from public.members where id = '${SHOPPER}';`);
+    const { order_id: orderId } = JSON.parse(await sql(`${as(SHOPPER)}select public.place_order('${line}', true);\ncommit;`));
+    assert.equal(await sql(`select points_used from public.orders where id = '${orderId}';`), '20');
+    const call = `select public.cancel_order('${orderId}')`;
+    const [a, b] = await race({ member: SHOPPER, call }, { member: SHOPPER, call });
+    assert.deepEqual([a.ok, a.already ?? false, b.already ?? false], [true, false, true]);
+    assert.equal(await sql(`select points from public.members where id = '${SHOPPER}';`), before);
+  },
+};
+
+async function setUp() {
+  await sql(`
+    begin;
+    insert into auth.users (id, instance_id, aud, role, phone, phone_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+      select u.id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', u.phone, now(),
+        '{"provider":"phone","providers":["phone"]}', '{"display_name":"Race fixture"}', now(), now()
+      from (values ('${SHOPPER}'::uuid, '${phone()}'), ('${OTHER}'::uuid, '${phone()}'), ('${STAFF}'::uuid, '${phone()}')) as u(id, phone);
+    update public.members set role = 'staff' where id = '${STAFF}';
+    select public._add_points('${SHOPPER}', 100, 'Race fixture', null);
+    insert into public.products (id, slug, name, price, status, is_active) values ('${id}', '${slug}', 'Race fixture', 100, 'ready', true);
+    insert into public.inventory_lots (id, product_id, location_id, lot_no, expires_on, qty)
+      values ('${slug}', '${id}', 'st-hall', '${slug}', current_date + 30, 50);
+    commit;
+  `);
+}
+
+/** Removes the fixture orders and everything hanging from them. */
+async function cleanOrders() {
+  await sql(`
+    begin;
+    delete from public.notifications where member_id in (${members});
+    delete from public.point_ledger where member_id in (${members}) and order_id is not null;
+    delete from public.member_coupons where member_id in (${members});
+    delete from public.payments where order_id in (select id from public.orders where member_id in (${members}));
+    delete from public.orders where member_id in (${members});
+    commit;
+  `);
+}
+
+async function tearDown() {
+  await cleanOrders();
+  await sql(`
+    begin;
+    delete from public.coupons where id = '${id}';
+    delete from public.inventory_lots where id = '${slug}';
+    delete from public.products where id = '${id}';
+    delete from public.point_ledger where member_id in (${members});
+    alter table public.admin_audit_log disable trigger admin_audit_log_immutable;
+    delete from public.admin_audit_log where actor_id = '${STAFF}';
+    alter table public.admin_audit_log enable trigger admin_audit_log_immutable;
+    delete from auth.users where id in (${members});
+    commit;
+  `);
+}
+
+let failed = 0;
+try {
+  await setUp();
+  for (const [name, run] of Object.entries(tests)) {
+    try {
+      await run();
+      process.stdout.write(`ok - ${name}\n`);
+    } catch (error) {
+      failed += 1;
+      process.stdout.write(`not ok - ${name}\n${error.stack}\n`);
+    }
+  }
+} finally {
+  await tearDown();
+}
+process.stdout.write(`${Object.keys(tests).length - failed} of ${Object.keys(tests).length} race tests passed.\n`);
+process.exitCode = failed ? 1 : 0;

@@ -201,6 +201,17 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[32.3][AC-3]` 未確認或已取消的訂單沒有可用取貨碼；金額不符的確認被拒絕 | #40 | `tests/unit/ac-gaps.test.ts`、`tests/unit/memory-repo.test.ts`、`supabase/tests/database/stock.test.sql` |
 | `[US-04.4][AC-1]` 每付 NT$100 得 1 點 | #24 | `tests/unit/money.test.ts` |
 | `[31.2][AC-1]` `[31.2][AC-2]` `[31.3][AC-1]` `[31.3][AC-3]` `[32.2][AC-3]` `[32.3][AC-2]` `[US-04.4][AC-2]` 下單、逾期釋放、入帳、取貨扣庫存（資料庫層） | #17、#20、#39、#40、#24 | `supabase/tests/database/stock.test.sql` |
+| `[21.15][AC-3]` 兩筆訂單同時用同一張券，只有一筆成功 | #42 | `supabase/tests/race-conditions.mjs` |
+| `[31.7][AC-2]` 兩人同時搶時段的最後一個名額，只有一筆成功 | #18 | `supabase/tests/race-conditions.mjs` |
+| `[補充][US-12.1][AC-3]` 兩人同時搶預購的最後一份，只有一筆成功 | #82 | `supabase/tests/race-conditions.mjs` |
+| `[32.3][AC-2]` 兩位店員同時確認同一筆轉帳，只記一筆付款、發一組取貨碼 | #40 | `supabase/tests/race-conditions.mjs` |
+| `[31.3][AC-3]` `[32.2][AC-3]` 兩台裝置同時核銷同一組取貨碼，庫存只扣一次 | #20、#39 | `supabase/tests/race-conditions.mjs` |
+| `[32.1][AC-2]` 兩台裝置同時兌換同一張兌換券，只成功一次 | #19 | `supabase/tests/race-conditions.mjs` |
+| `[US-04.4][AC-3]` 同一筆訂單同時取消兩次，點數只退一次 | #24 | `supabase/tests/race-conditions.mjs` |
+| `[31.2][AC-1]` `[6.3][AC-1]`～`[AC-3]` `[21.15][AC-1]` `[US-12.2][AC-1]` `[US-12.2][AC-3]` `[US-04.4][AC-2]` `[US-16.2][AC-3]` 同一組購物車，結帳頁試算與資料庫實收金額一致（13 組） | #17、#84、#42、#83、#24、#151 | `tests/fixtures/pricing-cases.json`、`tests/unit/pricing-parity.test.ts`、`supabase/tests/pricing-parity.mjs` |
+| `[US-04.1][AC-1]` 從頁首登入後進入會員中心，重新整理仍保持登入 | #21 | `tests/e2e/member-center.spec.ts` |
+| `[3.3][AC-1]` `[3.3][AC-2]` 會員中心的訂單分頁、待辦事項與票夾數字；新會員只看到空狀態 | #22 | `tests/e2e/member-center.spec.ts` |
+| `[6.1][AC-1]` 首頁與內容頁的配圖都能載入 | #57 | `tests/e2e/page-images.spec.ts` |
 
 ## 尚未對應到 AC（需補 AC 或歸類為領域規則）
 

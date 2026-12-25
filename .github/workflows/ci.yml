@@ -50,6 +50,10 @@ jobs:
       - run: supabase test db
       - name: Verify concurrent pickup orders
         run: node supabase/tests/stock-concurrency.mjs
+      - name: Verify coupons, slots, preorders, payments and pickups under concurrent requests
+        run: node supabase/tests/race-conditions.mjs
+      - name: Verify place_order charges what the checkout page shows
+        run: node supabase/tests/pricing-parity.mjs
       - name: Generated types are up to date
         run: |
           supabase gen types typescript --local > /tmp/database.ts

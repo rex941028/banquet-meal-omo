@@ -143,6 +143,8 @@ test('[US-04.1][AC-3] after signing out the member pages ask to sign in again', 
   await signIn(page, '0911000654');
   await expect(page.getByRole('button', { name: '登出' })).toBeVisible();
   await page.getByRole('button', { name: '登出' }).click();
+  // Leaving before the sign-out request finishes cancels it, so wait for the signed-out page.
+  await expect(page).toHaveURL(/\/login\?next=/);
   await page.goto('/account');
   await expect(page).toHaveURL(/\/login\?next=/);
 });

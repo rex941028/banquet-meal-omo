@@ -30,6 +30,15 @@ test('[1.2][AC-2] the redirect a guest or customer gets carries no back-office d
   for (const [path, secret] of Object.entries(data)) expect(await body(path), path).toContain(secret);
 });
 
+test('[1.5][AC-1] a login link cannot send the customer to another site', async ({ page }) => {
+  await page.goto('/login?next=%2F%09%2Fevil.example');
+  await signIn(page, '0911999002');
+  await expect(page).toHaveURL(/^http:\/\/localhost:\d+\/account$/);
+  // Already signed in: the login page forwards at once.
+  await page.goto('/login?next=%2F%09%2Fevil.example');
+  await expect(page).toHaveURL(/^http:\/\/localhost:\d+\/account$/);
+});
+
 test('[31.8][AC-2] admins cannot publish a product with an incomplete food label', async ({ page }) => {
   await page.goto('/login?next=/admin/products/wu-liu-ju');
   await signIn(page, '0933000222');

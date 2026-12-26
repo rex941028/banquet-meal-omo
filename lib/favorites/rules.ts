@@ -1,4 +1,5 @@
 import type { ProductWithStock } from '@/types/domain';
+import { sameSitePath } from '@/lib/auth/same-site';
 
 /** 3.2 (#86) AC-3: what a saved product shows in 我的收藏, and whether it can go in the cart. */
 export type FavoriteState = { kind: 'on_sale'; label: string; canBuy: true } | { kind: 'sold_out' | 'off_sale'; label: string; canBuy: false };
@@ -11,5 +12,5 @@ export function favoriteState(p: Pick<ProductWithStock, 'isActive' | 'available'
 
 /** Only same-site relative paths come back after saving; anything else returns to the product list. */
 export function safeBack(back: string | null | undefined): string {
-  return back && back.startsWith('/') && !back.startsWith('//') && !back.startsWith('/\\') ? back : '/products';
+  return sameSitePath(back, '/products');
 }

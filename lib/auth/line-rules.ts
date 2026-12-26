@@ -2,6 +2,7 @@
 // The flow itself is in app/auth/line/*; binding is bind_member_line in
 // supabase/migrations/20261219280000_line_login.sql and memoryRepo.bindLine.
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { sameSitePath } from '@/lib/auth/same-site';
 
 export { LINE_FAILURE_TEXT, isLineFailure, lineFailureFor, type LineFailure } from '@/lib/auth/line-text';
 
@@ -26,7 +27,7 @@ export function lineAuthorizeUrl(opts: { channelId: string; redirectUri: string;
 
 /** Only same-site relative paths are allowed as a destination. */
 export function safeNext(next: string | null | undefined): string {
-  return next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '/account';
+  return sameSitePath(next, '/account');
 }
 
 const sign = (payload: string, secret: string) => createHmac('sha256', secret).update(payload).digest('base64url');

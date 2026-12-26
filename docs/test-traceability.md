@@ -46,7 +46,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[21.14][AC-1]` 每位會員有固定、好辨識的推薦碼；新會員首次下單前輸入朋友的碼，首筆訂單取貨後雙方各得 50 點並各收到一則通知；雙方與管理員看得到推薦紀錄 | #92 | `tests/unit/referral.test.ts`、`supabase/tests/database/referrals.test.sql`、`tests/e2e/referral.spec.ts` |
 | `[21.14][AC-2]` 輸入自己的碼、無效碼、第二組碼，或已經下過單，都被拒絕並說明原因；會員不能自行寫入推薦紀錄或查別人的碼 | #92 | `tests/unit/referral.test.ts`、`supabase/tests/database/referrals.test.sql`、`tests/e2e/referral.spec.ts` |
 | `[21.14][AC-3]` 首筆訂單取消不發點；之後的取貨只觸發一次；送點的訂單退貨時雙方點數收回、推薦作廢，之後不再發放 | #92 | `tests/unit/referral.test.ts`、`supabase/tests/database/referrals.test.sql` |
-| `[1.5][AC-1]` 已綁定 LINE 的顧客用 LINE 登入，直接進入原本要去的頁面，與手機登入是同一個會員；授權網址帶 state 與 nonce，登入後只導向站內路徑 | #93 | `tests/unit/line-login.test.ts`、`supabase/tests/database/line-login.test.sql`、`tests/e2e/line-login.spec.ts` |
+| `[1.5][AC-1]` 已綁定 LINE 的顧客用 LINE 登入，直接進入原本要去的頁面，與手機登入是同一個會員；授權網址帶 state 與 nonce，登入後只導向站內路徑（含夾帶 Tab、換行或反斜線的網址） | #93 | `tests/unit/line-login.test.ts`、`supabase/tests/database/line-login.test.sql`、`tests/e2e/line-login.spec.ts`、`tests/e2e/access.spec.ts` |
 | `[1.5][AC-2]` 第一次用 LINE 登入先驗證手機，綁定到既有會員、不另建帳號，點數與訂單沿用；等待中的 LINE 身分有簽章與 10 分鐘期限；會員不能自行綁定或改 LINE | #93 | `tests/unit/line-login.test.ts`、`supabase/tests/database/line-login.test.sql`、`tests/e2e/line-login.spec.ts` |
 | `[1.5][AC-3]` 取消或授權失敗時顯示原因並提供手機登入，不建立登入狀態；已綁定其他會員的 LINE 不會被搬走 | #93 | `tests/unit/line-login.test.ts`、`supabase/tests/database/line-login.test.sql`、`tests/e2e/line-login.spec.ts` |
 | `[US-14.1][AC-1]` 確認入帳、核銷、退款、改價、新增批號、調庫存、權限變更由資料庫自動寫入紀錄（時間、員工、動作、對象、金額或前後值）；沒有登入員工的排程不記；後台依台北日期分組、新的在上，可依動作、員工、日期篩選，每筆連到對象頁 | #135 | `tests/unit/audit-log.test.ts`、`supabase/tests/database/admin-audit-log.test.sql`、`tests/e2e/audit-log.spec.ts` |

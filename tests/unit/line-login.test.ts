@@ -27,6 +27,17 @@ describe('[1.5] LINE Login', () => {
     expect(safeNext('https://evil.example')).toBe('/account');
   });
 
+  it.each(['/\t/evil.example', '/\n/evil.example', '/\r/evil.example', '/\t\\evil.example', '/\\evil.example', '///evil.example', '/.//evil.example', '/x/..//evil.example', '//', ''])(
+    '[1.5][AC-1] signing in never leads to another site: %j',
+    (next) => {
+      expect(safeNext(next)).toBe('/account');
+    },
+  );
+
+  it('[1.5][AC-1] signing in keeps the query and hash of the page the customer came from', () => {
+    expect(safeNext('/products?q=%E4%BD%9B%E8%B7%B3%E7%89%86&cat=soup#list')).toBe('/products?q=%E4%BD%9B%E8%B7%B3%E7%89%86&cat=soup#list');
+  });
+
   it('[1.5][AC-2] the first LINE login waits, signed, for the phone check and then binds to the existing member without a new account', async () => {
     const now = Date.UTC(2026, 11, 22, 4, 0, 0);
     const token = signPendingLine('U-new-1', 'secret', now);

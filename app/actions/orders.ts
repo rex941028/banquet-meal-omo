@@ -13,6 +13,8 @@ import { planReorder, reorderNotice, REORDER_COOKIE } from '@/lib/orders/reorder
 
 export type CheckoutState = { error: string; code?: CreateOrderErrorCode | 'AUTH' | 'INVALID' | 'TERMS'; slug?: string } | null;
 
+const RELOAD = '請重新整理頁面後再送出';
+
 const schema = z.object({
   usePoints: z.enum(['on']).optional(),
   acceptTerms: z.enum(['on'], { message: '請先勾選同意服務條款與退換貨政策' }),
@@ -20,12 +22,15 @@ const schema = z.object({
   invoiceValue: z.string().max(32).optional(),
   slotId: z.string().uuid({ message: '請選擇取貨時段' }),
   memberCouponId: z.union([z.literal(''), z.string().uuid()]).optional(),
+  requestKey: z.string({ message: RELOAD }).min(8, RELOAD).max(64, RELOAD),
 });
 
 /**
  * createOrder (contract in types/contracts.ts). Prices and points are
  * recomputed on the server — nothing from the form is trusted (rule 3).
  * Orders are picked up at the venue store and paid by bank transfer.
+ * requestKey is made when the checkout page opens, so a request that arrives
+ * twice ends on the transfer page of the one order it placed (31.2 AC-3).
  */
 export async function createOrder(_prev: CheckoutState, formData: FormData): Promise<CheckoutState> {
   const member = await getSession();
@@ -60,6 +65,7 @@ export async function createOrder(_prev: CheckoutState, formData: FormData): Pro
     slotId: v.slotId,
     memberCouponId: v.memberCouponId || undefined,
     invoice,
+    requestKey: v.requestKey,
   });
 
   if (!result.ok) return { error: result.message, code: result.code, slug: result.slug };

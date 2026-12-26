@@ -99,6 +99,20 @@ const tests = {
     assert.equal(await sql(`select count(*) || ':' || sum(discount) from public.orders o join public.order_items i on i.order_id = o.id where i.product_id = '${id}' and discount > 0;`), '1:30');
   },
 
+  '[31.2][AC-3] one checkout sent twice at once places one order and spends points once': async () => {
+    const before = Number(await sql(`select points from public.members where id = '${SHOPPER}';`));
+    const call = `select public.place_order_once('${randomUUID()}', '${line}', true)`;
+    const [a, b] = await race({ member: SHOPPER, call }, { member: SHOPPER, call });
+    assert.deepEqual([a.ok, b.ok, b.order_id, b.already], [true, true, a.order_id, true]);
+    try {
+      assert.equal(await sql(`select count(*) || ':' || sum(points_used) from public.orders where member_id = '${SHOPPER}' and status = 'pending_payment' and points_used > 0;`), '1:20');
+      assert.equal(await sql(`select sum(qty) from public.stock_reservations where order_id = '${a.order_id}';`), '1');
+      assert.equal(Number(await sql(`select points from public.members where id = '${SHOPPER}';`)), before - 20);
+    } finally {
+      await sql(`${as(SHOPPER)}select public.cancel_order('${a.order_id}');\ncommit;`);
+    }
+  },
+
   '[31.7][AC-2] the last place in a pickup slot goes to one order': async () => {
     const slot = await sql(`
       insert into public.pickup_slots (location_id, starts_at, ends_at, capacity)

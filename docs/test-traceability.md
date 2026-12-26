@@ -202,6 +202,8 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[32.3][AC-3]` 未確認或已取消的訂單沒有可用取貨碼；金額不符的確認被拒絕 | #40 | `tests/unit/ac-gaps.test.ts`、`tests/unit/memory-repo.test.ts`、`supabase/tests/database/stock.test.sql` |
 | `[US-04.4][AC-1]` 每付 NT$100 得 1 點 | #24 | `tests/unit/money.test.ts` |
 | `[31.2][AC-1]` `[31.2][AC-2]` `[31.3][AC-1]` `[31.3][AC-3]` `[32.2][AC-3]` `[32.3][AC-2]` `[US-04.4][AC-2]` 下單、逾期釋放、入帳、取貨扣庫存（資料庫層） | #17、#20、#39、#40、#24 | `supabase/tests/database/stock.test.sql` |
+| `[31.2][AC-3]` 同一次結帳重複送達（同時或先後）只成立一筆訂單，庫存與點數各異動一次；失敗後可修正再送；重新結帳是新訂單；識別碼只在同一會員內有效 | #17、#171 | `supabase/tests/database/order-once.test.sql`、`supabase/tests/race-conditions.mjs`、`tests/unit/memory-repo.test.ts`、`tests/e2e/online-purchase.spec.ts` |
+| `[1.2][AC-3]` 未登入不能呼叫結帳函式 | #56 | `supabase/tests/database/order-once.test.sql` |
 | `[21.15][AC-3]` 兩筆訂單同時用同一張券，只有一筆成功 | #42 | `supabase/tests/race-conditions.mjs` |
 | `[31.7][AC-2]` 兩人同時搶時段的最後一個名額，只有一筆成功 | #18 | `supabase/tests/race-conditions.mjs` |
 | `[補充][US-12.1][AC-3]` 兩人同時搶預購的最後一份，只有一筆成功 | #82 | `supabase/tests/race-conditions.mjs` |

@@ -131,6 +131,8 @@ interface Store {
   reservations: Reservation[];
   members: Member[];
   orders: Order[];
+  /** orders.request_key: the checkout each order came from (31.2 AC-3). */
+  orderRequests: { memberId: string; requestKey: string; orderId: string }[];
   points: PointEntry[];
   notifications: Notification[];
   adjustments: StockAdjustment[];
@@ -177,6 +179,7 @@ function createStore(): Store {
     reservations: [],
     members: structuredClone(DEMO_MEMBERS),
     orders: [],
+    orderRequests: [],
     points: [seedCredit(DEMO_MEMBERS[0]!.id, 120, new Date(Date.now() - 1000 * 60 * 60 * 24 * 40))],
     notifications: [],
     adjustments: [],
@@ -940,6 +943,9 @@ export const memoryRepo: Repo = {
   async placeOrder(input: CreateOrderInput): Promise<CreateOrderResult> {
     const s = db();
     sweepExpired(s);
+    // Mirrors place_order_once: the same checkout sent again gets the order it already placed.
+    const placed = input.requestKey ? s.orderRequests.find((r) => r.memberId === input.memberId && r.requestKey === input.requestKey) : undefined;
+    if (placed) return { ok: true, order: clone(s.orders.find((o) => o.id === placed.orderId)!) };
     const lines = input.lines.filter((l) => l.qty > 0);
     if (lines.length === 0) return { ok: false, code: 'EMPTY_CART', message: '購物車是空的' };
     const member = s.members.find((m) => m.id === input.memberId);
@@ -1085,6 +1091,7 @@ export const memoryRepo: Repo = {
       items: orderItems(s, priced, addons),
     };
     s.orders.unshift(order);
+    if (input.requestKey) s.orderRequests.push({ memberId: member.id, requestKey: input.requestKey, orderId: id });
     if (quote.pointsUsed > 0) addPoints(s, member.id, -quote.pointsUsed, `訂單 ${order.number} 折抵`, order.id, { kind: 'redeem' });
     return { ok: true, order: clone(order) };
   },

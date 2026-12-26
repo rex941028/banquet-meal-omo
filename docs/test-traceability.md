@@ -142,6 +142,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[31.6][AC-3]` 重跑排程、已取貨或期限未到不處理 | #37 | `tests/unit/pickup-deadline.test.ts`、`supabase/tests/database/pickup-deadline.test.sql` |
 | `[31.6][AC-4]` 逾期時冷凍品不退款，常溫禮盒與小物退款並調整點數 | #37 | `tests/unit/refunds.test.ts`、`supabase/tests/database/pickup-deadline.test.sql` |
 | `[US-04.1][AC-1]` 手機號碼正規化與遮罩 | #21 | `tests/unit/rules.test.ts` |
+| `[US-04.1][AC-3]` 驗證碼要求過於頻繁（429、`over_sms_send_rate_limit`、`over_request_rate_limit`）顯示次數限制提示並留在輸入手機畫面；其他錯誤維持一般傳送失敗提示 | #21、#172 | `tests/unit/otp-error.test.ts` |
 | `[3.3][AC-1]` 會員訂單進度（成立、入帳、可取貨、已取貨；取消不顯示） | #22 | `tests/unit/front-progress.test.ts` |
 | `[22.1][AC-1]` `[22.1][AC-2]` 小約用共用 FAQ 回答固定問題、問候附快捷按鈕 | Epic 22 | `tests/unit/chat.test.ts` |
 | `[22.1][AC-3]` `[22.1][AC-4]` 輸入長度上限、每位訪客限流、擋下改寫指令的訊息 | Epic 22 | `tests/unit/chat.test.ts` |

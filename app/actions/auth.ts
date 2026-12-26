@@ -10,6 +10,7 @@ import { createServerSupabase } from '@/lib/data/supabase/server';
 import { savePendingFavorite } from '@/lib/favorites/pending';
 import { savePendingRestock } from '@/lib/restock/pending';
 import { bindPendingLine } from '@/lib/auth/line';
+import { otpSendErrorMessage } from '@/lib/auth/otp-error';
 import { maskPhone, normalizeTwPhone, toE164 } from '@/lib/utils';
 
 export type OtpState =
@@ -27,7 +28,7 @@ export async function sendOtp(_prev: OtpState, formData: FormData): Promise<OtpS
   if (dataMode() === 'supabase') {
     const sb = await createServerSupabase();
     const { error } = await sb.auth.signInWithOtp({ phone: toE164(phone) });
-    if (error) return { step: 'phone', error: '驗證碼傳送失敗，請稍後再試' };
+    if (error) return { step: 'phone', error: otpSendErrorMessage(error) };
   }
   return { step: 'code', phone, masked: maskPhone(phone) };
 }

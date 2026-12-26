@@ -1,6 +1,6 @@
 -- US-12.2: bundles hold their components; add-ons are priced up to a limit and need a main product.
 begin;
-select plan(17);
+select plan(19);
 
 create temp table t (k text primary key, v jsonb) on commit drop;
 grant all on t to authenticated;
@@ -66,6 +66,19 @@ select is((select addon_qty from public.order_items i join o on o.id = i.order_i
   '[補充][US-12.2][AC-3] the order keeps how many units had the add-on price');
 select is((select v ->> 'code' from t where k = 'nomain'), 'ADDON_NEEDS_MAIN', '[補充][US-12.2][AC-3] an add-on needs a main product in the cart');
 select is((select v ->> 'code' from t where k = 'notoffer'), 'ADDON_INVALID', '[補充][US-12.2][AC-3] a product without an offer cannot be added on');
+
+-- The limit is per order: 4 迷你粽 on two lines still get the add-on price twice only, and a line below 0 takes nothing off.
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+insert into t values ('split', public.place_order('[{"slug":"ec-mt-002","qty":1}]', false,
+  '{"addons":[{"slug":"ec-rc-001","qty":3},{"slug":"ec-rc-003","qty":1},{"slug":"ec-rc-001","qty":-1},{"slug":"ec-rc-001","qty":1}]}'));
+reset role;
+select is((select array[subtotal, addon_discount, total] from o where k = 'split'),
+  array[480 + 4 * 420 + 360, 2 * (420 - 299) + (360 - 249), 480 + 4 * 420 + 360 - 2 * (420 - 299) - (360 - 249)],
+  '[補充][US-12.2][AC-3] the same add-on on several lines shares one limit');
+select is((select array[i.qty, i.addon_qty] from public.order_items i join o on o.id = i.order_id
+  where o.k = 'split' and i.product_id = (select id from public.products where slug = 'ec-rc-001')), array[4, 2],
+  '[補充][US-12.2][AC-3] and the order records the units at the add-on price');
 
 -- Admins set offers; the add-on price must be below the normal price.
 set local role authenticated;

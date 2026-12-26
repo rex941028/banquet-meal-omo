@@ -1186,7 +1186,7 @@ isOneToOne: false
 { Args: { "p_action": string,"p_actor": string,"p_after": string,"p_amount": number,"p_before": string,"p_label": string,"p_target_id": string,"p_target_type": string }; Returns: undefined
                            },
 "_best_promotion":
-{ Args: { "p_items": Json,"p_location": string,"p_now": string }; Returns: {
+{ Args: { "p_items": Json,"p_location": string,"p_need": Json,"p_now": string }; Returns: {
               "discount": number,"gift_product_id": string,"gift_qty": number,"promotion_id": string,"title": string
             }[]
                            },

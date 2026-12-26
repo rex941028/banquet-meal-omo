@@ -20,6 +20,13 @@ export function addonSplit(qty: number, offer: { addonPrice: number; maxQty: num
   return { addonUnits, fullUnits: Math.max(qty, 0) - addonUnits, saving: Math.max(price - offer.addonPrice, 0) * addonUnits };
 }
 
+/** The limit is per order, so several lines of one add-on count as one line. */
+export function mergeAddonLines(lines: { slug: string; qty: number }[]): { slug: string; qty: number }[] {
+  const qty = new Map<string, number>();
+  for (const l of lines) if (l.qty > 0) qty.set(l.slug, (qty.get(l.slug) ?? 0) + l.qty);
+  return [...qty].map(([slug, n]) => ({ slug, qty: n }));
+}
+
 /** An add-on needs a main product: a cart line that is not itself an add-on offer. */
 export function hasMainProduct(cartProductIds: string[], addonProductIds: Set<string>): boolean {
   return cartProductIds.some((id) => !addonProductIds.has(id));

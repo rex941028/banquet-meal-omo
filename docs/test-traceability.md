@@ -46,7 +46,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[21.14][AC-1]` 每位會員有固定、好辨識的推薦碼；新會員首次下單前輸入朋友的碼，首筆訂單取貨後雙方各得 50 點並各收到一則通知；雙方與管理員看得到推薦紀錄 | #92 | `tests/unit/referral.test.ts`、`supabase/tests/database/referrals.test.sql`、`tests/e2e/referral.spec.ts` |
 | `[21.14][AC-2]` 輸入自己的碼、無效碼、第二組碼，或已經下過單，都被拒絕並說明原因；會員不能自行寫入推薦紀錄或查別人的碼 | #92 | `tests/unit/referral.test.ts`、`supabase/tests/database/referrals.test.sql`、`tests/e2e/referral.spec.ts` |
 | `[21.14][AC-3]` 首筆訂單取消不發點；之後的取貨只觸發一次；送點的訂單退貨時雙方點數收回、推薦作廢，之後不再發放 | #92 | `tests/unit/referral.test.ts`、`supabase/tests/database/referrals.test.sql` |
-| `[1.5][AC-1]` 已綁定 LINE 的顧客用 LINE 登入，直接進入原本要去的頁面，與手機登入是同一個會員；授權網址帶 state 與 nonce，登入後只導向站內路徑 | #93 | `tests/unit/line-login.test.ts`、`supabase/tests/database/line-login.test.sql`、`tests/e2e/line-login.spec.ts` |
+| `[1.5][AC-1]` 已綁定 LINE 的顧客用 LINE 登入，直接進入原本要去的頁面，與手機登入是同一個會員；授權網址帶 state 與 nonce，登入後只導向站內路徑（含夾帶 Tab、換行或反斜線的網址） | #93 | `tests/unit/line-login.test.ts`、`supabase/tests/database/line-login.test.sql`、`tests/e2e/line-login.spec.ts`、`tests/e2e/access.spec.ts` |
 | `[1.5][AC-2]` 第一次用 LINE 登入先驗證手機，綁定到既有會員、不另建帳號，點數與訂單沿用；等待中的 LINE 身分有簽章與 10 分鐘期限；會員不能自行綁定或改 LINE | #93 | `tests/unit/line-login.test.ts`、`supabase/tests/database/line-login.test.sql`、`tests/e2e/line-login.spec.ts` |
 | `[1.5][AC-3]` 取消或授權失敗時顯示原因並提供手機登入，不建立登入狀態；已綁定其他會員的 LINE 不會被搬走 | #93 | `tests/unit/line-login.test.ts`、`supabase/tests/database/line-login.test.sql`、`tests/e2e/line-login.spec.ts` |
 | `[US-14.1][AC-1]` 確認入帳、核銷、退款、改價、新增批號、調庫存、權限變更由資料庫自動寫入紀錄（時間、員工、動作、對象、金額或前後值）；沒有登入員工的排程不記；後台依台北日期分組、新的在上，可依動作、員工、日期篩選，每筆連到對象頁 | #135 | `tests/unit/audit-log.test.ts`、`supabase/tests/database/admin-audit-log.test.sql`、`tests/e2e/audit-log.spec.ts` |
@@ -166,6 +166,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-04.4][AC-1]` `[US-04.4][AC-2]` 點數折抵上限、不為負、先到期先用、不可超用 | #24 | `tests/unit/money.test.ts`、`tests/unit/points.test.ts`、`supabase/tests/database/points.test.sql` |
 | `[US-04.4][AC-3]` 取消（逾時或會員自行取消）只退回一次點數；會員在訂單頁取消 | #24 | `tests/unit/points.test.ts`、`tests/unit/memory-repo.test.ts`、`tests/unit/cancel-notice.test.ts`、`tests/e2e/member-cancel.spec.ts`、`supabase/tests/database/points.test.sql` |
 | `[1.2][AC-2]` 訪客與一般會員不能進入門市與後台畫面 | #56 | `tests/e2e/access.spec.ts` |
+| `[1.2][AC-2]` 後台與門市每一頁都自己檢查角色（layout 的轉址擋不住頁面內容）；訪客、會員與角色不符的員工收到的回應不含後台資料 | #56 | `tests/unit/back-office-access.test.ts`、`tests/e2e/access.spec.ts` |
 | `[6.1][AC-1]` `[6.1][AC-2]` `[6.1][AC-3]` 品牌首頁導向菜單、內容頁 375px 不橫向捲動、FAQ 可展開收合 | #57 | `tests/e2e/site-pages.spec.ts` |
 | `[補充][US-13.1][AC-1]` 依日期區間只計已確認入帳；依商品與分類彙總營收、份數、訂單數且與明細一致；每區塊 CSV（BOM、整數、防公式） | #94 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.1][AC-2]` 起訖日期顛倒或超過 366 天時提示且不查詢；區間無資料顯示空狀態 | US-13.1 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
@@ -208,6 +209,8 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[31.3][AC-3]` `[32.2][AC-3]` 兩台裝置同時核銷同一組取貨碼，庫存只扣一次 | #20、#39 | `supabase/tests/race-conditions.mjs` |
 | `[32.1][AC-2]` 兩台裝置同時兌換同一張兌換券，只成功一次 | #19 | `supabase/tests/race-conditions.mjs` |
 | `[US-04.4][AC-3]` 同一筆訂單同時取消兩次，點數只退一次 | #24 | `supabase/tests/race-conditions.mjs` |
+| `[31.5][AC-3]` 兩筆訂單以相反順序買相同的菜（含套餐、加購、贈品）都能成立，不會死結 | #26 | `supabase/tests/race-conditions.mjs` |
+| `[31.3][AC-3]` 取貨核銷與新訂單同時動到相同的菜，兩邊都成功 | #20 | `supabase/tests/race-conditions.mjs` |
 | `[31.2][AC-1]` `[6.3][AC-1]`～`[AC-3]` `[21.15][AC-1]` `[US-12.2][AC-1]` `[US-12.2][AC-3]` `[US-04.4][AC-2]` `[US-16.2][AC-3]` 同一組購物車，結帳頁試算與資料庫實收金額一致（13 組） | #17、#84、#42、#83、#24、#151 | `tests/fixtures/pricing-cases.json`、`tests/unit/pricing-parity.test.ts`、`supabase/tests/pricing-parity.mjs` |
 | `[US-04.1][AC-1]` 從頁首登入後進入會員中心，重新整理仍保持登入 | #21 | `tests/e2e/member-center.spec.ts` |
 | `[3.3][AC-1]` `[3.3][AC-2]` 會員中心的訂單分頁、待辦事項與票夾數字；新會員只看到空狀態 | #22 | `tests/e2e/member-center.spec.ts` |

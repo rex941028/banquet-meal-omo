@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getRepo } from '@/lib/data';
-import { getSession } from '@/lib/auth/session';
+import { requireRole } from '@/lib/auth/session';
 import { AUDIT_ACTIONS, AUDIT_ACTION_LABEL, auditTargetHref, filterAudit, groupAuditByDay, parseAuditFilter } from '@/lib/audit/rules';
 import { reviewAudit } from '@/app/actions/audit';
 import { formatTWD } from '@/lib/utils';
@@ -19,9 +19,9 @@ const dayTitle = (day: string) => `${day.slice(5).replace('-', '/')}（${'日一
 
 /** 補充 US-14.1 (#135): who did what and when. Insert-only, so there is nothing to edit or delete here. */
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const me = await requireRole(['admin'], '/admin/audit');
   const params = await searchParams;
   const filter = parseAuditFilter(params);
-  const me = await getSession();
   const all = await getRepo().listAuditLog();
   const rows = filterAudit(all, filter);
   const groups = groupAuditByDay(rows);

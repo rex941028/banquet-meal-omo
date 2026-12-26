@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { siteUrl } from '@/lib/env';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { tracePath, TRACE_DOC_TYPES } from '@/lib/trace/rules';
@@ -16,6 +17,7 @@ import { SubmitButton } from '@/components/common/submit-button';
  * record only after it is published, through the package QR (31.3).
  */
 export default async function AdminTracePage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
+  await requireRole(['admin'], '/admin/trace');
   const { saved, error } = await searchParams;
   const repo = getRepo();
   const [records, products, lots] = await Promise.all([repo.listTraceRecords(), repo.listProducts({ includeInactive: true }), repo.listLots()]);

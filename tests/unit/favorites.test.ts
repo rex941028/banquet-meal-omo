@@ -59,6 +59,7 @@ describe('[3.2] favorites', () => {
     expect(safeBack('https://evil.example/')).toBe('/products');
     expect(safeBack('//evil.example/')).toBe('/products');
     expect(safeBack('/\\evil.example')).toBe('/products');
+    expect(safeBack('/\t/evil.example')).toBe('/products');
     expect(safeBack(null)).toBe('/products');
   });
 

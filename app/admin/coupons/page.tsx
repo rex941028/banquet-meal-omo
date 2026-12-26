@@ -1,4 +1,5 @@
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatDate } from '@/lib/utils';
 import { describeCouponTerms, describeCouponValue } from '@/lib/coupons/rules';
 import { issueCoupon } from '@/app/actions/coupons';
@@ -9,6 +10,7 @@ import { SubmitButton } from '@/components/common/submit-button';
 
 /** 21.2: coupons handed out to members, and a form to issue a new one. */
 export default async function AdminCouponsPage({ searchParams }: { searchParams: Promise<{ issued?: string; error?: string }> }) {
+  await requireRole(['admin'], '/admin/coupons');
   const { issued, error } = await searchParams;
   const coupons = await getRepo().listCoupons();
   const now = Date.now();

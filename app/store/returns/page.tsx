@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatDateTime } from '@/lib/utils';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/orders/status';
 import { CONDITION_LABEL, DISPOSITION_LABEL, STORAGE_TYPE_LABEL, conditionsFor } from '@/lib/returns/rules';
@@ -27,6 +28,7 @@ const RESULT_TEXT: Record<'ok' | 'already' | RegisterReturnErrorCode, { tone: 's
 
 /** Spec 31.4: store staff register a return; how each item is handled depends on its storage type. */
 export default async function StoreReturnsPage({ searchParams }: { searchParams: Promise<Search> }) {
+  await requireRole(['staff', 'admin'], '/store/returns');
   const { number, result } = await searchParams;
   const found = number ? await getRepo().findOrderForReturn(number) : null;
   const notice = result ? RESULT_TEXT[result as keyof typeof RESULT_TEXT] : undefined;

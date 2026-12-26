@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatTWD } from '@/lib/utils';
 import { ADDON_RULES } from '@/lib/bundles/rules';
 import { saveAddonOffer } from '@/app/actions/addons';
@@ -11,6 +12,7 @@ import { SubmitButton } from '@/components/common/submit-button';
 
 /** US-12.2: bundles with the stock their components allow, and checkout add-on offers. */
 export default async function AdminBundlesPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
+  await requireRole(['admin'], '/admin/bundles');
   const { saved, error } = await searchParams;
   const repo = getRepo();
   const [products, offers] = await Promise.all([repo.listProducts(), repo.listAddonOffers({ all: true })]);

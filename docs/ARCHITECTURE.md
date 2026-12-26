@@ -247,7 +247,7 @@ ready_for_pickup → refunded
 
 ## 5. 領域鐵律（Domain Rules）
 1. **金額一律整數**：新台幣沒有小數，所有金額以 `integer` 儲存與計算，嚴禁浮點數；顯示時用 `formatTWD()`。
-2. **庫存只能透過 DB function 異動**：下單時呼叫 `place_order()`（保留），確認入帳呼叫 `confirm_payment()`（仍保留），取貨核銷呼叫 `redeem_pickup()`（扣除），逾時呼叫 `release_expired()`（釋放）；全部在 Postgres transaction 內以 `SELECT … FOR UPDATE` 鎖列執行，防止超賣。
+2. **庫存只能透過 DB function 異動**：下單時呼叫 `place_order()`（保留），確認入帳呼叫 `confirm_payment()`（仍保留），取貨核銷呼叫 `redeem_pickup()`（扣除），逾時呼叫 `release_expired()`（釋放）；全部在 Postgres transaction 內以 `SELECT … FOR UPDATE` 鎖列執行，防止超賣。下單與取貨會一次鎖多個批號，一律依 `inventory_lots.id` 順序（`order by id for update`），否則購物車順序相反的兩筆訂單會互相等待，被資料庫中止（40P01）。
 3. **價格以伺服器為準**：結帳時由伺服器重新計算金額，絕不採信前端傳來的價格。
 4. **入帳以門市確認為準**：只有門市人員或管理者能呼叫 `confirm_payment()`，金額必須等於應付金額，且需冪等（重複確認只處理一次）。
 5. **只提供門市自取**：調理包一律在會館門市冷凍櫃取貨，不提供宅配或常溫超商取貨。

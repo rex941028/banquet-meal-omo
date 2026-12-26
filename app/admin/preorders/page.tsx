@@ -1,4 +1,5 @@
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatDate } from '@/lib/utils';
 import { campaignState, PREORDER_RULES, remaining } from '@/lib/preorders/rules';
 import { savePreorderCampaign, togglePreorder } from '@/app/actions/preorders';
@@ -10,6 +11,7 @@ import { SubmitButton } from '@/components/common/submit-button';
 
 /** US-12.1: preorder campaigns with their quotas, and a form for a new one. */
 export default async function AdminPreordersPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
+  await requireRole(['admin'], '/admin/preorders');
   const { saved, error } = await searchParams;
   const repo = getRepo();
   const [campaigns, products] = await Promise.all([repo.listPreorderCampaigns({ all: true }), repo.listProducts()]);

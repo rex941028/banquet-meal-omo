@@ -1,4 +1,5 @@
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatDate, formatDateTime, formatTWD } from '@/lib/utils';
 import { isRefundLate, REFUND_DAYS } from '@/lib/refunds/rules';
 import { markRefundPaid } from '@/app/actions/store';
@@ -18,6 +19,7 @@ const SOURCE_LABEL = { return: '退貨', overdue: '逾期未取（常溫品）' 
 
 /** CPA art. 19-2: money goes back within 15 days of a return or an overdue order. */
 export default async function StoreRefundsPage({ searchParams }: { searchParams: Promise<Search> }) {
+  await requireRole(['staff', 'admin'], '/store/refunds');
   const { result } = await searchParams;
   const refunds = await getRepo().listRefunds();
   const open = refunds.filter((r) => r.refundedAt === null);

@@ -28,6 +28,36 @@ async function race(first, second) {
   }
 }
 
+/**
+ * Runs `first` and `second` while both want the same lots. `gate` is a lot both need: holding it
+ * stops `first` with some of its lots locked, then lets `second` start, then releases them together.
+ * When the two lock lots in different orders, Postgres aborts one of them ("deadlock detected").
+ */
+async function crossing(gate, first, second) {
+  const holder = connect();
+  const started = [];
+  try {
+    holder.child.stdin.write(`begin;\nselect id from public.inventory_lots where id = '${gate}' for update;\n`);
+    await waitUntil(() => holder.out.trim() !== '' || holder.error, 'the gate lot was not locked');
+    assert.equal(holder.error, '', holder.error);
+    for (const { member, call } of [first, second]) {
+      const tag = `cross-${randomUUID()}`;
+      const session = connect();
+      started.push(session);
+      session.child.stdin.end(`${as(member)}set local application_name = '${tag}';\n${call};\ncommit;\n`);
+      await waitUntil(
+        async () => (await sql(`select exists (select 1 from pg_stat_activity where application_name = '${tag}' and wait_event_type = 'Lock');`)) === 't',
+        `a transaction did not wait for its lots: ${session.error}`,
+      );
+    }
+    holder.child.stdin.end('commit;\n');
+    return [JSON.parse(await finish(started[0])), JSON.parse(await finish(started[1]))];
+  } finally {
+    if (!holder.child.stdin.writableEnded) holder.child.stdin.end('rollback;\n');
+    await Promise.all([holder.done, ...started.map((s) => s.done)]);
+  }
+}
+
 // Fixtures of its own, so nothing here depends on or changes the seed data.
 const id = randomUUID();
 const slug = `race-${id}`;
@@ -41,6 +71,19 @@ const order = (options = {}) => `select public.place_order('${line}', false, '${
 const place = async (options) => JSON.parse(await sql(`${as(SHOPPER)}${order(options)};\ncommit;`)).order_id;
 const totalOf = (orderId) => sql(`select total from public.orders where id = '${orderId}';`);
 const confirm = async (orderId) => sql(`${as(STAFF)}select public.confirm_payment('${orderId}', ${await totalOf(orderId)});\ncommit;`);
+
+
+// Three more dishes. Their lots sort LAST, FIRST, GATE, but LAST is the one `first` reaches last.
+// The "0-" keeps them ahead of the seeded lots: every order also locks the gift of a running
+// promotion, and queueing there first would hide a missing lock on these.
+const dish = (name) => ({ id: randomUUID(), slug: `${slug}-${name}`, lot: `0-${slug}-${name}` });
+const [LAST, FIRST, GATE] = [dish('a'), dish('b'), dish('c')];
+const BUNDLE = dish('set');
+const dishes = [FIRST, GATE, LAST, BUNDLE];
+const cart = (...items) => JSON.stringify(items.map((d) => ({ slug: d.slug, qty: 1 })));
+const buy = (items, options = {}) => `select public.place_order('${cart(...items)}', false, '${JSON.stringify(options)}')`;
+/** Locks LAST, then waits for the gate, then needs FIRST. */
+const opposite = { member: OTHER, call: buy([LAST, GATE, FIRST]) };
 
 const tests = {
   '[21.15][AC-3] one coupon used by two orders at once is spent on one of them': async () => {
@@ -138,6 +181,49 @@ const tests = {
     assert.deepEqual([a.ok, a.already ?? false, b.already ?? false], [true, false, true]);
     assert.equal(await sql(`select points from public.members where id = '${SHOPPER}';`), before);
   },
+
+  '[31.5][AC-3] two orders for the same dishes in opposite cart order both go through': async () => {
+    const [a, b] = await crossing(GATE.lot, { member: SHOPPER, call: buy([FIRST, GATE, LAST]) }, opposite);
+    assert.deepEqual([a.ok, b.ok], [true, true]);
+  },
+
+  '[31.5][AC-3] an order that reaches a shared dish through a bundle does not deadlock': async () => {
+    const [a, b] = await crossing(GATE.lot, { member: SHOPPER, call: buy([FIRST, GATE, BUNDLE]) }, opposite);
+    assert.deepEqual([a.ok, b.ok], [true, true]);
+  },
+
+  '[31.5][AC-3] an order that reaches a shared dish as an add-on does not deadlock': async () => {
+    await sql(`insert into public.addon_offers (product_id, addon_price, max_qty) values ('${LAST.id}', 50, 1);`);
+    try {
+      const call = buy([FIRST, GATE], { addons: [{ slug: LAST.slug, qty: 1 }] });
+      const [a, b] = await crossing(GATE.lot, { member: SHOPPER, call }, opposite);
+      assert.deepEqual([a.ok, b.ok], [true, true]);
+      assert.equal(await sql(`select addon_qty from public.order_items where order_id = '${a.order_id}' and product_id = '${LAST.id}';`), '1');
+    } finally {
+      await sql(`delete from public.addon_offers where product_id = '${LAST.id}';`);
+    }
+  },
+
+  '[31.5][AC-3] an order that is given a shared dish as a gift does not deadlock': async () => {
+    await sql(`insert into public.promotions (id, title, kind, threshold, gift_product_id, ends_at)
+      values ('${id}', 'Race gift', 'spend_gift', 1, '${LAST.id}', now() + interval '1 day');`);
+    try {
+      const [a, b] = await crossing(GATE.lot, { member: SHOPPER, call: buy([FIRST, GATE]) }, opposite);
+      assert.deepEqual([a.ok, b.ok], [true, true]);
+      assert.equal(await sql(`select product_id from public.order_gifts where order_id = '${a.order_id}';`), LAST.id);
+    } finally {
+      await cleanOrders();
+      await sql(`delete from public.promotions where id = '${id}';`);
+    }
+  },
+
+  '[31.3][AC-3] a pickup and a new order for the same dishes do not deadlock': async () => {
+    const { order_id: orderId } = JSON.parse(await sql(`${as(SHOPPER)}${buy([FIRST, GATE, LAST])};\ncommit;`));
+    await confirm(orderId);
+    const token = await sql(`select pickup_token from public.orders where id = '${orderId}';`);
+    const [a, b] = await crossing(GATE.lot, { member: STAFF, call: `select public.redeem_pickup('${token}', 'st-hall')` }, opposite);
+    assert.deepEqual([a.status, b.ok], ['ok', true]);
+  },
 };
 
 async function setUp() {
@@ -152,6 +238,11 @@ async function setUp() {
     insert into public.products (id, slug, name, price, status, is_active) values ('${id}', '${slug}', 'Race fixture', 100, 'ready', true);
     insert into public.inventory_lots (id, product_id, location_id, lot_no, expires_on, qty)
       values ('${slug}', '${id}', 'st-hall', '${slug}', current_date + 30, 50);
+    insert into public.products (id, slug, name, price, status, is_active)
+      values ${dishes.map((d) => `('${d.id}', '${d.slug}', 'Race dish', 100, 'ready', true)`).join(', ')};
+    insert into public.inventory_lots (id, product_id, location_id, lot_no, expires_on, qty)
+      values ${[FIRST, GATE, LAST].map((d) => `('${d.lot}', '${d.id}', 'st-hall', '${d.lot}', current_date + 30, 50)`).join(', ')};
+    insert into public.bundle_items (bundle_id, product_id, qty) values ('${BUNDLE.id}', '${LAST.id}', 1);
     commit;
   `);
 }
@@ -174,8 +265,9 @@ async function tearDown() {
   await sql(`
     begin;
     delete from public.coupons where id = '${id}';
-    delete from public.inventory_lots where id = '${slug}';
-    delete from public.products where id = '${id}';
+    delete from public.bundle_items where bundle_id = '${BUNDLE.id}';
+    delete from public.inventory_lots where id in ('${slug}', ${dishes.map((d) => `'${d.lot}'`).join(', ')});
+    delete from public.products where id in ('${id}', ${dishes.map((d) => `'${d.id}'`).join(', ')});
     delete from public.point_ledger where member_id in (${members});
     alter table public.admin_audit_log disable trigger admin_audit_log_immutable;
     delete from public.admin_audit_log where actor_id = '${STAFF}';

@@ -1,4 +1,5 @@
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatDate } from '@/lib/utils';
 import { describePromotion, PROMOTION_KIND_LABEL, PROMOTION_RULES, promotionActive } from '@/lib/promotions/rules';
 import { savePromotion, togglePromotion } from '@/app/actions/promotions';
@@ -10,6 +11,7 @@ import { SubmitButton } from '@/components/common/submit-button';
 
 /** 6.3: automatic cart promotions (spend X off, N items off, spend X get a gift). */
 export default async function AdminPromotionsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
+  await requireRole(['admin'], '/admin/promotions');
   const { saved, error } = await searchParams;
   const repo = getRepo();
   const [promotions, products] = await Promise.all([repo.listPromotions({ all: true }), repo.listProducts()]);

@@ -1,9 +1,11 @@
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { AdjustStockForm } from '@/components/features/admin/adjust-stock-form';
 
 export default async function InventoryPage() {
+  await requireRole(['admin'], '/admin/inventory');
   const [lots, log] = await Promise.all([getRepo().listLots(), getRepo().listAdjustments()]);
   return (
     <>

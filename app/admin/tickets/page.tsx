@@ -1,3 +1,4 @@
+import { requireRole } from '@/lib/auth/session';
 import { issueTicket } from '@/app/actions/tickets';
 import { Notice } from '@/components/ui/notice';
 import { SubmitButton } from '@/components/common/submit-button';
@@ -6,6 +7,7 @@ const field = 'min-h-11 rounded-xl border border-border bg-card px-3';
 
 /** 32.1: hand out redemption tickets (兌換券); members show them at the counter and staff redeem them at /store/tickets. */
 export default async function AdminTicketsPage({ searchParams }: { searchParams: Promise<{ issued?: string; error?: string }> }) {
+  await requireRole(['admin'], '/admin/tickets');
   const { issued, error } = await searchParams;
   return (
     <>

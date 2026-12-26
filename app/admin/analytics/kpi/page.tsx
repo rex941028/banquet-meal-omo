@@ -1,3 +1,4 @@
+import { requireRole } from '@/lib/auth/session';
 import { loadReport } from '@/lib/analytics/load';
 import { kpiCards, MIN_SAMPLE } from '@/lib/analytics/kpis';
 import { parseDays } from '@/lib/analytics/metrics';
@@ -9,6 +10,7 @@ export const dynamic = 'force-dynamic';
 
 /** 補充 US-13.5: indicators with target, sample size and source table (Innovation-Design「試點指標」). */
 export default async function AnalyticsKpi({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireRole(['admin', 'viewer'], '/admin/analytics/kpi');
   const days = parseDays((await searchParams).days);
   const { report } = await loadReport(days);
   const cards = kpiCards(report);

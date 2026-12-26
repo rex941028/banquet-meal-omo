@@ -1,4 +1,5 @@
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatDateTime } from '@/lib/utils';
 import { chatStats, INTENT_LABEL, UPGRADE_MISS_RATE } from '@/lib/chat/stats';
 import { markChatFollowedUp } from '@/app/actions/chat';
@@ -10,6 +11,7 @@ const TIER_LABEL = ['規則（免費）', '模型・簡單', '模型・判斷', 
 
 /** 22.3 / 22.10: what 小約 was asked, what it could not answer, and who still needs a reply. */
 export default async function AdminChatPage() {
+  await requireRole(['admin'], '/admin/chat');
   const repo = getRepo();
   const [recent, open] = await Promise.all([repo.listChatTurns({ limit: 200 }), repo.listChatTurns({ followupOnly: true, limit: 50 })]);
   const stats = chatStats(recent);

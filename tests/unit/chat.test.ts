@@ -177,6 +177,16 @@ describe('22.8 suggesting how to split a budget', () => {
     const plan = planMenu(await memoryRepo.listProducts(), 10, 500);
     expect(plan.overBudget).toBe(true);
   });
+
+  it('[22.8][AC-4] never suggests a sold-out dish, and asks for a budget when none was given', async () => {
+    const products = await memoryRepo.listProducts();
+    const soup = planMenu(products, 4, null).lines.find((l) => l.product.category === '湯品')!.product;
+    const without = planMenu(products.map((p) => (p.id === soup.id ? { ...p, available: 0 } : p)), 4, null);
+    expect(without.lines.length).toBeGreaterThan(0);
+    expect(without.lines.some((l) => l.product.id === soup.id)).toBe(false);
+    expect(planMenu(products.map((p) => ({ ...p, available: 0 })), 4, null)).toMatchObject({ lines: [], total: 0 });
+    expect((await ask('4個人吃什麼好')).text).toContain('跟我說「預算多少元」');
+  });
 });
 
 describe('22.10 reviewing what customers asked', () => {

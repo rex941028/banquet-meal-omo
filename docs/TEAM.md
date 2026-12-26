@@ -1,6 +1,6 @@
 # 團隊分工與目錄對應
 
-完整版（工作包、33 則 User Story、四關 PR 審查、檢核卡）見小組的分工文件；本檔與 `.github/CODEOWNERS` 保持一致。
+User Story 以 [GitHub issue](https://github.com/rex941028/banquet-meal-omo/issues?q=is%3Aissue) 為準，四關審查檢核卡在 `.github/pull_request_template.md`。本檔與 `.github/CODEOWNERS` 保持一致。
 
 | 角色 | 成員 | 負責目錄／資料表 |
 | :--- | :--- | :--- |

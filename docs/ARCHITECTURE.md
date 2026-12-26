@@ -26,7 +26,7 @@
 | :--- | :--- | :--- |
 | 框架 | Next.js（App Router，預設 React Server Components） | SEO 友善的商品頁；前後端同一個專案；部署容易 |
 | 語言 | TypeScript（Strict，嚴禁 `any`） | 訂單、金額等資料結構需要嚴格型別 |
-| UI | Tailwind CSS + shadcn/ui | 元件齊全、可自訂，手機版排版快速 |
+| UI | Tailwind CSS，基礎元件自行維護在 `components/ui/` | 寫法參考 shadcn/ui（variant 加 `cn()`），沒有用 shadcn CLI 產生，也沒有 `components.json` |
 | 資料庫 / 驗證 / 檔案 | Supabase（PostgreSQL、Auth、Storage） | 電商的訂單、庫存屬關聯式資料，需要交易（transaction）防止超賣；Row Level Security 控制權限 |
 | 付款 | 銀行轉帳，門市在後台確認入帳 | spec 11.6：本階段不實作線上金流 |
 | 取貨 | 會館門市自取 | 調理包需全程 -18°C 冷凍，門市冷凍櫃保留 |
@@ -52,24 +52,30 @@
 ├── docs/
 │   ├── ARCHITECTURE.md            # 本檔：架構、目錄、資料模型、領域規則
 │   ├── PRD.md                     # 產品需求文件
-│   └── TEAM.md                    # 分工與目錄對應
+│   ├── TEAM.md                    # 分工與目錄對應
+│   ├── test-traceability.md       # 測試與驗收條件對照
+│   ├── refactor-report.md         # 重構報告
+│   └── mcp.md 等                  # MCP、客服、政策、營養與文案的說明和來源
 ├── data/
 │   └── products.json              # 商品資料草稿（由 dish-to-product skill 維護，不是程式碼）
 │
 ├── app/                           # 路由（頁面、Server Actions、Route Handlers）
-│   ├── (shop)/                    # 前台：首頁、商品、購物車、結帳、付款、登入
-│   ├── (account)/                 # 會員中心：訂單、點數、取貨 QR code
-│   ├── store/                     # 門市自取核銷（限門市人員）
-│   ├── admin/                     # 後台：商品、庫存、訂單與確認入帳（限管理者）
+│   ├── (shop)/                    # 前台：首頁、商品、購物車、結帳、轉帳資訊、登入、預購、禮盒、專欄、政策頁
+│   ├── (account)/                 # 會員中心：訂單、點數、票夾、收藏、通知、取貨 QR code
+│   ├── store/                     # 門市自取核銷、退貨、退款、兌換券（限門市人員）
+│   ├── admin/                     # 後台：商品、庫存、訂單與確認入帳、行銷活動、數據分析、員工（限管理者；報表檢視只能看數據分析）
 │   ├── api/
-│   │   └── cron/expire-orders/    # 逾時未付款訂單釋放庫存
-│   ├── actions/                   # Server Actions（依領域分檔：orders、cart、store、admin、auth）
+│   │   ├── cron/                  # expire-orders（每 5 分鐘）、daily（每日）
+│   │   ├── analytics/、mcp/       # 唯讀的統計 API 與 MCP（要帶 token）
+│   │   ├── chat/                  # 小約客服
+│   │   └── trace/                 # 產銷履歷證明檔
+│   ├── actions/                   # Server Actions（依領域分檔，例如 orders、cart、store、admin、auth）
 │   ├── layout.tsx
 │   └── globals.css                # Tailwind 與 CSS 變數（Design Tokens）
 ├── components/                    # 純展示元件，不直接存取資料
 │   ├── ui/                        # 基礎元件（button、card、badge、field、notice）
 │   ├── common/                    # 跨頁共用（頁首、底部分頁列、QR code、空狀態）
-│   └── features/<feature>/        # 依功能分類（account、admin、catalog、checkout、store）
+│   └── features/<feature>/        # 依功能分類（account、admin、analytics、catalog、checkout、store 等）
 ├── lib/                           # 商業邏輯與資料存取，依領域分資料夾
 │   ├── data/                      # 資料存取層：getRepo() 依環境切換實作
 │   │   ├── index.ts               #   getRepo()
@@ -84,7 +90,10 @@
 │   │   └── status.ts              #   訂單狀態文字、顏色、時間軸
 │   ├── auth/                      # 登入 session 與角色檢查
 │   ├── cart/                      # 購物車 cookie
-│   ├── products/                  # 食品標示欄位檢查
+│   ├── products/                  # 食品標示檢查、搜尋與篩選、商品卡
+│   ├── analytics/、mcp/           # 報表、指標、營運模擬與 MCP 工具
+│   ├── chat/                      # 小約客服的規則與回答
+│   ├── <其他領域>/                # coupons、promotions、preorders、returns、staff 等，各自放規則
 │   ├── env.ts                     # 環境變數與展示模式判斷
 │   └── utils.ts                   # cn()、formatTWD() 等共用函式
 ├── types/                         # 資料模型（domain.ts）與跨領域合約（contracts.ts）
@@ -260,7 +269,7 @@ ready_for_pickup → refunded
 ## 6. UI 與設計系統規範
 - 顏色、間距、圓角使用 `globals.css` 的 CSS 變數（`bg-background`、`text-foreground`、`border-border`）；品牌主色為喜氣紅與金色，定義在 `--primary` 與 `--accent`。
 - 條件式 class 一律使用 `@/lib/utils` 的 `cn()`。
-- 需要新元件時執行 `npx shadcn@latest add <component>`。
+- 需要新元件時，先看 `components/ui/` 有沒有可用的，沒有再依同樣寫法新增。
 - **手機優先**：顧客多半用手機下單與出示取貨 QR，所有前台頁面以 375px 寬度設計，再往上擴充。
 
 ---

@@ -208,6 +208,8 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[31.3][AC-3]` `[32.2][AC-3]` 兩台裝置同時核銷同一組取貨碼，庫存只扣一次 | #20、#39 | `supabase/tests/race-conditions.mjs` |
 | `[32.1][AC-2]` 兩台裝置同時兌換同一張兌換券，只成功一次 | #19 | `supabase/tests/race-conditions.mjs` |
 | `[US-04.4][AC-3]` 同一筆訂單同時取消兩次，點數只退一次 | #24 | `supabase/tests/race-conditions.mjs` |
+| `[31.5][AC-3]` 兩筆訂單以相反順序買相同的菜（含套餐、加購、贈品）都能成立，不會死結 | #26 | `supabase/tests/race-conditions.mjs` |
+| `[31.3][AC-3]` 取貨核銷與新訂單同時動到相同的菜，兩邊都成功 | #20 | `supabase/tests/race-conditions.mjs` |
 | `[31.2][AC-1]` `[6.3][AC-1]`～`[AC-3]` `[21.15][AC-1]` `[US-12.2][AC-1]` `[US-12.2][AC-3]` `[US-04.4][AC-2]` `[US-16.2][AC-3]` 同一組購物車，結帳頁試算與資料庫實收金額一致（13 組） | #17、#84、#42、#83、#24、#151 | `tests/fixtures/pricing-cases.json`、`tests/unit/pricing-parity.test.ts`、`supabase/tests/pricing-parity.mjs` |
 | `[US-04.1][AC-1]` 從頁首登入後進入會員中心，重新整理仍保持登入 | #21 | `tests/e2e/member-center.spec.ts` |
 | `[3.3][AC-1]` `[3.3][AC-2]` 會員中心的訂單分頁、待辦事項與票夾數字；新會員只看到空狀態 | #22 | `tests/e2e/member-center.spec.ts` |

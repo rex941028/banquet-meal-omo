@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatDateTime } from '@/lib/utils';
 import { HIDE_REASON_MAX_LENGTH, REPLY_MAX_LENGTH, summarize } from '@/lib/reviews/rules';
 import { moderateReview } from '@/app/actions/reviews';
@@ -10,6 +11,7 @@ import { Stars } from '@/components/features/reviews/review-list';
 
 /** 21.8: every review, hidden ones included; admins hide unsuitable ones and reply. */
 export default async function AdminReviewsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
+  await requireRole(['admin'], '/admin/reviews');
   const { saved, error } = await searchParams;
   const reviews = await getRepo().listReviews({ includeHidden: true });
   const summary = summarize(reviews);

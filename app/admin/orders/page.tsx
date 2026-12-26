@@ -1,4 +1,5 @@
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatDateTime, formatTWD } from '@/lib/utils';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/orders/status';
 import { confirmTransfer } from '@/app/actions/admin';
@@ -20,6 +21,7 @@ const CONFIRM_RESULT: Record<string, { tone: 'success' | 'danger'; text: string 
 
 /** Spec 11.5: transfers are checked against the bank by staff, then confirmed here. */
 export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireRole(['admin'], '/admin/orders');
   const params = await searchParams;
   const confirm = typeof params.confirm === 'string' ? params.confirm : undefined;
   const result = confirm ? CONFIRM_RESULT[confirm] : undefined;

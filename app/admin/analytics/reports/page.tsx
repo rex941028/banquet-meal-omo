@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { requireRole } from '@/lib/auth/session';
 import { loadReport } from '@/lib/analytics/load';
 import { parseRange, pct, rangeQuery, RANGE_ERROR, tpeDay } from '@/lib/analytics/metrics';
 import { coPurchase, topPairs } from '@/lib/analytics/co-purchase';
@@ -34,6 +35,7 @@ function Block({ id, title, csv, q, children }: { id: string; title: string; csv
 
 /** 補充 US-13.1: revenue by product and category for a date range, net of returns and refunds; plus customers, inventory and operations. */
 export default async function AnalyticsReports({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireRole(['admin', 'viewer'], '/admin/analytics/reports');
   const sp = await searchParams;
   const parsed = parseRange(sp);
   if (!parsed.range) {

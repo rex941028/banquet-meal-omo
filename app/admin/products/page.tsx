@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatTWD } from '@/lib/utils';
 import { missingLabelFields } from '@/lib/products/label';
 import { Badge } from '@/components/ui/badge';
 
 export default async function AdminProductsPage() {
+  await requireRole(['admin'], '/admin/products');
   const products = await getRepo().listProducts({ includeInactive: true });
   return (
     <>

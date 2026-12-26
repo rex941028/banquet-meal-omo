@@ -1,4 +1,5 @@
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatDateTime } from '@/lib/utils';
 import { DELIVERY_STATUS_LABEL, NOTIFICATION_TEXT, RETRY_DELAYS_MIN } from '@/lib/notifications/delivery';
 import { retryNotificationDelivery } from '@/app/actions/notifications';
@@ -16,6 +17,7 @@ const RETRY_NOTE: Record<string, string> = {
 
 /** 4.1 (#44): the LINE copy of every notification, why it failed, and a retry button. */
 export default async function AdminNotificationsPage({ searchParams }: { searchParams: Promise<{ retry?: string; status?: string }> }) {
+  await requireRole(['admin'], '/admin/notifications');
   const { retry, status } = await searchParams;
   const filter = status === 'failed' || status === 'pending' || status === 'skipped' || status === 'sent' ? status : undefined;
   const rows = await getRepo().listNotificationDeliveries({ status: filter, limit: 200 });

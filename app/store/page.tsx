@@ -1,4 +1,5 @@
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import { formatDateTime } from '@/lib/utils';
 import { confirmPickup } from '@/app/actions/store';
@@ -12,6 +13,7 @@ type Search = { code?: string; result?: string; invalid?: string };
 
 /** US-6.2 / US-6.3: pickup redemption. Results fill the screen in colour + words + icon. */
 export default async function StorePickupPage({ searchParams }: { searchParams: Promise<Search> }) {
+  await requireRole(['staff', 'admin'], '/store');
   const { code, result, invalid } = await searchParams;
   const repo = getRepo();
   const storeId = resolveStoreLocationId();

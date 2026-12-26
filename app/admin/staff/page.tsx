@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getRepo } from '@/lib/data';
-import { getSession } from '@/lib/auth/session';
+import { requireRole } from '@/lib/auth/session';
 import { addStaff, changeStaffRole, setStaffDisabled } from '@/app/actions/staff';
 import { ROLE_LABEL, ROLE_SCOPE, STAFF_ROLES } from '@/lib/staff/rules';
 import { maskPhone } from '@/lib/utils';
@@ -21,8 +21,8 @@ const DONE: Record<string, string> = {
 
 /** 補充 US-14.4 (#138): staff accounts and roles; every change goes to the audit log. */
 export default async function StaffPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {
+  const me = await requireRole(['admin'], '/admin/staff');
   const { done, error } = await searchParams;
-  const me = await getSession();
   const staff = await getRepo().listStaff();
   return (
     <>
@@ -57,7 +57,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="font-bold">
                 {m.displayName || '（未填姓名）'}
-                {m.id === me?.id ? <span className="ml-2 text-sm font-normal text-muted">你自己</span> : null}
+                {m.id === me.id ? <span className="ml-2 text-sm font-normal text-muted">你自己</span> : null}
               </span>
               <span className="text-sm text-muted tabular-nums">{maskPhone(m.phone)}</span>
             </span>

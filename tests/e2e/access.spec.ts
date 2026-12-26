@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from './helpers';
+import { ADMIN_PHONE, signIn, signInTo, switchAccount } from './helpers';
 
 // US-8.2: back-office routes are role-gated.
 test('[1.2][AC-2] guests and customers cannot open the store or admin screens', async ({ page }) => {
@@ -11,6 +11,23 @@ test('[1.2][AC-2] guests and customers cannot open the store or admin screens', 
   await expect(page.getByText('這個頁面需要其他權限')).toBeVisible();
   await page.goto('/store');
   await expect(page).toHaveURL(/denied=1/);
+});
+
+test('[1.2][AC-2] the redirect a guest or customer gets carries no back-office data', async ({ page }) => {
+  // The browser only shows the login page, so look inside the redirect response itself.
+  const data = { '/admin/inventory': 'HXM-S01', '/admin/coupons': 'WELCOME100', '/admin/staff': '林經理' };
+  const body = async (path: string, headers: Record<string, string> = {}) => (await page.request.get(path, { maxRedirects: 0, headers })).text();
+  const expectNothing = async () => {
+    for (const [path, secret] of Object.entries(data)) {
+      expect(await body(path), path).not.toContain(secret);
+      expect(await body(path, { RSC: '1' }), `${path} (client navigation)`).not.toContain(secret);
+    }
+  };
+  await expectNothing();
+  await signInTo(page, '0911999001', '/account');
+  await expectNothing();
+  await switchAccount(page, ADMIN_PHONE, '/admin/inventory');
+  for (const [path, secret] of Object.entries(data)) expect(await body(path), path).toContain(secret);
 });
 
 test('[31.8][AC-2] admins cannot publish a product with an incomplete food label', async ({ page }) => {

@@ -1,4 +1,5 @@
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { ALERT_LEVEL_LABEL, EXPIRY_WARN_DAYS, sortAlerts } from '@/lib/inventory/alerts';
 import { setSafetyStock } from '@/app/actions/alerts';
@@ -12,6 +13,7 @@ const TONE = { out: 'danger', expired: 'danger', d7: 'warning', low: 'warning', 
 
 /** 30.3: low stock and expiring lots, most urgent first, with each product's safety stock. */
 export default async function AdminAlertsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
+  await requireRole(['admin'], '/admin/alerts');
   const { saved, error } = await searchParams;
   const repo = getRepo();
   const [alerts, log, safety] = await Promise.all([repo.listStockAlerts(), repo.listStockAlertLog(20), repo.listSafetyStock()]);

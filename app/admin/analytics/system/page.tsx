@@ -1,4 +1,5 @@
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { CONNECTORS, connectorState } from '@/lib/integrations/registry';
 import { LAYER_LABEL } from '@/lib/analytics/tables';
 import { siteUrl } from '@/lib/env';
@@ -25,6 +26,7 @@ const LAYERS: { layer: string; pages: string }[] = [
 
 /** 補充 US-13.8: live data-source board and connection points (Innovation-Design「資料流與系統狀態」). */
 export default async function AnalyticsSystem() {
+  await requireRole(['admin', 'viewer'], '/admin/analytics/system');
   const repo = getRepo();
   const started = Date.now();
   let stats: TableStat[] = [];

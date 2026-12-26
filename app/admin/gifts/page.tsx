@@ -1,4 +1,5 @@
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatDate, formatDateTime, formatTWD } from '@/lib/utils';
 import { GIFT_STATUS_LABEL } from '@/lib/gifts/rules';
 import { setGiftRequestStatus } from '@/app/actions/gifts';
@@ -9,6 +10,7 @@ const TONE = { pending: 'warning', confirmed: 'success', declined: 'neutral' } a
 
 /** US-07.3: gift box requests waiting for the venue, confirmed by phone. */
 export default async function AdminGiftsPage() {
+  await requireRole(['admin'], '/admin/gifts');
   const requests = await getRepo().listGiftRequests();
   return (
     <>

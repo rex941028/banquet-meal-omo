@@ -1,4 +1,5 @@
 import { getRepo } from '@/lib/data';
+import { requireRole } from '@/lib/auth/session';
 import { formatDateTime } from '@/lib/utils';
 import { recallLot } from '@/app/actions/recalls';
 import { Badge } from '@/components/ui/badge';
@@ -23,6 +24,7 @@ export default async function AdminRecallsPage({
 }: {
   searchParams: Promise<{ lot?: string; error?: string; done?: string; already?: string }>;
 }) {
+  await requireRole(['admin'], '/admin/recalls');
   const { lot = '', error, done, already } = await searchParams;
   const repo = getRepo();
   const query = lot.trim();

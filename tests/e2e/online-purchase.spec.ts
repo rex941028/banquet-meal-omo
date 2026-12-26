@@ -40,7 +40,7 @@ test('[31.2][AC-1] an unconfirmed order waits for the transfer', async ({ page }
 });
 
 test('[31.2][AC-3] a checkout the network sends twice is one order; checking out again is another', async ({ page }) => {
-  const dish = '年年有餘・清蒸鮮魚';
+  const dish = '酒家風華・魷魚螺肉蒜';
   const orders = async () => {
     await page.goto('/account');
     return page.locator('a[href^="/account/orders/"]').evaluateAll((links) => [...new Set(links.map((a) => (a as HTMLAnchorElement).pathname))]);

@@ -23,6 +23,37 @@ describe('demo data driver mirrors the database functions', () => {
     expect(second).toMatchObject({ ok: false, code: 'OUT_OF_STOCK', remaining: 0 });
   });
 
+  it('[31.2][AC-3] places one order when the same checkout is sent twice', async () => {
+    const before = (await memoryRepo.getMember(shopper.id))!.points;
+    const input = order({ lines: [{ slug: 'ec-sp-004', qty: 1 }], usePoints: true, requestKey: 'checkout-171-a' });
+    const [first, again] = await Promise.all([memoryRepo.placeOrder(input), memoryRepo.placeOrder(input)]);
+    if (!first.ok || !again.ok) throw new Error('both should answer with the order');
+    // A late resend arrives after the cart was emptied.
+    const late = await memoryRepo.placeOrder({ ...input, lines: [] });
+    expect(first.order.pointsUsed).toBeGreaterThan(0);
+    expect([again.order.id, late.ok && late.order.id]).toEqual([first.order.id, first.order.id]);
+    expect(await memoryRepo.listMemberOrders(shopper.id)).toHaveLength(1);
+    expect((await memoryRepo.getProduct('ec-sp-004'))?.available).toBe(19);
+    expect((await memoryRepo.getMember(shopper.id))!.points).toBe(before - first.order.pointsUsed);
+  });
+
+  it('[31.2][AC-3] lets a checkout that failed be corrected and sent again', async () => {
+    const short = await memoryRepo.placeOrder(order({ lines: [{ slug: 'ec-sp-004', qty: 21 }], requestKey: 'checkout-171-b' }));
+    expect(short).toMatchObject({ ok: false, code: 'OUT_OF_STOCK' });
+    const fixed = await memoryRepo.placeOrder(order({ lines: [{ slug: 'ec-sp-004', qty: 2 }], requestKey: 'checkout-171-b' }));
+    expect(fixed.ok && fixed.order.items).toMatchObject([{ qty: 2 }]);
+  });
+
+  it('[31.2][AC-3] treats a new checkout, or another member, as a new order', async () => {
+    const lines = [{ slug: 'ec-sp-004', qty: 1 }];
+    const first = await memoryRepo.placeOrder(order({ lines, requestKey: 'checkout-171-a' }));
+    const next = await memoryRepo.placeOrder(order({ lines, requestKey: 'checkout-171-c' }));
+    const other = await memoryRepo.placeOrder(order({ lines, requestKey: 'checkout-171-a', memberId: staff.id }));
+    if (!first.ok || !next.ok || !other.ok) throw new Error('all three should be placed');
+    expect(new Set([first.order.id, next.order.id, other.order.id]).size).toBe(3);
+    expect(other.order.memberId).toBe(staff.id);
+  });
+
   it('[31.2][AC-1] sells only store stock, paid by transfer, with no shipping fee', async () => {
     expect((await memoryRepo.getProduct('ec-sp-004'))?.available).toBe(20);
     const res = await memoryRepo.placeOrder(order({ lines: [{ slug: 'ec-sp-004', qty: 1 }] }));

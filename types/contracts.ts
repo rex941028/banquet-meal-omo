@@ -22,6 +22,8 @@ export interface CreateOrderInput {
   addons?: CartLine[];
   /** Spec 11.10: defaults to the member carrier when omitted. */
   invoice?: InvoiceInput;
+  /** Spec 31.2 AC-3: made when the checkout page opens; a resubmission returns the same order. Omitted = always a new order. */
+  requestKey?: string;
 }
 
 export type CreateOrderErrorCode =

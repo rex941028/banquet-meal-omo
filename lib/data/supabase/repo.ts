@@ -1,4 +1,5 @@
 import 'server-only';
+import { randomUUID } from 'node:crypto';
 import { nextTier, tierRule, type MemberTier } from '@/lib/members/tiers';
 import type { ReferralError } from '@/lib/members/referral';
 import { STAFF_ERRORS } from '@/lib/staff/rules';
@@ -415,7 +416,8 @@ export const supabaseRepo: Repo = {
   async placeOrder(input): Promise<CreateOrderResult> {
     const sb = await createServerSupabase();
     const res = must(
-      await sb.rpc('place_order', {
+      await sb.rpc('place_order_once', {
+        p_request_key: input.requestKey ?? randomUUID(),
         p_lines: input.lines,
         p_use_points: input.usePoints,
         p_options: {

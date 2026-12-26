@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Metadata } from 'next';
 import { getRepo } from '@/lib/data';
 import { getSession } from '@/lib/auth/session';
@@ -79,7 +80,7 @@ export default async function CheckoutPage() {
           {hasOther ? <li>常溫禮盒與小物享 7 天鑑賞期；退貨或逾期未取時，會在 {REFUND_DAYS} 天內退款到你的轉帳帳戶。</li> : null}
         </ul>
       </Card>
-      <CheckoutForm lines={lines} signedIn={Boolean(member)} points={member?.points ?? 0} multiplierPct={tier?.multiplierPct ?? 100} slots={slotOptions} coupons={coupons.filter((c) => c.status === 'available')} promotion={promo.applied}
+      <CheckoutForm requestKey={randomUUID()} lines={lines} signedIn={Boolean(member)} points={member?.points ?? 0} multiplierPct={tier?.multiplierPct ?? 100} slots={slotOptions} coupons={coupons.filter((c) => c.status === 'available')} promotion={promo.applied}
         giftShort={promo.giftShort}
         addons={offers.map((o) => ({ ...o, available: Math.max((products.find((p) => p.id === o.productId)?.available ?? 0) - (cart.find((l) => l.slug === o.slug)?.qty ?? 0), 0) }))}
       />

@@ -35,6 +35,7 @@ export interface CheckoutLine {
  * as the server; the server recomputes everything when the order is placed.
  */
 export function CheckoutForm({
+  requestKey,
   lines,
   signedIn,
   points,
@@ -45,6 +46,8 @@ export function CheckoutForm({
   giftShort = null,
   addons = [],
 }: {
+  /** Spec 31.2 AC-3: identifies this checkout, so sending it twice places one order. */
+  requestKey: string;
   lines: CheckoutLine[];
   signedIn: boolean;
   points: number;
@@ -59,6 +62,8 @@ export function CheckoutForm({
   addons?: (AddonOffer & { available: number })[];
 }) {
   const [state, action] = useActionState<CheckoutState, FormData>(createOrder, null);
+  // Kept while the form is open: signing in refreshes the page data, which brings a new key.
+  const [checkoutKey] = useState(requestKey);
   const [usePoints, setUsePoints] = useState(true);
   // The preview uses page-load time; the server checks the period again when the order is placed.
   const [now] = useState(() => new Date());
@@ -100,6 +105,7 @@ export function CheckoutForm({
 
   return (
     <form action={action} className="flex flex-1 flex-col gap-4">
+      <input type="hidden" name="requestKey" value={checkoutKey} />
       <Card>
         <CardTitle>2. 取貨門市</CardTitle>
         <div>

@@ -24,6 +24,47 @@ test('[22.5][AC-2] the chat button stays out of the checkout flow', async ({ pag
   await expect(page.getByRole('button', { name: '開啟小約客服' })).toHaveCount(0);
 });
 
+test('[22.5][AC-3] a dropped connection is explained and the next question still works', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '開啟小約客服' }).click();
+  const chat = page.getByRole('dialog', { name: '小約客服' });
+  await page.route('**/api/chat', (route) => route.abort());
+  await chat.getByLabel('輸入問題').fill('可以宅配嗎');
+  await chat.getByRole('button', { name: '送出' }).click();
+  await expect(chat.getByText('網路好像斷了')).toBeVisible();
+  await page.unroute('**/api/chat');
+  await chat.getByLabel('輸入問題').fill('可以宅配嗎');
+  await chat.getByRole('button', { name: '送出' }).click();
+  await expect(chat.getByText('不提供宅配')).toBeVisible();
+});
+
+test('[22.5][AC-4] a blank question is not sent', async ({ page }) => {
+  let sent = 0;
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/chat')) sent += 1;
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '開啟小約客服' }).click();
+  const chat = page.getByRole('dialog', { name: '小約客服' });
+  const before = await chat.getByRole('listitem').count();
+  await chat.getByLabel('輸入問題').fill('   ');
+  await chat.getByLabel('輸入問題').press('Enter');
+  // A real question afterwards proves the blank one added neither a request nor a bubble.
+  await chat.getByLabel('輸入問題').fill('可以宅配嗎');
+  await chat.getByLabel('輸入問題').press('Enter');
+  await expect(chat.getByText('不提供宅配')).toBeVisible();
+  expect(sent).toBe(1);
+  expect(await chat.getByRole('listitem').count()).toBe(before + 2);
+});
+
+test('[22.10][AC-4] guests and customers cannot open the support log', async ({ page }) => {
+  await page.goto('/admin/chat');
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await switchAccount(page, '0912345678', '/admin/chat');
+  await expect(page).toHaveURL(/denied=1/);
+  await expect(page.getByRole('heading', { name: 'AI 客服紀錄' })).toHaveCount(0);
+});
+
 test('[22.10][AC-3] staff see the handoff in the AI support log and close it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: '開啟小約客服' }).click();

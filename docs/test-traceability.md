@@ -152,9 +152,12 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[22.3][AC-1]` `[22.3][AC-2]` `[22.3][AC-3]` 要求真人顯示 LINE 與營業時間；退款、損壞、客訴、大量訂購、議價直接轉真人；連續答不出來轉真人並標記待跟進，不重複罐頭回覆；只有門市能結案 | #59 | `tests/unit/chat.test.ts`、`supabase/tests/database/chat.test.sql` |
 | `[22.3][AC-1]` 轉真人的 LINE 連結只開站內示意畫面 `/line-demo`，喜宴好味有自己的 LINE 官方帳號前不連到任何真的帳號（12-23 決定） | — | `tests/unit/chat.test.ts`、`tests/e2e/chat.spec.ts`、`tests/e2e/legal-pages.spec.ts` |
 | `[22.5][AC-1]` `[22.5][AC-2]` 小約浮動按鈕與對話框、結帳流程不顯示 | Epic 22 | `tests/e2e/chat.spec.ts` |
+| `[22.5][AC-3]` `[22.5][AC-4]` 斷線時說明原因、恢復後可繼續問；空白問題不送出 | Epic 22 | `tests/e2e/chat.spec.ts` |
 | `[22.6][AC-1]` 未登入查訂單、點數、轉帳截圖時引導登入 | Epic 22 | `tests/unit/chat.test.ts` |
 | `[22.8][AC-1]` `[22.8][AC-2]` `[22.8][AC-3]` 讀出人數與預算、配湯品主菜主食、超出預算時說明 | Epic 22 | `tests/unit/chat.test.ts` |
+| `[22.8][AC-4]` 不推薦售完的菜；沒說預算時請顧客補充 | Epic 22 | `tests/unit/chat.test.ts` |
 | `[22.10][AC-1]` `[22.10][AC-2]` `[22.10][AC-3]` 客服統計、紀錄遮罩個資、門市結案待跟進一次 | Epic 22 | `tests/unit/chat.test.ts`、`supabase/tests/database/chat.test.sql`、`tests/e2e/chat.spec.ts` |
+| `[22.10][AC-4]` 訪客與一般會員不能看客服紀錄 | Epic 22 | `tests/e2e/chat.spec.ts` |
 | `[22.12][AC-1]` 轉真人一定附 LINE 官方帳號連結 | Epic 22 | `tests/unit/chat.test.ts` |
 | `[22.13][AC-1]` 展示模式帶兩週小約示範對話，每次啟動相同 | #149 | `tests/unit/mcp.test.ts` |
 | `[22.13][AC-2]` `[22.13][AC-3]` MCP 六個工具唯讀、呼叫後資料不變、不回電話與姓名 | #149 | `tests/unit/mcp.test.ts` |
@@ -173,8 +176,14 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[補充][US-13.1][AC-3]` 扣除退貨份數與金額、逾期常溫品退款、已退款訂單；非管理者不能看報表或下載 CSV | US-13.1 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.3][AC-1]`～`[AC-4]` 新客與回購、即期與滯銷、取貨／逾期／退貨率與點數、常一起買 | #98 | `tests/unit/analytics.test.ts` |
 | `[補充][US-13.4][AC-1]` `[AC-2]` 今日總覽警示依急迫排序、只列有數量的、無事項時空狀態；效期與低庫存件數與 30.3 警示頁一致；後台首頁導向總覽 | US-13.4 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
+| `[補充][US-13.4][AC-3]` 已過期還沒處理的轉帳、取貨與退款仍列為急；已退款的不列 | #99 | `tests/unit/analytics.test.ts` |
+| `[補充][US-13.4][AC-4]` 訪客導向登入，門市人員不能看總覽 | #99 | `tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.5][AC-1]` 經營指標都有目標、樣本數、來源表；樣本不足不判斷 | US-13.5 | `tests/unit/analytics.test.ts` |
+| `[補充][US-13.5][AC-2]` `[AC-3]` 期間沒有訂單時顯示 0、不判斷；滿 5 筆才判斷，剛好等於目標算達標 | #100 | `tests/unit/analytics.test.ts` |
+| `[補充][US-13.5][AC-4]` 網址的期間亂填時改看近 30 天 | #100 | `tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.6][AC-1]` `[AC-2]` 營運模擬三情境與損益兩平；不合理輸入夾在範圍內 | US-13.6 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
+| `[補充][US-13.6][AC-3]` 沒有訂單時虧損等於固定成本，每個數字仍正常顯示 | #101 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
+| `[補充][US-13.6][AC-4]` 套用情境倍率後仍夾在合理範圍內 | #101 | `tests/unit/analytics.test.ts` |
 | `[補充][US-13.7][AC-1]`～`[AC-3]` 沒有 Gemini 金鑰用規則；只送彙總數字；AI 失敗時退回規則 | US-13.7 | `tests/unit/analytics.test.ts` |
 | `[補充][US-13.8][AC-1]`～`[AC-3]` 外部串接狀態只看變數是否設定；統計 API 需正確 Bearer token；展示模式讀得到每張表 | US-13.8 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[US-11.1][AC-1]` 三個政策頁有完整條文、最後更新日期、互相連結；登入頁說明手機號碼用途 | #80 | `tests/unit/policies.test.ts`、`tests/e2e/legal-pages.spec.ts` |

@@ -6,7 +6,7 @@ import { computeReport, netOrder, parseDays, parseRange, periodOf, rangeOf, tpeD
 import { coPurchase, topPairs } from '@/lib/analytics/co-purchase';
 import { reportToCsv, parseSection } from '@/lib/analytics/csv';
 import { todayAlerts } from '@/lib/analytics/today';
-import { kpiCards, MIN_SAMPLE } from '@/lib/analytics/kpis';
+import { KPI_TARGETS, kpiCards, MIN_SAMPLE } from '@/lib/analytics/kpis';
 import { DEFAULT_INPUT, sanitize, scenarioInput, simulate, baseFromActuals } from '@/lib/analytics/simulate';
 import { ruleInsights, promptFacts } from '@/lib/analytics/insights';
 import { aiSummary, buildPrompt, parseBullets } from '@/lib/analytics/ai-summary';
@@ -285,6 +285,26 @@ describe('補充 US-13.4 today overview', () => {
   it('[補充][US-13.4][AC-2] has nothing to show when there is nothing to do', () => {
     expect(todayAlerts(source({ products: [] }), NOW)).toEqual([]);
   });
+
+  it('[補充][US-13.4][AC-3] keeps work that is already past its deadline on the list as urgent', () => {
+    const lateRefund = { id: 'r1', orderId: 'o', orderNumber: 'N', source: 'return', returnId: null, amount: 640, dueAt: '2026-12-10T00:00:00Z', refundedAt: null, refundedBy: null, createdAt: '2026-11-25T00:00:00Z' } as Refund;
+    const alerts = todayAlerts(
+      source({
+        orders: [
+          // The hold ran out an hour ago and the pickup date was yesterday, but the scheduled jobs have not run yet.
+          order({ day: '2026-12-18', lines: [['p1', 1]], status: 'pending_payment', expiresAt: '2026-12-19T03:00:00Z' }),
+          order({ day: '2026-12-12', lines: [['p1', 1]], status: 'ready_for_pickup', pickupDueAt: '2026-12-18T15:59:00Z' }),
+        ],
+        refunds: [lateRefund, { ...lateRefund, id: 'r2', refundedAt: '2026-12-09T00:00:00Z' }],
+      }),
+      NOW,
+    );
+    expect(alerts.map((a) => [a.key, a.tone, a.count])).toEqual([
+      ['pending', 'danger', 1],
+      ['due', 'danger', 1],
+      ['refunds', 'danger', 1],
+    ]);
+  });
 });
 
 describe('補充 US-13.5 business indicators', () => {
@@ -298,6 +318,23 @@ describe('補充 US-13.5 business indicators', () => {
     const judged = kpiCards(computeReport(source({ orders: many }), 7, NOW));
     expect(judged.find((c) => c.key === 'overdue')).toMatchObject({ ok: false, display: '100%' });
     expect(judged.find((c) => c.key === 'aov')).toMatchObject({ ok: true });
+  });
+
+  it('[補充][US-13.5][AC-2] shows zeros and judges nothing when the period has no orders', () => {
+    const cards = kpiCards(computeReport(source(), 7, NOW));
+    expect(cards.every((c) => c.ok === null && c.n === 0)).toBe(true);
+    expect(cards.find((c) => c.key === 'revenue')).toMatchObject({ display: 'NT$ 0', target: '和前一期比較' });
+    expect(cards.find((c) => c.key === 'pickup')).toMatchObject({ display: '0%' });
+    expect(cards.map((c) => c.display).join()).not.toMatch(/NaN|Infinity/);
+  });
+
+  it('[補充][US-13.5][AC-3] starts judging at exactly five orders, and meeting the target exactly counts as reached', () => {
+    const cardsFor = (n: number) => {
+      const orders = Array.from({ length: n }, () => order({ day: '2026-12-18', lines: [['p1', 1]], total: KPI_TARGETS.aov }));
+      return kpiCards(computeReport(source({ orders }), 7, NOW));
+    };
+    expect(cardsFor(4).find((c) => c.key === 'aov')).toMatchObject({ value: 1200, n: 4, ok: null });
+    expect(cardsFor(5).find((c) => c.key === 'aov')).toMatchObject({ value: 1200, n: 5, ok: true });
   });
 });
 
@@ -321,6 +358,19 @@ describe('補充 US-13.6 operations simulation', () => {
     expect(simulate({ ...DEFAULT_INPUT, costRate: 1 }).breakEvenDaily).toBeNull();
     expect(baseFromActuals({ orders: 3, days: 30, aov: 999, overdueRate: 0 })).toEqual(DEFAULT_INPUT);
     expect(baseFromActuals({ orders: 300, days: 30, aov: 1500, overdueRate: 0.02 })).toMatchObject({ dailyOrders: 10, aov: 1500, overdueRate: 0.02 });
+  });
+
+  it('[補充][US-13.6][AC-3] with no orders the loss equals the fixed cost and every figure is still a number', () => {
+    const out = simulate({ ...DEFAULT_INPUT, dailyOrders: 0 });
+    expect(out).toMatchObject({ revenue: 0, grossProfit: 0, net: -DEFAULT_INPUT.fixedMonthly, margin: 0 });
+    expect(out.breakEvenDaily).toBeGreaterThan(0);
+    expect(Object.values(out).every((v) => Number.isFinite(v))).toBe(true);
+  });
+
+  it('[補充][US-13.6][AC-4] keeps the scenario multipliers inside the limits too', () => {
+    const edge = { ...DEFAULT_INPUT, dailyOrders: 1000, aov: 100_000, overdueRate: 0.9 };
+    expect(scenarioInput(edge, 'high')).toMatchObject({ dailyOrders: 1000, aov: 100_000 });
+    expect(scenarioInput(edge, 'low')).toMatchObject({ dailyOrders: 750, aov: 95_000, overdueRate: 1 });
   });
 });
 

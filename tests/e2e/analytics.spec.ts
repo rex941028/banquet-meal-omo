@@ -38,12 +38,37 @@ test('[補充][US-13.4][AC-1] the back office opens on today’s overview with l
   await expect(page.getByRole('link', { name: /數據分析/ }).first()).toBeVisible();
 });
 
+test('[補充][US-13.4][AC-4] guests are sent to sign in and store staff cannot open the overview', async ({ page }) => {
+  await page.goto('/admin/analytics');
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await expect(page.getByRole('heading', { name: '今天要處理' })).toHaveCount(0);
+  await switchAccount(page, '0922000111', '/admin/analytics');
+  await expect(page).toHaveURL(/denied=1/);
+  await expect(page.getByRole('heading', { name: '今天要處理' })).toHaveCount(0);
+});
+
+test('[補充][US-13.5][AC-4] an unknown period in the address falls back to the last 30 days', async ({ page }) => {
+  await switchAccount(page, ADMIN_PHONE, '/admin/analytics/kpi?days=abc');
+  const period = page.getByRole('group', { name: '統計期間' });
+  await expect(period.getByRole('link', { name: '近 30 天' })).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByRole('heading', { name: '品質指標' })).toBeVisible();
+});
+
 test('[補充][US-13.6][AC-1] the simulator recalculates when a parameter moves', async ({ page }) => {
   await switchAccount(page, ADMIN_PHONE, '/admin/analytics/simulate');
   const revenue = page.locator('dt', { hasText: '每月營收' }).locator('+ dd');
   const before = await revenue.textContent();
   await page.getByRole('tab', { name: '樂觀' }).click();
   await expect(revenue).not.toHaveText(before!);
+});
+
+test('[補充][US-13.6][AC-3] with no orders the simulator shows the fixed cost as a loss', async ({ page }) => {
+  await switchAccount(page, ADMIN_PHONE, '/admin/analytics/simulate');
+  await page.getByRole('slider', { name: /每日訂單/ }).fill('0');
+  const figure = (label: string) => page.locator('dt').getByText(label, { exact: true }).locator('xpath=../dd');
+  await expect(figure('每月營收')).toHaveText('NT$ 0');
+  await expect(figure('淨利')).toHaveText('−NT$ 120,000');
+  await expect(figure('淨利率')).toHaveText('0%');
 });
 
 test('[補充][US-13.8][AC-2] the statistics API refuses requests without the token', async ({ request }) => {

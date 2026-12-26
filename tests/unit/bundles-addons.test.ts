@@ -84,6 +84,17 @@ describe('demo data driver mirrors place_order for bundles and add-ons', () => {
     });
   });
 
+  it('[補充][US-12.2][AC-3] the same add-on on several lines shares one limit', async () => {
+    const res = await memoryRepo.placeOrder({
+      memberId: customer.id,
+      lines: [{ slug: 'ec-mt-002', qty: 1 }],
+      addons: [{ slug: 'ec-rc-001', qty: 3 }, { slug: 'ec-rc-003', qty: 1 }, { slug: 'ec-rc-001', qty: -1 }, { slug: 'ec-rc-001', qty: 1 }],
+      usePoints: false,
+    });
+    expect(res.ok && res.order).toMatchObject({ subtotal: 480 + 4 * 420 + 360, addonDiscount: 242 + 111, total: 480 + 4 * 420 + 360 - 353 });
+    expect(res.ok && res.order.items.filter((i) => i.name.includes('迷你粽'))).toMatchObject([{ qty: 4, addonQty: 2 }]);
+  });
+
   it('[補充][US-12.2][AC-3] only admins set add-on offers, below the normal price', async () => {
     const offer = { slug: 'ec-mt-003', addonPrice: 400, maxQty: 1, isActive: true };
     await expect(memoryRepo.saveAddonOffer({ ...offer, staffId: staff.id })).rejects.toThrow('forbidden');

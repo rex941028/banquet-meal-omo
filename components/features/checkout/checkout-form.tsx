@@ -13,12 +13,13 @@ import { SubmitButton } from '@/components/common/submit-button';
 import { StickyActionBar } from '@/components/common/sticky-action-bar';
 import { InvoiceFields } from './invoice-fields';
 import { SlotPicker, type SlotOption } from './slot-picker';
-import type { AddonOffer, MemberCoupon, Promotion } from '@/types/domain';
+import type { AddonOffer, BundleItem, MemberCoupon, Promotion } from '@/types/domain';
 import { ADDON_RULES, addonSplit, hasMainProduct } from '@/lib/bundles/rules';
-import type { PromotionPick } from '@/lib/promotions/rules';
+import { cartPromotion, type GiftProduct } from '@/lib/promotions/cart';
 import { COUPON_BLOCK_LABEL, couponBlock, couponDiscountFor, describeCouponTerms, describeCouponValue } from '@/lib/coupons/rules';
 
 export interface CheckoutLine {
+  id: string;
   slug: string;
   name: string;
   qty: number;
@@ -27,6 +28,8 @@ export interface CheckoutLine {
   available: number;
   /** For coupons limited to a category (21.15). */
   category: string;
+  /** US-12.2: set for a bundle. */
+  bundleItems?: BundleItem[];
 }
 
 /**
@@ -42,8 +45,9 @@ export function CheckoutForm({
   multiplierPct = 100,
   slots,
   coupons,
-  promotion = null,
-  giftShort = null,
+  promotions,
+  gifts,
+  openedAt,
   addons = [],
 }: {
   /** Spec 31.2 AC-3: identifies this checkout, so sending it twice places one order. */
@@ -55,9 +59,11 @@ export function CheckoutForm({
   multiplierPct?: number;
   slots: SlotOption[];
   coupons: MemberCoupon[];
-  /** Spec 6.3: the automatic promotion, worked out on the server with the same rules as place_order. */
-  promotion?: PromotionPick | null;
-  giftShort?: Promotion | null;
+  /** Spec 6.3: the running promotions and the products they give away. */
+  promotions: Promotion[];
+  gifts: GiftProduct[];
+  /** Server time when the page was made. */
+  openedAt: string;
   /** US-12.2: add-on offers with what is left after the cart. */
   addons?: (AddonOffer & { available: number })[];
 }) {
@@ -66,7 +72,7 @@ export function CheckoutForm({
   const [checkoutKey] = useState(requestKey);
   const [usePoints, setUsePoints] = useState(true);
   // The preview uses page-load time; the server checks the period again when the order is placed.
-  const [now] = useState(() => new Date());
+  const [now] = useState(() => new Date(openedAt));
   const couponLines = useMemo(() => lines.map((l) => ({ unitPrice: l.unitPrice, qty: l.qty, category: l.category })), [lines]);
   const couponChoices = useMemo(
     () => coupons.map((mc) => ({ mc, block: couponBlock(mc, couponLines, now), discount: couponDiscountFor(mc, couponLines, now) })),
@@ -88,6 +94,18 @@ export function CheckoutForm({
         .filter((x) => x.qty > 0)
         .map(({ a, qty }) => ({ a, qty, ...addonSplit(qty, a, a.price) })),
     [addons, addonQty, canAddOn],
+  );
+  // Same rules as place_order. Worked out here because an add-on can use up the gift (6.3 AC-3).
+  const { applied: promotion, giftShort } = useMemo(
+    () =>
+      cartPromotion(
+        promotions,
+        lines.map((l) => ({ product: { id: l.id, price: l.unitPrice, category: l.category, bundleItems: l.bundleItems }, qty: l.qty })),
+        gifts,
+        now,
+        addonLines.map((x) => ({ productId: x.a.productId, qty: x.qty })),
+      ),
+    [promotions, lines, gifts, now, addonLines],
   );
   const quote = useMemo(
     () =>

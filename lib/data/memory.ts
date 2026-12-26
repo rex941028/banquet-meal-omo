@@ -62,7 +62,7 @@ import { consumeFifo, creditExpiry, creditsToRemind, dueCredits, refundExpiry, t
 import { checkInvoice } from '@/lib/orders/invoice';
 import { checkTraceDocument, normalizeLot, taipeiToday, type TraceDocType } from '@/lib/trace/rules';
 import { bestPromotion, type PromoLine } from '@/lib/promotions/rules';
-import { addonSplit, bundleAvailable } from '@/lib/bundles/rules';
+import { addonSplit, bundleAvailable, mergeAddonLines } from '@/lib/bundles/rules';
 import { campaignState, preorderPrice, remaining as preorderLeft, validPickupDate } from '@/lib/preorders/rules';
 import { DEFAULT_SAFETY_STOCK, daysUntil, lotExpired, lotLevel, stockLevel, type StockAlert } from '@/lib/inventory/alerts';
 import { afterFailure, CLAIM_LEASE_MIN, NOT_LINKED } from '@/lib/notifications/delivery';
@@ -435,10 +435,10 @@ function orderItems(s: Store, priced: { product: Product; qty: number }[], addon
   return items;
 }
 
-/** Mirrors _best_promotion with the gift stock left after this cart. */
-function promotionFor(s: Store, lines: PromoLine[], locationId: string, now: Date) {
+/** Mirrors _best_promotion with the gift stock left after everything the order takes (`need`). */
+function promotionFor(s: Store, lines: PromoLine[], need: Map<string, number>, locationId: string, now: Date) {
   return bestPromotion(s.promotions, lines, now, {
-    stock: (productId) => availableAt(s, productId, locationId) - lines.filter((l) => l.productId === productId).reduce((n, l) => n + l.qty, 0),
+    stock: (productId) => availableAt(s, productId, locationId) - (need.get(productId) ?? 0),
     price: (productId) => s.products.find((p) => p.id === productId)?.price ?? 0,
     name: (productId) => s.products.find((p) => p.id === productId)?.name ?? '',
   });
@@ -996,7 +996,7 @@ export const memoryRepo: Repo = {
 
     // US-12.2: add-ons at the add-on price up to the limit; they need a main product.
     const addons: { product: Product; qty: number; addonUnits: number; saving: number }[] = [];
-    for (const line of (input.addons ?? []).filter((l) => l.qty > 0)) {
+    for (const line of mergeAddonLines(input.addons ?? [])) {
       const product = s.products.find((p) => p.slug === line.slug);
       const offer = product ? s.addons.find((a) => a.productId === product.id && a.isActive) : undefined;
       if (!product || !offer || !product.isActive || product.status !== 'ready') {
@@ -1016,8 +1016,7 @@ export const memoryRepo: Repo = {
 
     // Spec 6.3: the promotion worth most, applied before the coupon; a gift only while its stock lasts.
     const promoLines: PromoLine[] = priced.map((p) => ({ productId: p.product.id, unitPrice: p.product.price, qty: p.qty, category: p.product.category }));
-    const promoPick = promotionFor(s, promoLines, locationId, new Date()).applied;
-    const promo = promoPick?.gift && availableAt(s, promoPick.gift.productId, locationId) - (need.get(promoPick.gift.productId) ?? 0) < promoPick.gift.qty ? null : promoPick;
+    const promo = promotionFor(s, promoLines, need, locationId, new Date()).applied;
 
     let discount = 0;
     if (memberCoupon) {

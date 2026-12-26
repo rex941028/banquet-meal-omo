@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { memoryRepo, resetMemoryStore } from '@/lib/data/memory';
 import { DEMO_MEMBERS } from '@/lib/data/seed';
 import { computeQuote } from '@/lib/orders/pricing';
+import { cartPromotion } from '@/lib/promotions/cart';
 import { bestPromotion, describeHint, describePromotion, nextPromotionHint, type PromoLine } from '@/lib/promotions/rules';
 import type { Promotion } from '@/types/domain';
 
@@ -94,6 +95,48 @@ describe('promotion rules (6.3)', () => {
     expect(describePromotion(promo({ threshold: 6000, value: 300 }))).toBe('全館滿 NT$6,000 折 NT$300');
     expect(describePromotion(promo({ kind: 'qty_off', threshold: 2, value: 150, category: '火鍋' }))).toBe('火鍋類任選 2 件折 NT$150');
     expect(describePromotion({ ...promo({ kind: 'spend_gift', threshold: 8000 }), giftName: '綠豆椪禮盒' })).toBe('全館滿 NT$8,000 送綠豆椪禮盒');
+  });
+});
+
+describe('the cart itself can use up the gift (6.3 AC-3)', () => {
+  const offers = [promo({ id: 'gift', kind: 'spend_gift', value: 0, giftProductId: 'dish' }), promo({ id: 'off', value: 50 })];
+  const stock = [{ id: 'dish', name: '綠豆椪禮盒', price: 520, available: 3 }];
+  const set = { id: 'set', price: 1000, category: '組合', bundleItems: [{ productId: 'dish', slug: 'dish', name: '綠豆椪禮盒', qty: 1 }] };
+  const roast = { id: 'roast', price: 1000, category: '主菜' };
+  const dish = { id: 'dish', price: 520, category: '烘焙' };
+
+  it('[6.3][AC-3] counts what is inside a bundle', () => {
+    expect(cartPromotion(offers, [{ product: set, qty: 2 }], stock, now)).toMatchObject({ applied: { promotion: { id: 'gift' } }, giftShort: null });
+    expect(cartPromotion(offers, [{ product: set, qty: 3 }], stock, now)).toMatchObject({ applied: { promotion: { id: 'off' } }, giftShort: { id: 'gift' } });
+    expect(cartPromotion(offers, [{ product: set, qty: 1 }, { product: dish, qty: 2 }], stock, now)).toMatchObject({ applied: { promotion: { id: 'off' } } });
+  });
+
+  it('[6.3][AC-3] counts the add-ons picked at checkout', () => {
+    const cart = [{ product: roast, qty: 1 }];
+    expect(cartPromotion(offers, cart, stock, now, [{ productId: 'dish', qty: 2 }]).applied?.promotion.id).toBe('gift');
+    expect(cartPromotion(offers, cart, stock, now, [{ productId: 'dish', qty: 3 }])).toMatchObject({ applied: { promotion: { id: 'off' } }, giftShort: { id: 'gift' } });
+  });
+
+  // [cart, add-ons, the gift]: each leaves fewer than the 10 portions the gift needs.
+  it.each([
+    ['a bundle', [{ slug: 'ec-set-001', qty: 26 }], [], 'ec-mt-001'],
+    ['add-ons', [{ slug: 'ec-sp-003', qty: 1 }], [{ slug: 'ec-rc-001', qty: 51 }], 'ec-rc-001'],
+  ])('[6.3][AC-3] the order gets the promotion the checkout page showed when the gift goes to %s', async (_name, lines, addons, giftSlug) => {
+    const running = { value: 0, giftSlug: null, giftQty: 1, category: null, startsAt: new Date(Date.now() - 1000).toISOString(), endsAt: '2099-01-01T00:00:00Z', staffId: admin.id };
+    await memoryRepo.savePromotion({ ...running, title: '送 10 份', kind: 'spend_gift', threshold: 1000, giftSlug, giftQty: 10 });
+    await memoryRepo.savePromotion({ ...running, title: '折 900', kind: 'spend_off', threshold: 1000, value: 900 });
+    const products = await memoryRepo.listProducts();
+    const find = (slug: string) => products.find((p) => p.slug === slug)!;
+    const shown = cartPromotion(
+      await memoryRepo.listPromotions(),
+      lines.map((l) => ({ product: find(l.slug), qty: l.qty })),
+      products,
+      new Date(),
+      addons.map((l) => ({ productId: find(l.slug).id, qty: l.qty })),
+    );
+    expect(shown).toMatchObject({ applied: { promotion: { title: '折 900' } }, giftShort: { title: '送 10 份' } });
+    const res = await memoryRepo.placeOrder({ memberId: customer.id, lines, addons, usePoints: false });
+    expect(res.ok && res.order).toMatchObject({ promotionTitle: '折 900', promotionDiscount: 900, gifts: [] });
   });
 });
 

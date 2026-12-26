@@ -231,6 +231,22 @@ const tests = {
     }
   },
 
+  '[6.3][AC-3] the last gift goes to one of two orders placed at once': async () => {
+    await sql(`
+      update public.inventory_lots set qty = 1 where id = '${FIRST.lot}';
+      insert into public.promotions (id, title, kind, threshold, gift_product_id, ends_at)
+        values ('${id}', 'Race gift', 'spend_gift', 1, '${FIRST.id}', now() + interval '1 day');`);
+    try {
+      const [a, b] = await race({ member: SHOPPER, call: buy([GATE]) }, { member: OTHER, call: buy([LAST]) });
+      assert.deepEqual([a.ok, b.ok], [true, true]);
+      assert.equal(await sql(`select string_agg(order_id::text, ',') from public.order_gifts where product_id = '${FIRST.id}';`), a.order_id);
+      assert.equal(await sql(`select sum(qty) from public.stock_reservations where lot_id = '${FIRST.lot}';`), '1');
+    } finally {
+      await cleanOrders();
+      await sql(`delete from public.promotions where id = '${id}'; update public.inventory_lots set qty = 50 where id = '${FIRST.lot}';`);
+    }
+  },
+
   '[31.3][AC-3] a pickup and a new order for the same dishes do not deadlock': async () => {
     const { order_id: orderId } = JSON.parse(await sql(`${as(SHOPPER)}${buy([FIRST, GATE, LAST])};\ncommit;`));
     await confirm(orderId);

@@ -1,7 +1,7 @@
 // Automatic cart promotions (6.3): spend X get NT$Y off, buy N items get NT$Y
 // off, or spend X get a free gift. The database is the source of truth
 // (promotions, _best_promotion and place_order in
-// supabase/migrations/20261219170000_promotions.sql); this module mirrors it for
+// supabase/migrations/20261219340000_gift_stock_and_addon_limit.sql); this module mirrors it for
 // the cart hint, the checkout preview and the demo data driver. Change both together.
 //
 // Order of discounts: promotion first, then the coupon, then points. Points
@@ -53,7 +53,7 @@ export interface PromotionResult {
  * Mirrors _best_promotion: of the active promotions the cart reaches, the one
  * worth most to the customer (a gift is worth its price). Ties go to a
  * discount over a gift, then the promotion ending first.
- * `giftStock(productId)` is what is sellable of the gift after this cart.
+ * `gift.stock(productId)` is what is sellable of the gift after everything this order takes.
  */
 export function bestPromotion(
   promotions: Promotion[],

@@ -92,12 +92,13 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[6.3][AC-1]` 達到滿額／滿件門檻自動顯示並套用優惠（整數金額），贈品隨訂單保留庫存；未達門檻顯示差額；只有管理者能建立活動，顧客只看得到進行中的活動 | 6.3 | `tests/unit/promotions.test.ts`、`supabase/tests/database/promotions.test.sql`、`tests/e2e/promotions.spec.ts` |
 | `[6.3][AC-2]` 同時符合多個活動只套用最划算的一個；過期、未開始或暫停的活動不套用 | 6.3 | `tests/unit/promotions.test.ts`、`supabase/tests/database/promotions.test.sql`、`tests/e2e/promotions.spec.ts` |
 | `[6.3][AC-3]` 贈品不足時不贈送並提示、改套下一個活動；總額最低為 0，點數上限依活動後小計重算；取消訂單一併釋放贈品 | 6.3 | `tests/unit/promotions.test.ts`、`supabase/tests/database/promotions.test.sql` |
+| `[6.3][AC-3]` 同一筆訂單的套餐內容或加購品用掉贈品時，訂單照常成立並改套下一個活動；購物車與結帳頁顯示的活動和訂單一致 | #84 | `tests/unit/promotions.test.ts`、`supabase/tests/database/gift-stock.test.sql`、`tests/e2e/promotions.spec.ts` |
 | `[補充][US-12.1][AC-1]` 檔期開放且未額滿時選取貨日下單，訂單記錄檔期與取貨日；早鳥期間用早鳥價、之後用原價；不占用現貨；取貨期限從取貨日起算；商品頁標示預購 | US-12.1 | `tests/unit/preorders.test.ts`、`supabase/tests/database/preorders.test.sql`、`tests/e2e/preorders.spec.ts` |
 | `[補充][US-12.1][AC-2]` 已截止或已額滿時前台顯示並禁用，後端在交易內再次檢查不超賣；取消退回份數 | US-12.1 | `tests/unit/preorders.test.ts`、`supabase/tests/database/preorders.test.sql`、`tests/e2e/preorders.spec.ts` |
 | `[補充][US-12.1][AC-3]` 檔期範圍外或今天的取貨日、檔期外的商品被拒；最後一份最多成功一次；取貨日要在截止之後 | US-12.1 | `tests/unit/preorders.test.ts`、`supabase/tests/database/preorders.test.sql` |
 | `[補充][US-12.2][AC-1]` 組合以組合價計價、保留各組成商品庫存、訂單明細列出組成內容；商品頁顯示組合內容 | US-12.2 | `tests/unit/bundles-addons.test.ts`、`supabase/tests/database/bundles-addons.test.sql`、`tests/e2e/bundles-addons.spec.ts` |
 | `[補充][US-12.2][AC-2]` 任一組成商品不足時組合顯示售完；後端拒絕且不保留任何組成商品；單品與組合合併計算不超賣 | US-12.2 | `tests/unit/bundles-addons.test.ts`、`supabase/tests/database/bundles-addons.test.sql` |
-| `[補充][US-12.2][AC-3]` 加購超過每單上限的份數用原價；沒有主商品不能加購；未設定的商品不能加購；只有管理者能設定加購價（低於原價） | US-12.2 | `tests/unit/bundles-addons.test.ts`、`supabase/tests/database/bundles-addons.test.sql`、`tests/e2e/bundles-addons.spec.ts` |
+| `[補充][US-12.2][AC-3]` 加購超過每單上限的份數用原價，同一項分成多行送出也合併計算；沒有主商品不能加購；未設定的商品不能加購；只有管理者能設定加購價（低於原價） | US-12.2 | `tests/unit/bundles-addons.test.ts`、`supabase/tests/database/bundles-addons.test.sql`、`tests/e2e/bundles-addons.spec.ts` |
 | `[補充][US-12.5][AC-1]` 會員訂單頁按「再買一次」，可售商品依原數量放進購物車（已在購物車的會累加、同商品多行合併）並前往購物車頁 | #89 | `tests/unit/reorder.test.ts`、`tests/e2e/reorder.spec.ts` |
 | `[補充][US-12.5][AC-2]` 下架、售完或庫存不足只加入可售部分（不超過每行 99 份），購物車頁列出未加入或減量的商品與原因 | #89 | `tests/unit/reorder.test.ts` |
 | `[補充][US-12.5][AC-3]` 對他人的訂單按再買一次被拒，只顯示「找不到這筆訂單」，購物車不會加入任何商品 | #89 | `tests/e2e/reorder.spec.ts` |
@@ -222,6 +223,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[32.1][AC-2]` 兩台裝置同時兌換同一張兌換券，只成功一次 | #19 | `supabase/tests/race-conditions.mjs` |
 | `[US-04.4][AC-3]` 同一筆訂單同時取消兩次，點數只退一次 | #24 | `supabase/tests/race-conditions.mjs` |
 | `[31.5][AC-3]` 兩筆訂單以相反順序買相同的菜（含套餐、加購、贈品）都能成立，不會死結 | #26 | `supabase/tests/race-conditions.mjs` |
+| `[6.3][AC-3]` 兩筆訂單同時下單，最後一份贈品只給其中一筆 | #84 | `supabase/tests/race-conditions.mjs` |
 | `[31.3][AC-3]` 取貨核銷與新訂單同時動到相同的菜，兩邊都成功 | #20 | `supabase/tests/race-conditions.mjs` |
 | `[31.2][AC-1]` `[6.3][AC-1]`～`[AC-3]` `[21.15][AC-1]` `[US-12.2][AC-1]` `[US-12.2][AC-3]` `[US-04.4][AC-2]` `[US-16.2][AC-3]` 同一組購物車，結帳頁試算與資料庫實收金額一致（13 組） | #17、#84、#42、#83、#24、#151 | `tests/fixtures/pricing-cases.json`、`tests/unit/pricing-parity.test.ts`、`supabase/tests/pricing-parity.mjs` |
 | `[US-04.1][AC-1]` 從頁首登入後進入會員中心，重新整理仍保持登入 | #21 | `tests/e2e/member-center.spec.ts` |

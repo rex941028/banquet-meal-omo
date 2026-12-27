@@ -93,7 +93,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[6.3][AC-2]` 同時符合多個活動只套用最划算的一個；過期、未開始或暫停的活動不套用 | 6.3 | `tests/unit/promotions.test.ts`、`supabase/tests/database/promotions.test.sql`、`tests/e2e/promotions.spec.ts` |
 | `[6.3][AC-3]` 贈品不足時不贈送並提示、改套下一個活動；總額最低為 0，點數上限依活動後小計重算；取消訂單一併釋放贈品 | 6.3 | `tests/unit/promotions.test.ts`、`supabase/tests/database/promotions.test.sql` |
 | `[6.3][AC-3]` 同一筆訂單的套餐內容或加購品用掉贈品時，訂單照常成立並改套下一個活動；購物車與結帳頁顯示的活動和訂單一致 | #84 | `tests/unit/promotions.test.ts`、`supabase/tests/database/gift-stock.test.sql`、`tests/e2e/promotions.spec.ts` |
-| `[補充][US-12.1][AC-1]` 檔期開放且未額滿時選取貨日下單，訂單記錄檔期與取貨日；早鳥期間用早鳥價、之後用原價；不占用現貨；取貨期限從取貨日起算；商品頁標示預購 | US-12.1 | `tests/unit/preorders.test.ts`、`supabase/tests/database/preorders.test.sql`、`tests/e2e/preorders.spec.ts` |
+| `[補充][US-12.1][AC-1]` 檔期開放且未額滿時選取貨日下單，訂單記錄檔期與取貨日；早鳥期間用早鳥價、之後用原價；早鳥價要低於原價，原價調降到更低時以原價計；不占用現貨；取貨期限從取貨日起算；商品頁標示預購 | US-12.1 | `tests/unit/preorders.test.ts`、`supabase/tests/database/preorders.test.sql`、`tests/e2e/preorders.spec.ts` |
 | `[補充][US-12.1][AC-2]` 已截止或已額滿時前台顯示並禁用，後端在交易內再次檢查不超賣；取消退回份數 | US-12.1 | `tests/unit/preorders.test.ts`、`supabase/tests/database/preorders.test.sql`、`tests/e2e/preorders.spec.ts` |
 | `[補充][US-12.1][AC-3]` 檔期範圍外或今天的取貨日、檔期外的商品被拒；最後一份最多成功一次；取貨日要在截止之後 | US-12.1 | `tests/unit/preorders.test.ts`、`supabase/tests/database/preorders.test.sql` |
 | `[補充][US-12.2][AC-1]` 組合以組合價計價、保留各組成商品庫存、訂單明細列出組成內容；商品頁顯示組合內容 | US-12.2 | `tests/unit/bundles-addons.test.ts`、`supabase/tests/database/bundles-addons.test.sql`、`tests/e2e/bundles-addons.spec.ts` |
@@ -127,6 +127,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-12.3][AC-1]` 會員在售完商品頁登記貨到通知，門市補貨後收到一則站內通知（含 LINE），連到商品頁；商品下架後改連到菜單 | #85 | `tests/unit/restock.test.ts`、`supabase/tests/database/restock-notices.test.sql`、`tests/e2e/restock-notice.spec.ts` |
 | `[US-12.3][AC-2]` 重複登記只留一筆；訪客先導向登入，登入後回原頁並完成登記；可取消；未上架商品不能登記；只看得到自己的登記 | #85 | `tests/unit/restock.test.ts`、`supabase/tests/database/restock-notices.test.sql`、`tests/e2e/restock-notice.spec.ts` |
 | `[US-12.3][AC-3]` 每筆登記只通知一次：通知後清除登記，再售完再補貨或排程重跑都不重發；只有門市（取貨點）有貨才算補貨；會員不能自己觸發 | #85 | `tests/unit/restock.test.ts`、`supabase/tests/database/restock-notices.test.sql`、`tests/e2e/restock-notice.spec.ts` |
+| `[31.3][AC-1]` `[補充][US-12.1][AC-1]` `[補充][US-12.1][AC-2]` `[31.6][AC-2]` `[US-13.2][AC-1]` 預購取貨時依先到期先出扣庫存並記錄批號，召回查得到；庫存不足時不核銷並顯示缺少的商品；取貨日前 3 天起庫存先留給已付款預購；逾期的冷凍預購連同批號報廢 | #82、#96 | `tests/unit/preorder-lots.test.ts`、`supabase/tests/database/preorder-lots.test.sql`、`tests/e2e/preorders.spec.ts` |
 | `[US-13.2][AC-1]` 管理者輸入批號，列出已取貨（含已退貨）訂單、遮罩手機與數量；確認召回後該批號停售，未取貨訂單改用其他批號，每位會員收到一則召回通知 | #96 | `tests/unit/lot-recall.test.ts`、`supabase/tests/database/lot-recalls.test.sql`、`tests/e2e/lot-recall.spec.ts` |
 | `[US-13.2][AC-2]` 查無此批號，或批號沒有已取貨訂單，顯示「查無資料」，不能召回、不建立紀錄 | #96 | `tests/unit/lot-recall.test.ts`、`supabase/tests/database/lot-recalls.test.sql`、`tests/e2e/lot-recall.spec.ts` |
 | `[US-13.2][AC-3]` 同一批號只召回一次：再按回傳第一次的紀錄、不重發通知；同一會員多筆訂單只收一則；只有管理者能查詢與召回 | #96 | `tests/unit/lot-recall.test.ts`、`supabase/tests/database/lot-recalls.test.sql`、`tests/e2e/lot-recall.spec.ts` |
@@ -225,6 +226,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-04.4][AC-3]` 同一筆訂單同時取消兩次，點數只退一次 | #24 | `supabase/tests/race-conditions.mjs` |
 | `[31.5][AC-3]` 兩筆訂單以相反順序買相同的菜（含套餐、加購、贈品）都能成立，不會死結 | #26 | `supabase/tests/race-conditions.mjs` |
 | `[6.3][AC-3]` 兩筆訂單同時下單，最後一份贈品只給其中一筆 | #84 | `supabase/tests/race-conditions.mjs` |
+| `[31.3][AC-3]` 預購核銷與新訂單同時要最後一份，只有一筆拿到 | #20、#82 | `supabase/tests/race-conditions.mjs` |
 | `[31.3][AC-3]` 取貨核銷與新訂單同時動到相同的菜，兩邊都成功 | #20 | `supabase/tests/race-conditions.mjs` |
 | `[31.2][AC-1]` `[6.3][AC-1]`～`[AC-3]` `[21.15][AC-1]` `[US-12.2][AC-1]` `[US-12.2][AC-3]` `[US-04.4][AC-2]` `[US-16.2][AC-3]` 同一組購物車，結帳頁試算與資料庫實收金額一致（13 組） | #17、#84、#42、#83、#24、#151 | `tests/fixtures/pricing-cases.json`、`tests/unit/pricing-parity.test.ts`、`supabase/tests/pricing-parity.mjs` |
 | `[US-04.1][AC-1]` 從頁首登入後進入會員中心，重新整理仍保持登入 | #21 | `tests/e2e/member-center.spec.ts` |

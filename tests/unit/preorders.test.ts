@@ -26,6 +26,10 @@ describe('preorder rules (US-12.1)', () => {
     expect(preorderPrice({ price: 1180, earlyPrice: null }, campaign, new Date('2026-12-10T00:00:00Z'))).toBe(1180);
   });
 
+  it('[補充][US-12.1][AC-1] the early price never costs more than the normal price', () => {
+    expect(preorderPrice({ price: 680, earlyPrice: 1200 }, campaign, new Date('2026-12-10T00:00:00Z'))).toBe(680);
+  });
+
   it('[補充][US-12.1][AC-2] a campaign is open only between its open and close time', () => {
     expect(campaignState(campaign, new Date('2026-11-30T00:00:00Z'))).toBe('upcoming');
     expect(campaignState(campaign, new Date('2027-01-10T15:59:58Z'))).toBe('open');
@@ -105,5 +109,25 @@ describe('demo data driver mirrors place_preorder', () => {
     expect(await memoryRepo.savePreorderCampaign({ ...input, items: [], staffId: admin.id })).toEqual({ ok: false, message: '請至少加入一項預購商品' });
     expect(await memoryRepo.savePreorderCampaign({ ...input, staffId: admin.id })).toMatchObject({ ok: true });
     expect((await memoryRepo.listPreorderCampaigns()).map((c) => c.title)).toContain('端午粽預購');
+  });
+
+  it('[補充][US-12.1][AC-1] an early price must be lower than the normal price, and a later price cut wins over it', async () => {
+    const now = Date.now();
+    const iso = (d: number) => new Date(now + d * 86_400_000).toISOString();
+    const day = (d: number) => new Date(now + 8 * 3_600_000 + d * 86_400_000).toISOString().slice(0, 10);
+    const input = { title: '早鳥檢查', opensAt: iso(-1), closesAt: iso(10), earlyUntil: iso(5), pickupFrom: day(12), pickupTo: day(14), staffId: admin.id };
+    const hotpot = (await memoryRepo.getProduct('ec-hotpot-002'))!;
+    const items = (earlyPrice: number) => [{ slug: 'ec-rc-001', earlyPrice: null, quota: 5 }, { slug: hotpot.slug, earlyPrice, quota: 5 }];
+    const refused = { ok: false, message: `早鳥價要低於原價：${hotpot.name}的原價是 NT$${hotpot.price}` };
+    const before = (await memoryRepo.listPreorderCampaigns({ all: true })).length;
+    expect(await memoryRepo.savePreorderCampaign({ ...input, items: items(hotpot.price) })).toEqual(refused);
+    expect(await memoryRepo.savePreorderCampaign({ ...input, items: items(1200) })).toEqual(refused);
+    expect(await memoryRepo.listPreorderCampaigns({ all: true })).toHaveLength(before);
+
+    const saved = await memoryRepo.savePreorderCampaign({ ...input, items: items(hotpot.price - 1) });
+    if (!saved.ok) throw new Error(saved.message);
+    (globalThis as unknown as { __bmoStore: { products: { slug: string; price: number }[] } }).__bmoStore.products.find((p) => p.slug === hotpot.slug)!.price = 500;
+    const res = await memoryRepo.placePreorder({ memberId: customer.id, campaignId: saved.id, lines: [{ slug: hotpot.slug, qty: 2 }], pickupOn: day(13) });
+    expect(res.ok && res.order.total).toBe(1000);
   });
 });

@@ -158,7 +158,7 @@ export default async function ProductPage({ params }: { params: { slug: string }
 | `orders` | `id`、`member_id`、`status`、`subtotal`、`points_used`、`total`（= `subtotal − points_used`）、`request_key`（同一會員不可重複） | 金額皆為整數新台幣；全部門市自取、轉帳付款 |
 | `order_items` | `order_id`、`product_id`、`qty`、`unit_price` | 下單當下的價格快照 |
 | `point_ledger` | `member_id`、`order_id`、`delta`、`reason`、`kind`、`expires_at`、`remaining`、`source_expires_at` | 點數異動紀錄（不可直接改 `members.points`）。入點（`earn`／`refund`／`adjust`）各自有到期日與剩餘點數；扣點（`redeem`／`expire`／`clawback`）依到期日先到期先用。`members.points` 永遠等於未到期入點的 `remaining` 加總 |
-| `stock_reservations` | `order_id`、`lot_id`、`qty` | 訂單保留的批號數量；下單時建立、確認入帳後仍保留、取貨核銷時轉扣除、逾時刪除 |
+| `stock_reservations` | `order_id`、`lot_id`、`qty` | 訂單保留的批號數量；下單時建立、確認入帳後仍保留、取貨核銷時轉扣除、逾時刪除；預購訂單在核銷（或逾期處理）時才建立 |
 | `order_lot_allocations` | `order_id`、`product_id`、`lot_id`、`qty` | 取貨時實際交出的批號（退貨、召回追溯用） |
 | `payments` | `reference_no`（PK，= 訂單編號）、`order_id`、`method`（`transfer`）、`amount`、`confirmed_by`、`confirmed_at` | 確認入帳紀錄；一筆訂單只會確認一次 |
 | `notifications` | `member_id`、`kind`（`ready_for_pickup`／`pickup_reminder`／`pickup_overdue`）、`order_id`、`read_at` | 站內通知；取貨提醒與逾期通知每筆訂單只發一次，即為發送紀錄 |
@@ -176,7 +176,7 @@ export default async function ProductPage({ params }: { params: { slug: string }
 | `place_order` | 由 `place_order_once` 呼叫 | 重算金額與點數、依 FEFO 保留門市庫存 24 小時、建立 `pending_payment` 訂單 |
 | `confirm_payment` | 門市人員或管理者（後台「確認入帳」） | 冪等；核對金額、狀態改為 `ready_for_pickup`、產生取貨碼、累點、通知；庫存維持保留，不扣實體庫存 |
 | `release_expired` | service role（Vercel Cron） | 取消逾時訂單、釋放保留、退回折抵點數 |
-| `redeem_pickup` | 門市人員 | 查詢或核銷取貨碼；核銷時在同一個交易內把保留轉成實際扣庫存並記錄批號；已取貨回報時間，不重複扣庫存 |
+| `redeem_pickup` | 門市人員 | 查詢或核銷取貨碼；核銷時在同一個交易內把保留轉成實際扣庫存並記錄批號；已取貨回報時間，不重複扣庫存；預購訂單庫存不足時回 `no_stock` 與缺少的商品，不核銷 |
 | `cancel_order` | 會員本人 | 取消自己待轉帳的訂單；釋放保留、退回折抵點數，冪等 |
 | `expire_points` | service role（每日 Cron `/api/cron/daily`） | 讓超過 12 個月的入點到期，冪等 |
 | `register_return` | 門市人員 | 依商品類型登錄退貨：冷凍品只能轉入報廢池，常溫禮盒未拆封、實體小物完好才可回補；依退貨比例退回折抵點數、扣回累積點數；同一個 request key 只處理一次 |
@@ -214,7 +214,7 @@ LINE 登入（1.5）：登入頁的「使用 LINE 登入」連到 `/auth/line`�
 
 取貨時段（31.7）：`pickup_slots` 每家門市每天 11–14、14–17、17–20 三個時段、各 20 名，往後開 14 天（每日排程呼叫 `ensure_pickup_slots`，可重跑）。下單時 `p_options.slot_id` 在同一交易鎖定時段並加一；額滿回 `SLOT_FULL`。會員可在取貨期限前用 `reschedule_pickup` 改到有名額的時段，兩個時段依 id 順序鎖定後轉移；取消與 24 小時逾期由 `_release_slot` 回補一次。確認入帳時取貨期限取「5 天規則」與「所選時段當天結束」較晚者。取貨碼跟訂單走，改時段不換碼，所以永遠只有一張有效憑證。規則在 `lib/orders/pickup-slots.ts` 與 SQL 兩邊同步。
 
-年節預購（US-12.1）：`preorder_campaigns` 設開放／截止時間、早鳥截止、可取貨日期範圍（必須在截止日之後），`preorder_items` 設每項商品的早鳥價與限量份數，`sold` 記已訂份數。預購份數獨立計算，不保留門市現貨批號。`place_preorder` 在交易內鎖住檔期的份數列（固定順序，避免死結），檢查檔期開放、取貨日在範圍內且晚於今天、份數未滿，早鳥期間用早鳥價，建立待轉帳訂單並記錄 `orders.preorder_campaign_id`、`preorder_pickup_on`。確認入帳後取貨期限從取貨日起算（`_fulfill_paid_order` 取較晚者）。取消或 24 小時未轉帳由觸發器 `_release_preorder_quota` 退回份數一次。暫定政策（待會館確認）：預購訂單不適用優惠券、滿額活動與點數折抵。前台 `/preorder`、`/preorder/[id]`，商品卡與商品頁標示「預購中」、截止倒數與剩餘份數；後台 `/admin/preorders` 建立、暫停檔期。規則在 `lib/preorders/rules.ts` 與 SQL 同步。
+年節預購（US-12.1）：`preorder_campaigns` 設開放／截止時間、早鳥截止、可取貨日期範圍（必須在截止日之後），`preorder_items` 設每項商品的早鳥價與限量份數，`sold` 記已訂份數。預購份數獨立計算，下單時不保留門市現貨批號；到貨後管理者先在 `/admin/inventory` 登記到批號，取貨核銷時 `_hold_preorder_stock` 依先到期先出扣庫存並寫入 `order_lot_allocations`，召回才查得到；庫存不足就不核銷並顯示缺少的商品。取貨日前 3 天起（暫定，待會館確認），已付款預購的需求量由 `_preorders_due` 從可售數量扣除，避免被一般訂單買走。逾期未取時冷凍品同樣連同批號報廢。`place_preorder` 在交易內鎖住檔期的份數列（固定順序，避免死結），檢查檔期開放、取貨日在範圍內且晚於今天、份數未滿，早鳥期間取早鳥價與原價較低者（建立檔期時早鳥價必須低於原價），建立待轉帳訂單並記錄 `orders.preorder_campaign_id`、`preorder_pickup_on`。確認入帳後取貨期限從取貨日起算（`_fulfill_paid_order` 取較晚者）。取消或 24 小時未轉帳由觸發器 `_release_preorder_quota` 退回份數一次。暫定政策（待會館確認）：預購訂單不適用優惠券、滿額活動與點數折抵。前台 `/preorder`、`/preorder/[id]`，商品卡與商品頁標示「預購中」、截止倒數與剩餘份數；後台 `/admin/preorders` 建立、暫停檔期。規則在 `lib/preorders/rules.ts` 與 SQL 同步。
 
 組合套餐與加購（US-12.2）：組合就是一筆商品（分類「組合」），由 `bundle_items` 列出組成商品與數量，沒有自己的批號。組合的可售量是各組成商品 floor(可售量 ÷ 數量) 的最小值（`product_availability` 與 `_free_at`），任一項不足就顯示售完；下單時保留的是各組成商品的批號，並把組合內容快照存在 `order_items.components`。同一筆訂單裡的單品、組合組成與加購會合併計算需求，不會超賣。結帳加購由 `addon_offers` 設定加購價與每單上限（後台 `/admin/bundles`，`save_addon_offer`），`p_options.addons` 送出；上限內用加購價、超過的份數用原價（同一項加購分成多行送出時，先加總再套上限），差額記在 `orders.addon_discount`，`order_items.addon_qty` 記幾份是加購價。加購要搭配主商品（購物車裡至少一項不是加購品的商品），也不計入滿額活動與優惠券門檻；點數上限為扣掉活動與加購價後小計的 20%。`total = subtotal - promotion_discount - addon_discount - discount - points_used`。退貨仍以商品單價計算，組合退貨轉檢驗池；依比例分攤留給 31.4 後續處理。規則在 `lib/bundles/rules.ts` 與 SQL 同步。
 

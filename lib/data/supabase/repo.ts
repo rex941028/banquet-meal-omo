@@ -1638,5 +1638,6 @@ async function redeem(token: string, locationId: string, commit: boolean): Promi
   if (res.status === 'not_found') return { status: 'not_found' };
   const order = await orderById(sb, res.order_id as string);
   if (!order) return { status: 'not_found' };
+  if (res.status === 'no_stock') return { status: 'no_stock', order, missing: String(res.missing) };
   return { status: res.status as 'ok' | 'already' | 'not_ready' | 'overdue', order };
 }

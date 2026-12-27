@@ -149,6 +149,29 @@ const tests = {
     }
   },
 
+  '[31.3][AC-3] a preorder pickup and a new order cannot both take the last portion': async () => {
+    const campaign = randomUUID();
+    await sql(`
+      insert into public.preorder_campaigns (id, title, opens_at, closes_at, pickup_from, pickup_to)
+        values ('${campaign}', 'Race pickup', now() - interval '1 day', now() + interval '1 day', current_date + 10, current_date + 12);
+      insert into public.preorder_items (campaign_id, product_id, quota) values ('${campaign}', '${id}', 1);`);
+    const stock = await sql(`select qty from public.inventory_lots where id = '${slug}';`);
+    try {
+      const { order_id: orderId } = JSON.parse(await sql(`${as(SHOPPER)}select public.place_preorder('${campaign}', '${line}', current_date + 11);\ncommit;`));
+      await confirm(orderId);
+      await sql(`update public.inventory_lots set qty = 1 where id = '${slug}';`);
+      const token = await sql(`select pickup_token from public.orders where id = '${orderId}';`);
+      const [a, b] = await race({ member: STAFF, call: `select public.redeem_pickup('${token}', 'st-hall')` }, { member: OTHER, call: order() });
+      assert.equal(a.status, 'ok');
+      assert.deepEqual([b.ok, b.code], [false, 'OUT_OF_STOCK']);
+      assert.equal(await sql(`select qty from public.inventory_lots where id = '${slug}';`), '0');
+      assert.equal(await sql(`select sum(qty) from public.order_lot_allocations where order_id = '${orderId}';`), '1');
+    } finally {
+      await cleanOrders();
+      await sql(`update public.inventory_lots set qty = ${stock} where id = '${slug}'; delete from public.preorder_items where campaign_id = '${campaign}'; delete from public.preorder_campaigns where id = '${campaign}';`);
+    }
+  },
+
   '[32.3][AC-2] two staff confirming the same transfer record one payment and one pickup code': async () => {
     const orderId = await place();
     const call = `select public.confirm_payment('${orderId}', ${await totalOf(orderId)})`;

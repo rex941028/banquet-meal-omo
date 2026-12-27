@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getRepo } from '@/lib/data';
 import { formatDate, formatTWD } from '@/lib/utils';
-import { campaignState, closesIn, earlyBird, PREORDER_RULES, remaining } from '@/lib/preorders/rules';
+import { campaignState, closesIn, earlyBird, PREORDER_RULES, preorderPrice, remaining } from '@/lib/preorders/rules';
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { EmptyState } from '@/components/common/empty-state';
@@ -46,7 +46,7 @@ export default async function PreorderListPage() {
                   <li key={i.slug} className="flex justify-between gap-2">
                     <span>{i.name}</span>
                     <span className="text-sm">
-                      {i.earlyPrice !== null && earlyBird(c, now) ? `早鳥 ${formatTWD(i.earlyPrice)}（原價 ${formatTWD(i.price)}）` : formatTWD(i.price)}・
+                      {preorderPrice(i, c, now) < i.price ? `早鳥 ${formatTWD(preorderPrice(i, c, now))}（原價 ${formatTWD(i.price)}）` : formatTWD(i.price)}・
                       {remaining(i) > 0 ? `剩 ${remaining(i)} 份` : '已額滿'}
                     </span>
                   </li>

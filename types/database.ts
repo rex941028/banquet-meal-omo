@@ -1216,6 +1216,9 @@ isOneToOne: false
 "_grant_birthday_gift":
 { Args: { "p_member": string,"p_now"?: string }; Returns: boolean
                            },
+"_hold_preorder_stock":
+{ Args: { "p_order_id": string }; Returns: string
+                           },
 "_inventory_lot_availability":
 { Args: { "p_location": string,"p_product": string }; Returns: {
               "expires_on": string,"free": number,"location_id": string,"lot_id": string,"product_id": string
@@ -1266,6 +1269,19 @@ isOneToOne: false
                            },
 "_points_earned_for":
 { Args: { "p_amount": number }; Returns: number
+                           },
+"_preorder_shortage":
+{ Args: { "p_order_id": string }; Returns: string
+                           },
+"_preorder_units":
+{ Args: { "p_order_id": string }; Returns: {
+              "product_id": string,"qty": number
+            }[]
+                           },
+"_preorders_due":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "location_id": string,"product_id": string,"qty": number
+            }[]
                            },
 "_recall_json":
 { Args: { "r": Omit<Database["public"]['Tables']["lot_recalls"]['Row'], Database["public"]['Tables']["lot_recalls"]['ComputedFields']> }; Returns: Json

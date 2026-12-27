@@ -18,9 +18,14 @@ export function earlyBird(c: Pick<PreorderCampaign, 'earlyUntil'>, now: Date): b
   return Boolean(c.earlyUntil) && now < new Date(c.earlyUntil!);
 }
 
-/** The price charged now: the early price until early_until, then the normal price. */
+/** The price charged now: the early price until early_until, then the normal price. Never above the normal price. */
 export function preorderPrice(item: Pick<PreorderItem, 'price' | 'earlyPrice'>, c: Pick<PreorderCampaign, 'earlyUntil'>, now: Date): number {
-  return item.earlyPrice !== null && earlyBird(c, now) ? item.earlyPrice : item.price;
+  return item.earlyPrice !== null && earlyBird(c, now) ? Math.min(item.earlyPrice, item.price) : item.price;
+}
+
+/** Mirrors save_preorder_campaign: why this early price cannot be saved; null when it can. */
+export function earlyPriceError(product: { name: string; price: number }, earlyPrice: number | null): string | null {
+  return earlyPrice !== null && earlyPrice >= product.price ? `早鳥價要低於原價：${product.name}的原價是 NT$${product.price}` : null;
 }
 
 export function remaining(item: Pick<PreorderItem, 'quota' | 'sold'>): number {
@@ -42,6 +47,14 @@ export function pickupDates(c: Pick<PreorderCampaign, 'pickupFrom' | 'pickupTo'>
   return out;
 }
 
+/** 暫定，待會館確認. Mirrors _preorders_due. */
+export const PREORDER_HOLD_DAYS = 3;
+
+/** From this many days before its pickup date, stock on hand goes to a paid preorder first. */
+export function holdsStock(pickupOn: string, now: Date): boolean {
+  return pickupOn <= taipeiToday(new Date(now.getTime() + PREORDER_HOLD_DAYS * DAY_MS));
+}
+
 export function validPickupDate(c: Pick<PreorderCampaign, 'pickupFrom' | 'pickupTo'>, date: string, now: Date): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(date) && pickupDates(c, now).includes(date);
 }
@@ -57,7 +70,7 @@ export function closesIn(closesAt: string, now: Date): string {
 }
 
 export const PREORDER_RULES = [
-  '預購份數另外計算，不占用門市現貨；額滿或截止後就不能再訂。',
+  '預購份數另外計算，不占用門市現貨；額滿或截止後就不能再訂。取貨日前 3 天起，門市庫存會先留給已付款的預購（暫定，待會館確認）。',
   '早鳥期間以早鳥價計價，之後恢復原價。',
   '下單後 24 小時內轉帳；取貨期限從你選的取貨日起算 5 天。',
   '預購訂單不能使用優惠券、滿額活動與點數折抵（暫定，待會館確認）。',

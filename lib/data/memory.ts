@@ -63,7 +63,7 @@ import { checkInvoice } from '@/lib/orders/invoice';
 import { checkTraceDocument, normalizeLot, taipeiToday, type TraceDocType } from '@/lib/trace/rules';
 import { bestPromotion, type PromoLine } from '@/lib/promotions/rules';
 import { addonSplit, bundleAvailable, mergeAddonLines } from '@/lib/bundles/rules';
-import { campaignState, preorderPrice, remaining as preorderLeft, validPickupDate } from '@/lib/preorders/rules';
+import { campaignState, earlyPriceError, holdsStock, preorderPrice, remaining as preorderLeft, validPickupDate } from '@/lib/preorders/rules';
 import { DEFAULT_SAFETY_STOCK, daysUntil, lotExpired, lotLevel, stockLevel, type StockAlert } from '@/lib/inventory/alerts';
 import { afterFailure, CLAIM_LEASE_MIN, NOT_LINKED } from '@/lib/notifications/delivery';
 import { SLOT_CAPACITY, slotBookable, slotDayEnd, slotTimes } from '@/lib/orders/pickup-slots';
@@ -504,11 +504,52 @@ function bundleParts(s: Store, productId: string) {
   return s.bundles.filter((b) => b.bundleId === productId);
 }
 
+/** What the store's lots hold for new reservations, before what preorders are about to collect. */
+function onHand(s: Store, productId: string, locationId: string): number {
+  return lotsAt(s, productId, locationId).reduce((sum, lot) => sum + unreservedQty(s, lot), 0);
+}
+
+/** Mirrors _preorder_units: what an order takes from the store, per product; a set counts as its dishes. */
+function preorderUnits(s: Store, order: Order): Map<string, number> {
+  const units = new Map<string, number>();
+  for (const i of order.items) {
+    const parts = bundleParts(s, i.productId);
+    for (const p of parts.length ? parts : [{ productId: i.productId, qty: 1 }]) units.set(p.productId, (units.get(p.productId) ?? 0) + i.qty * p.qty);
+  }
+  return units;
+}
+
+/** Mirrors _preorders_due: what paid preorders collect within 3 days, or are late to collect. */
+function preordersDue(s: Store, productId: string, locationId: string): number {
+  const now = new Date();
+  return s.orders
+    .filter((o) => o.status === 'ready_for_pickup' && o.pickupLocationId === locationId && o.preorder && holdsStock(o.preorder.pickupOn, now))
+    .reduce((sum, o) => sum + (preorderUnits(s, o).get(productId) ?? 0), 0);
+}
+
+/** Mirrors _preorder_shortage: what the store's lots do not cover; null when they do. */
+function preorderShortage(s: Store, order: Order): string | null {
+  const locationId = order.pickupLocationId!; // place_preorder always sets the store
+  const missing = [...preorderUnits(s, order)]
+    .map(([productId, qty]) => ({ name: s.products.find((p) => p.id === productId)?.name ?? '', short: qty - onHand(s, productId, locationId) }))
+    .filter((m) => m.short > 0)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return missing.length ? missing.map((m) => `${m.name} ${m.short} 份`).join('、') : null;
+}
+
+/** Mirrors _hold_preorder_stock: holds the whole order, or nothing. */
+function holdPreorderStock(s: Store, order: Order): void {
+  if (preorderShortage(s, order)) return;
+  for (const [productId, qty] of preorderUnits(s, order)) {
+    for (const a of allocateStock(s, productId, order.pickupLocationId!, qty)) s.reservations.push({ orderId: order.id, lotId: a.lot.id, qty: a.qty });
+  }
+}
+
 /** Mirrors product_availability: a bundle has what its scarcest component allows. */
 function availableAt(s: Store, productId: string, locationId: string): number {
   const parts = bundleParts(s, productId);
   if (parts.length > 0) return bundleAvailable(parts, (id) => availableAt(s, id, locationId));
-  return lotsAt(s, productId, locationId).reduce((sum, lot) => sum + unreservedQty(s, lot), 0);
+  return Math.max(onHand(s, productId, locationId) - preordersDue(s, productId, locationId), 0);
 }
 
 function withStock(s: Store, p: Product): ProductWithStock {
@@ -921,6 +962,8 @@ function resolvePickupOrder(s: Store, token: string, locationId: string): { resu
   if (order.status === 'picked_up') return { result: { status: 'already', order: clone(order) } };
   if (order.status === 'overdue') return { result: { status: 'overdue', order: clone(order) } };
   if (order.status !== 'ready_for_pickup') return { result: { status: 'not_ready', order: clone(order) } };
+  const missing = order.preorder ? preorderShortage(s, order) : null;
+  if (missing) return { result: { status: 'no_stock', order: clone(order), missing } };
   return { result: { status: 'ok', order: clone(order) }, order };
 }
 
@@ -2005,6 +2048,8 @@ export const memoryRepo: Repo = {
     for (const i of input.items) {
       const p = s.products.find((x) => x.slug === i.slug && x.isActive && x.status === 'ready');
       if (!p) return { ok: false as const, message: '請選擇上架中的商品' };
+      const priceError = earlyPriceError(p, i.earlyPrice);
+      if (priceError) return { ok: false as const, message: priceError };
       items.push({ productId: p.id, earlyPrice: i.earlyPrice, quota: i.quota, sold: 0 });
     }
     const id = randomUUID();
@@ -2170,6 +2215,7 @@ export const memoryRepo: Repo = {
     const s = db();
     const resolved = resolvePickupOrder(s, token, locationId);
     if (!resolved.order) return resolved.result;
+    if (resolved.order.preorder) holdPreorderStock(s, resolved.order);
     consumeOrderReservations(s, resolved.order.id);
     resolved.order.status = 'picked_up';
     resolved.order.pickedUpAt = new Date().toISOString();
@@ -2230,6 +2276,7 @@ export const memoryRepo: Repo = {
     }
     for (const o of s.orders) {
       if (o.status !== 'ready_for_pickup' || !o.pickupDueAt || !isOverdue(o.pickupDueAt, now)) continue;
+      if (o.preorder) holdPreorderStock(s, o);
       // Mirrors process_pickup_deadlines: frozen items go to the disposal pool, the rest is released.
       for (const r of s.reservations.filter((x) => x.orderId === o.id)) {
         const lot = s.lots.find((l) => l.id === r.lotId);

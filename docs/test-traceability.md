@@ -70,7 +70,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-12.6][AC-2]` 菜名超過兩行截斷加「…」，完整名稱在 aria-label 與商品頁 | #147 | `tests/e2e/product-card.spec.ts` |
 | `[US-12.6][AC-3]` 已售完顯示角標「已售完」，加入按鈕停用，螢幕閱讀器讀到「已售完，暫時不能加入購物車」 | #147 | `tests/unit/product-card.test.ts`、`tests/e2e/product-card.spec.ts`、`tests/e2e/ac-shop.spec.ts` |
 | `[US-12.6][AC-4]` 沒有照片或照片載入失敗時，用品牌磚紅底加菜名的替代圖，放在同樣 4:3 框內不跳動 | #147 | `tests/unit/product-card.test.ts`、`tests/e2e/product-card.spec.ts` |
-| `[21.2][AC-1]` 票夾優惠券頁顯示折抵內容、門檻、期限、適用範圍與規則；後台發券每人一張 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
+| `[21.2][AC-1]` 票夾優惠券頁顯示折抵內容、門檻、期限、適用範圍與規則；後台發券每人一張；代碼已用在內容不同的券時拒絕並提示換代碼，內容相同則補發 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
 | `[21.2][AC-2]` 過期、已用或不適用時顯示不可用原因 | #41 | `tests/unit/coupons.test.ts` |
 | `[21.2][AC-3]` 無券空狀態；看不到他人的券；門市人員不能發券 | #41 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql` |
 | `[21.15][AC-1]` 選券後伺服器重算折抵與總額（先折券再折點數），券與建單同一交易 | #42 | `tests/unit/coupons.test.ts`、`supabase/tests/database/coupons.test.sql`、`tests/e2e/coupons.spec.ts` |
@@ -217,6 +217,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[31.2][AC-3]` 同一次結帳重複送達（同時或先後）只成立一筆訂單，庫存與點數各異動一次；失敗後可修正再送；重新結帳是新訂單；識別碼只在同一會員內有效 | #17、#171 | `supabase/tests/database/order-once.test.sql`、`supabase/tests/race-conditions.mjs`、`tests/unit/memory-repo.test.ts`、`tests/e2e/online-purchase.spec.ts` |
 | `[1.2][AC-3]` 未登入不能呼叫結帳函式 | #56 | `supabase/tests/database/order-once.test.sql` |
 | `[21.15][AC-3]` 兩筆訂單同時用同一張券，只有一筆成功 | #42 | `supabase/tests/race-conditions.mjs` |
+| `[21.2][AC-1]` 兩位管理者同時用同一個新代碼發券，只建立一張；內容不同的那次被拒絕 | #41 | `supabase/tests/race-conditions.mjs` |
 | `[31.7][AC-2]` 兩人同時搶時段的最後一個名額，只有一筆成功 | #18 | `supabase/tests/race-conditions.mjs` |
 | `[補充][US-12.1][AC-3]` 兩人同時搶預購的最後一份，只有一筆成功 | #82 | `supabase/tests/race-conditions.mjs` |
 | `[32.3][AC-2]` 兩位店員同時確認同一筆轉帳，只記一筆付款、發一組取貨碼 | #40 | `supabase/tests/race-conditions.mjs` |

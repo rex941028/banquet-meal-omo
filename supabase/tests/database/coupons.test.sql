@@ -1,6 +1,6 @@
 -- 21.2 / 21.15 (#41, #42): coupons in the member's wallet, checked and used by place_order.
 begin;
-select plan(20);
+select plan(26);
 
 create temp table t (k text primary key, v jsonb) on commit drop;
 grant all on t to authenticated, service_role;
@@ -86,8 +86,30 @@ set local role authenticated;
 set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000003';
 select is(public.issue_coupon('{"code":"newyear200","title":"新春 NT$200","kind":"amount","value":200,"min_subtotal":"2000","ends_at":"2099-01-01"}') ->> 'issued',
   '1', '[21.2][AC-1] an admin hands a coupon to every customer');
-select is(public.issue_coupon('{"code":"NEWYEAR200","title":"新春 NT$200","kind":"amount","value":200,"ends_at":"2099-01-01"}') ->> 'issued',
+select is(public.issue_coupon('{"code":"NEWYEAR200","title":"新春 NT$200","kind":"amount","value":200,"min_subtotal":"2000","ends_at":"2099-01-01"}') ->> 'issued',
   '0', '[21.2][AC-1] handing it out again gives nobody a second one');
+
+-- A code names one coupon: other terms under the same code are refused, not dropped.
+select is(public.issue_coupon('{"code":"newyear200","title":"新春 NT$200","kind":"amount","value":300,"min_subtotal":"2000","ends_at":"2099-01-01"}') ->> 'message',
+  '代碼 NEWYEAR200 已經用在另一張券「新春 NT$200」，內容和這次填的不同。請換一個代碼；要補發原本的券，請填相同的內容。',
+  '[21.2][AC-1] a used code with another discount is refused with the reason');
+select is((select array_agg(public.issue_coupon('{"code":"NEWYEAR200","title":"新春 NT$200","kind":"amount","value":200,"min_subtotal":"2000","ends_at":"2099-01-01"}'::jsonb || x) ->> 'ok')
+  from unnest(array['{"title":"x"}', '{"kind":"percent","value":10}', '{"max_discount":50}', '{"min_subtotal":""}', '{"category":"主菜"}', '{"ends_at":"2099-01-02"}']::jsonb[]) x),
+  array_fill('false'::text, array[6]), '[21.2][AC-1] every other term counts: title, kind, cap, threshold, category and end date');
+select is(public.issue_coupon('{"code":"AUTUMN50","title":"冬季回饋","kind":"amount","value":80,"ends_at":"2099-01-01"}') ->> 'ok',
+  'false', '[21.2][AC-1] an expired coupon''s code cannot come back with new terms');
+reset role;
+select is((select array[value, min_subtotal] from public.coupons where code = 'NEWYEAR200'), array[200, 2000],
+  '[21.2][AC-1] a refused issue leaves the coupon as it was');
+select is((select count(*)::int from public.member_coupons mc join public.coupons c on c.id = mc.coupon_id where c.code = 'NEWYEAR200'), 1,
+  '[21.2][AC-1] and hands nothing out');
+
+-- The same terms still reach a member who joined later; the end date is a Taipei day, not a moment.
+update public.members set role = 'customer' where id = '22222222-0000-4000-8000-000000000002';
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000003';
+select is(public.issue_coupon('{"code":"NEWYEAR200","title":"新春 NT$200","kind":"amount","value":200,"min_subtotal":"2000","ends_at":"2099-01-01T23:59:59+08:00"}') ->> 'issued',
+  '1', '[21.2][AC-1] the same terms hand the coupon to members who do not have it yet');
 reset role;
 
 select * from finish();

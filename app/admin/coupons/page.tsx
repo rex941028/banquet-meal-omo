@@ -19,7 +19,7 @@ export default async function AdminCouponsPage({ searchParams }: { searchParams:
     <>
       <div>
         <h1 className="text-2xl font-bold">優惠券</h1>
-        <p className="text-sm text-muted">發給全部會員或指定手機；每位會員同一張券只會拿到一次。和點數可以併用（暫定，待會館確認）。</p>
+        <p className="text-sm text-muted">發給全部會員或指定手機；每位會員同一張券只會拿到一次。一個代碼只能用在一張券；要補發，請填和原本相同的內容。和點數可以併用（暫定，待會館確認）。</p>
       </div>
       {issued !== undefined ? <Notice tone="success">已發出 {issued} 張。</Notice> : null}
       {error ? <Notice tone="danger">{error}</Notice> : null}

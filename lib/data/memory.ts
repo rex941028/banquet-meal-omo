@@ -387,7 +387,7 @@ function stockAlerts(s: Store, now: Date): StockAlert[] {
   for (const p of s.products.filter((x) => x.isActive && x.status === 'ready' && bundleParts(s, x.id).length === 0)) {
     const safety = s.safetyStock.get(p.id) ?? DEFAULT_SAFETY_STOCK;
     const available = lotsAt(s, p.id, store)
-      .filter((l) => !lotExpired(l.expiresOn, now))
+      .filter((l) => !lotExpired(l.expiresOn, now) && !l.recalledAt)
       .reduce((sum, l) => sum + Math.max(l.qty - reservedQty(s, l.id), 0), 0);
     const level = stockLevel(available, safety);
     if (level) {
@@ -397,7 +397,8 @@ function stockAlerts(s: Store, now: Date): StockAlert[] {
   for (const l of s.lots.filter((x) => x.qty > 0)) {
     const days = daysUntil(l.expiresOn, now);
     const level = lotLevel(days);
-    if (!level) continue;
+    // A recalled lot is only listed for disposal, never as something to sell before it expires (US-13.2).
+    if (!level || (l.recalledAt && level !== 'expired')) continue;
     const p = s.products.find((x) => x.id === l.productId);
     out.push({
       kind: level === 'expired' ? 'expired' : 'expiring',

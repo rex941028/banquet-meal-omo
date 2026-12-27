@@ -62,6 +62,21 @@ describe('[US-13.2] lot recalls', () => {
     expect(await memoryRepo.listLotRecalls()).toHaveLength(1);
   });
 
+  it('[US-13.2][AC-1] [30.3][AC-1] [AC-2] stock alerts leave out a recalled lot, and list it again only once it is past its date', async () => {
+    const order = await buy(shopper.id);
+    const productId = order.items[0]!.productId;
+    const alerts = async (now?: Date) => (await memoryRepo.listStockAlerts(now)).filter((a) => a.productId === productId).map((a) => [a.kind, a.level, a.lotNo, a.qty]);
+    const store = (globalThis as unknown as { __bmoStore: { lots: { lotNo: string; expiresOn: string }[] } }).__bmoStore;
+    const lot = store.lots.find((l) => l.lotNo === LOT)!;
+    lot.expiresOn = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+    expect(await alerts()).toEqual([['low_stock', 'low', null, 2], ['expiring', 'd7', LOT, 2]]);
+
+    expect(await memoryRepo.recallLot(LOT, '供應商通知原料可能受污染', admin.id)).toMatchObject({ ok: true });
+    expect(await available()).toBe(0);
+    expect(await alerts()).toEqual([['low_stock', 'out', null, 0]]);
+    expect(await alerts(new Date(Date.now() + 10 * 86_400_000))).toEqual([['low_stock', 'out', null, 0], ['expired', 'expired', LOT, 2]]);
+  });
+
   it('[US-13.2][AC-2] an unknown lot, or a lot nobody picked up, finds nothing and creates no recall', async () => {
     expect(await memoryRepo.previewLotRecall('NO-SUCH-LOT')).toBeNull();
     expect(await memoryRepo.recallLot('NO-SUCH-LOT', '測試原因', admin.id)).toMatchObject({ ok: false, code: 'NOT_FOUND' });

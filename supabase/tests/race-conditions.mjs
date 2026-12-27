@@ -99,6 +99,23 @@ const tests = {
     assert.equal(await sql(`select count(*) || ':' || sum(discount) from public.orders o join public.order_items i on i.order_id = o.id where i.product_id = '${id}' and discount > 0;`), '1:30');
   },
 
+  '[21.2][AC-1] two admins issuing the same new code at once create one coupon; the other terms are refused': async () => {
+    const code = `RACE-${id.slice(0, 8)}`.toUpperCase();
+    const to = await sql(`select phone from public.members where id = '${OTHER}';`);
+    const issue = (value) => `select public.issue_coupon('${JSON.stringify({ code, title: 'Race code', kind: 'amount', value, ends_at: '2099-01-01' })}', '${to}')`;
+    await sql(`update public.members set role = 'admin' where id = '${STAFF}';`);
+    try {
+      const [a, b] = await race({ member: STAFF, call: issue(100) }, { member: STAFF, call: issue(200) });
+      assert.deepEqual([a.ok, a.issued, b.ok], [true, 1, false]);
+      assert.equal(await sql(`select string_agg(value::text, ',') from public.coupons where code = '${code}';`), '100');
+    } finally {
+      await sql(`
+        update public.members set role = 'staff' where id = '${STAFF}';
+        delete from public.member_coupons where coupon_id in (select id from public.coupons where code = '${code}');
+        delete from public.coupons where code = '${code}';`);
+    }
+  },
+
   '[31.2][AC-3] one checkout sent twice at once places one order and spends points once': async () => {
     const before = Number(await sql(`select points from public.members where id = '${SHOPPER}';`));
     const call = `select public.place_order_once('${randomUUID()}', '${line}', true)`;

@@ -912,6 +912,7 @@ export const supabaseRepo: Repo = {
     });
     if (error) return { ok: false, message: error.code === '23514' ? '優惠券內容不符規則（例如折扣比例要在 1–90% 之間）' : error.message };
     const res = data as Row;
+    if (!res.ok) return { ok: false, message: res.message as string };
     return { ok: true, couponId: res.coupon_id as string, issued: res.issued as number };
   },
 

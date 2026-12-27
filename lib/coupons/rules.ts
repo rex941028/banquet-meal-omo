@@ -2,6 +2,7 @@
 // (coupons, member_coupons, _coupon_discount and place_order in
 // supabase/migrations/20261219100000_coupons.sql); this module mirrors it for the
 // wallet page, the checkout preview and the demo data driver. Change both together.
+import { taipeiDay } from '@/lib/audit/rules';
 import type { Coupon, MemberCoupon } from '@/types/domain';
 
 export interface CouponLine {
@@ -56,6 +57,19 @@ export function couponBlock(mc: Pick<MemberCoupon, 'status' | 'coupon'>, lines: 
 export function couponDiscountFor(mc: Pick<MemberCoupon, 'status' | 'coupon'>, lines: CouponLine[], now: Date): number {
   if (couponBlock(mc, lines, now)) return 0;
   return couponDiscount(mc.coupon, eligibleAmount(mc.coupon, lines));
+}
+
+type CouponTerms = Pick<Coupon, 'title' | 'kind' | 'value' | 'maxDiscount' | 'minSubtotal' | 'category' | 'endsAt'>;
+
+/** Mirrors issue_coupon: a code names one coupon, so reissuing it needs the same terms (the end date by Taipei day). */
+export function couponTermsDiffer(a: CouponTerms, b: CouponTerms): boolean {
+  const terms = (c: CouponTerms) => [c.title, c.kind, c.value, c.maxDiscount, c.minSubtotal, c.category, taipeiDay(c.endsAt)];
+  const other = terms(b);
+  return terms(a).some((v, i) => v !== other[i]);
+}
+
+export function couponCodeTaken(coupon: Pick<Coupon, 'code' | 'title'>): string {
+  return `代碼 ${coupon.code} 已經用在另一張券「${coupon.title}」，內容和這次填的不同。請換一個代碼；要補發原本的券，請填相同的內容。`;
 }
 
 /** "折 NT$100" or "9 折（最多折 NT$300）". */

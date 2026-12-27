@@ -70,7 +70,7 @@ import { SLOT_CAPACITY, slotBookable, slotDayEnd, slotTimes } from '@/lib/orders
 import { moneyShare, refundableWhenOverdue, refundDueAt } from '@/lib/refunds/rules';
 import { DEMO_MEMBERS, SEED_GIFT_SETTINGS, SEED_LOCATIONS, SEED_PRODUCTS, SEED_ADDONS, SEED_BUNDLES, seedCoupons, seedLots, seedPreorders, seedPromotions, seedTickets } from './seed';
 import { checkGiftContact, checkGiftDate, checkGiftQty, giftOrderable, taipeiDate } from '@/lib/gifts/rules';
-import { couponBlock, couponDiscount, eligibleAmount, COUPON_BLOCK_LABEL } from '@/lib/coupons/rules';
+import { couponBlock, couponCodeTaken, couponDiscount, couponTermsDiffer, eligibleAmount, COUPON_BLOCK_LABEL } from '@/lib/coupons/rules';
 import { resolveStoreLocationId } from '@/lib/locations/resolve';
 import { normalizeTicketCode, ticketState } from '@/lib/wallet/wallet';
 import { authorLabel, canReview, checkReviewInput, HIDE_REASON_MAX_LENGTH, REPLY_MAX_LENGTH, REVIEW_ERROR } from '@/lib/reviews/rules';
@@ -1920,23 +1920,20 @@ export const memoryRepo: Repo = {
     // Mirrors issue_coupon: only admins may hand out coupons.
     if (!staff || staff.role !== 'admin') throw new Error('forbidden');
     const code = input.code.trim().toUpperCase();
+    const terms = {
+      title: input.title.trim(),
+      kind: input.kind,
+      value: input.value,
+      maxDiscount: input.maxDiscount,
+      minSubtotal: input.minSubtotal,
+      category: input.category?.trim() || null,
+      endsAt: input.endsAt,
+    };
     let coupon = s.coupons.find((c) => c.code === code);
     if (!coupon) {
-      coupon = {
-        id: randomUUID(),
-        code,
-        title: input.title.trim(),
-        kind: input.kind,
-        value: input.value,
-        maxDiscount: input.maxDiscount,
-        minSubtotal: input.minSubtotal,
-        category: input.category?.trim() || null,
-        startsAt: new Date().toISOString(),
-        endsAt: input.endsAt,
-        isActive: true,
-      };
+      coupon = { id: randomUUID(), code, ...terms, startsAt: new Date().toISOString(), isActive: true };
       s.coupons.push(coupon);
-    }
+    } else if (couponTermsDiffer(coupon, terms)) return { ok: false, message: couponCodeTaken(coupon) };
     let issued = 0;
     for (const m of s.members.filter((x) => x.role === 'customer' && (!input.phone || x.phone === input.phone))) {
       if (s.memberCoupons.some((x) => x.memberId === m.id && x.couponId === coupon.id)) continue;

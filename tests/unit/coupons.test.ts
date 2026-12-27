@@ -112,4 +112,24 @@ describe('demo data driver mirrors the coupon functions', () => {
     expect(await memoryRepo.issueCoupon({ ...input, staffId: admin.id })).toMatchObject({ ok: true, issued: 1 });
     expect(await memoryRepo.issueCoupon({ ...input, staffId: admin.id })).toMatchObject({ ok: true, issued: 0 });
   });
+
+  it('[21.2][AC-1] refuses a code already used by a coupon with other terms, and hands nothing out', async () => {
+    const terms = { code: 'SPRING', title: '春季回饋', kind: 'amount' as const, value: 100, maxDiscount: null, minSubtotal: 500, category: null, endsAt: '2099-01-31T15:59:59.000Z', phone: null, staffId: admin.id };
+    expect(await memoryRepo.issueCoupon({ ...terms, phone: '0900000000' })).toMatchObject({ ok: true, issued: 0 }); // nobody has this number
+    const before = await memoryRepo.listCoupons();
+
+    const others = [{ title: '夏季回饋' }, { kind: 'percent' as const, value: 10 }, { value: 200 }, { maxDiscount: 50 }, { minSubtotal: 0 }, { category: '主菜' }, { endsAt: '2099-02-28T15:59:59.000Z' }];
+    for (const other of others) {
+      expect(await memoryRepo.issueCoupon({ ...terms, ...other, code: 'spring' })).toEqual({
+        ok: false,
+        message: '代碼 SPRING 已經用在另一張券「春季回饋」，內容和這次填的不同。請換一個代碼；要補發原本的券，請填相同的內容。',
+      });
+    }
+    expect(await memoryRepo.listCoupons()).toEqual(before);
+
+    // An expired coupon's code cannot come back with new terms either.
+    expect(await memoryRepo.issueCoupon({ ...terms, code: 'AUTUMN50' })).toMatchObject({ ok: false });
+    // The same terms hand out the same coupon to whoever does not have it yet; another time on the same Taipei day is the same end date.
+    expect(await memoryRepo.issueCoupon({ ...terms, code: 'spring', endsAt: '2099-01-30T16:00:00.000Z' })).toMatchObject({ ok: true, issued: 1 });
+  });
 });

@@ -259,6 +259,81 @@ begin
 end;
 $$;
 
+create function checkout_private._record_items(
+  v_order_id uuid, p_lines jsonb, v_addons jsonb
+)
+returns void
+language plpgsql
+security invoker
+set search_path = public, pg_temp
+as $$
+declare
+  v_line jsonb;
+  v_product public.products%rowtype;
+  v_qty integer;
+  v_offer public.addon_offers%rowtype;
+begin
+  for v_line in select * from jsonb_array_elements(p_lines) loop
+    v_qty := (v_line ->> 'qty')::integer;
+    if v_qty is null or v_qty <= 0 then continue; end if;
+    select * into v_product from public.products where slug = v_line ->> 'slug';
+    insert into public.order_items (order_id, product_id, name, qty, unit_price, components)
+      values (v_order_id, v_product.id, v_product.name, v_qty, v_product.price, (
+        select jsonb_agg(jsonb_build_object('name', p.name, 'qty', b.qty) order by p.name)
+        from public.bundle_items b join public.products p on p.id = b.product_id where b.bundle_id = v_product.id))
+      on conflict (order_id, product_id) do update set qty = public.order_items.qty + excluded.qty;
+  end loop;
+  for v_line in select * from jsonb_array_elements(v_addons) loop
+    v_qty := (v_line ->> 'qty')::integer;
+    select * into v_product from public.products where slug = v_line ->> 'slug';
+    select * into v_offer from public.addon_offers where product_id = v_product.id;
+    insert into public.order_items (order_id, product_id, name, qty, unit_price, addon_qty)
+      values (v_order_id, v_product.id, v_product.name, v_qty, v_product.price, least(v_qty, v_offer.max_qty))
+      on conflict (order_id, product_id) do update set qty = public.order_items.qty + excluded.qty, addon_qty = excluded.addon_qty;
+  end loop;
+end;
+$$;
+
+create function checkout_private._reserve_demand(
+  v_order_id uuid, v_location text, v_need jsonb,
+  p_gift_product_id uuid, p_gift_qty integer
+)
+returns void
+language plpgsql
+security invoker
+set search_path = public, pg_temp
+as $$
+declare
+  v_pid text;
+  v_lot record;
+begin
+  -- Hold stock per physical product: plain lines, bundle components and add-ons together.
+  for v_pid in select jsonb_object_keys(v_need) loop
+    for v_lot in
+      select a.lot_id, a.qty
+      from public._allocate_inventory(v_pid::uuid, v_location, (v_need ->> v_pid)::integer)
+        with ordinality as a(lot_id, qty, position)
+      order by a.position
+    loop
+      insert into public.stock_reservations (order_id, lot_id, qty) values (v_order_id, v_lot.lot_id, v_lot.qty);
+    end loop;
+  end loop;
+
+  if p_gift_product_id is not null then
+    insert into public.order_gifts (order_id, product_id, name, qty)
+      select v_order_id, p.id, p.name, p_gift_qty from public.products p where p.id = p_gift_product_id;
+    for v_lot in
+      select a.lot_id, a.qty
+      from public._allocate_inventory(p_gift_product_id, v_location, p_gift_qty)
+        with ordinality as a(lot_id, qty, position)
+      order by a.position
+    loop
+      insert into public.stock_reservations (order_id, lot_id, qty) values (v_order_id, v_lot.lot_id, v_lot.qty);
+    end loop;
+  end if;
+end;
+$$;
+
 revoke execute on all functions in schema checkout_private from public, anon, authenticated, service_role;
 
 create or replace function public.place_order(p_lines jsonb, p_use_points boolean, p_options jsonb default '{}'::jsonb)
@@ -270,18 +345,12 @@ as $$
 declare
   v_member public.members%rowtype;
   v_location text := public._pickup_location();
-  v_line jsonb;
-  v_product public.products%rowtype;
-  v_qty integer;
   v_cart record;
   v_options record;
   v_quote record;
   v_order_id uuid := gen_random_uuid();
   v_number text;
-  v_lot record;
   v_promo record;
-  v_pid text;
-  v_offer public.addon_offers%rowtype;
 begin
   if auth.uid() is null then
     return jsonb_build_object('ok', false, 'code', 'PRODUCT_UNAVAILABLE', 'message', '請先登入');
@@ -329,48 +398,9 @@ begin
     update public.member_coupons set status = 'used', order_id = v_order_id, used_at = now() where id = v_options.member_coupon_id;
   end if;
 
-  for v_line in select * from jsonb_array_elements(p_lines) loop
-    v_qty := (v_line ->> 'qty')::integer;
-    if v_qty is null or v_qty <= 0 then continue; end if;
-    select * into v_product from public.products where slug = v_line ->> 'slug';
-    insert into public.order_items (order_id, product_id, name, qty, unit_price, components)
-      values (v_order_id, v_product.id, v_product.name, v_qty, v_product.price, (
-        select jsonb_agg(jsonb_build_object('name', p.name, 'qty', b.qty) order by p.name)
-        from public.bundle_items b join public.products p on p.id = b.product_id where b.bundle_id = v_product.id))
-      on conflict (order_id, product_id) do update set qty = public.order_items.qty + excluded.qty;
-  end loop;
-  for v_line in select * from jsonb_array_elements(v_cart.addons) loop
-    v_qty := (v_line ->> 'qty')::integer;
-    select * into v_product from public.products where slug = v_line ->> 'slug';
-    select * into v_offer from public.addon_offers where product_id = v_product.id;
-    insert into public.order_items (order_id, product_id, name, qty, unit_price, addon_qty)
-      values (v_order_id, v_product.id, v_product.name, v_qty, v_product.price, least(v_qty, v_offer.max_qty))
-      on conflict (order_id, product_id) do update set qty = public.order_items.qty + excluded.qty, addon_qty = excluded.addon_qty;
-  end loop;
-  -- Hold stock per physical product: plain lines, bundle components and add-ons together.
-  for v_pid in select jsonb_object_keys(v_cart.need) loop
-    for v_lot in
-      select a.lot_id, a.qty
-      from public._allocate_inventory(v_pid::uuid, v_location, (v_cart.need ->> v_pid)::integer)
-        with ordinality as a(lot_id, qty, position)
-      order by a.position
-    loop
-      insert into public.stock_reservations (order_id, lot_id, qty) values (v_order_id, v_lot.lot_id, v_lot.qty);
-    end loop;
-  end loop;
-
-  if v_promo.gift_product_id is not null then
-    insert into public.order_gifts (order_id, product_id, name, qty)
-      select v_order_id, p.id, p.name, v_promo.gift_qty from public.products p where p.id = v_promo.gift_product_id;
-    for v_lot in
-      select a.lot_id, a.qty
-      from public._allocate_inventory(v_promo.gift_product_id, v_location, v_promo.gift_qty)
-        with ordinality as a(lot_id, qty, position)
-      order by a.position
-    loop
-      insert into public.stock_reservations (order_id, lot_id, qty) values (v_order_id, v_lot.lot_id, v_lot.qty);
-    end loop;
-  end if;
+  perform checkout_private._record_items(v_order_id, p_lines, v_cart.addons);
+  perform checkout_private._reserve_demand(v_order_id, v_location, v_cart.need,
+    v_promo.gift_product_id, v_promo.gift_qty);
 
   if v_quote.points_used > 0 then
     perform public._add_points(v_member.id, -v_quote.points_used, '訂單 ' || v_number || ' 折抵', v_order_id, 'redeem');

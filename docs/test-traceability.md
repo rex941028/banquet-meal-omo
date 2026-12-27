@@ -173,9 +173,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[1.2][AC-2]` 訪客與一般會員不能進入門市與後台畫面 | #56 | `tests/e2e/access.spec.ts` |
 | `[1.2][AC-2]` 後台與門市每一頁都自己檢查角色（layout 的轉址擋不住頁面內容）；訪客、會員與角色不符的員工收到的回應不含後台資料 | #56 | `tests/unit/back-office-access.test.ts`、`tests/e2e/access.spec.ts` |
 | `[6.1][AC-1]` `[6.1][AC-2]` `[6.1][AC-3]` 品牌首頁導向菜單、內容頁 375px 不橫向捲動、FAQ 可展開收合 | #57 | `tests/e2e/site-pages.spec.ts` |
-| `[補充][US-13.1][AC-1]` 依日期區間只計已確認入帳；依商品與分類彙總營收、份數、訂單數且與明細一致；每區塊 CSV（BOM、整數、防公式） | #94 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
+| `[補充][US-13.1][AC-1]` 依日期區間只計已確認入帳；依商品與分類彙總營收、份數、訂單數且與明細一致；活動、加購、優惠券、點數分開列且合計等於實收；每區塊 CSV（BOM、整數、防公式） | #94 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.1][AC-2]` 起訖日期顛倒或超過 366 天時提示且不查詢；區間無資料顯示空狀態 | US-13.1 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
-| `[補充][US-13.1][AC-3]` 扣除退貨份數與金額、逾期常溫品退款、已退款訂單；非管理者不能看報表或下載 CSV | US-13.1 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
+| `[補充][US-13.1][AC-3]` 扣除退貨份數與金額（部分退貨後各項折抵仍對得上實收）、逾期常溫品退款、已退款訂單；非管理者不能看報表或下載 CSV | US-13.1 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.3][AC-1]`～`[AC-4]` 新客與回購、即期與滯銷、取貨／逾期／退貨率與點數、常一起買 | #98 | `tests/unit/analytics.test.ts` |
 | `[補充][US-13.4][AC-1]` `[AC-2]` 今日總覽警示依急迫排序、只列有數量的、無事項時空狀態；效期與低庫存件數與 30.3 警示頁一致；後台首頁導向總覽 | US-13.4 | `tests/unit/analytics.test.ts`、`tests/e2e/analytics.spec.ts` |
 | `[補充][US-13.4][AC-3]` 已過期還沒處理的轉帳、取貨與退款仍列為急；已退款的不列 | #99 | `tests/unit/analytics.test.ts` |

@@ -33,7 +33,7 @@ const order = (o: Partial<Order> & { day: string; lines: [string, number][] }): 
   const subtotal = items.reduce((s, i) => s + i.qty * i.unitPrice, 0);
   seq += 1;
   return {
-    id: `o${seq}`, number: `N${seq}`, memberId: 'm1', status: 'picked_up', paymentMethod: 'transfer', subtotal, pointsUsed: 0, total: subtotal,
+    id: `o${seq}`, number: `N${seq}`, memberId: 'm1', status: 'picked_up', paymentMethod: 'transfer', subtotal, pointsUsed: 0, promotionDiscount: 0, addonDiscount: 0, discount: 0, total: subtotal,
     pickupLocationId: null, pickupToken: null, pickedUpAt: null, pickupDueAt: null, expiresAt: null,
     createdAt: `${o.day}T03:00:00Z`, items, ...o,
   } as Order;
@@ -174,6 +174,34 @@ describe('補充 US-13.1 sales report', () => {
     expect(r.revenue.total).toBe(1332 + 680);
     expect(r.revenue.itemsValue - r.revenue.pointsDeducted).toBe(r.revenue.total);
     expect(r.revenue.orders).toBe(2);
+  });
+
+  // The case found in review: a NT$1,280 dish with a NT$100 coupon and no points showed 100 points.
+  it.each([
+    ['only a coupon', { discount: 100 }, { paid: 1180, points: 0, promotion: 0, addon: 0, coupon: 100 }],
+    ['only points', { pointsUsed: 100 }, { paid: 1180, points: 100, promotion: 0, addon: 0, coupon: 0 }],
+    ['a coupon and points', { discount: 100, pointsUsed: 50 }, { paid: 1130, points: 50, promotion: 0, addon: 0, coupon: 100 }],
+    ['all four', { promotionDiscount: 80, addonDiscount: 40, discount: 100, pointsUsed: 60 }, { paid: 1000, points: 60, promotion: 80, addon: 40, coupon: 100 }],
+  ])('[補充][US-13.1][AC-1] reports each deduction under its own name: %s', (_name, used, expected) => {
+    const o = order({ day: '2026-12-18', lines: [['p1', 1]], total: expected.paid, ...used });
+    expect(netOrder(o, new Map(P.map((p) => [p.id, p])), new Map())).toMatchObject(expected);
+    const { revenue } = computeReport(source({ orders: [o] }), 7, NOW);
+    expect(revenue).toMatchObject({ itemsValue: 1280, total: expected.paid, pointsDeducted: expected.points, promotionDeducted: expected.promotion, addonDeducted: expected.addon, couponDeducted: expected.coupon });
+  });
+
+  it('[補充][US-13.1][AC-3] splits the deductions of a partly returned order and still adds up to the paid amount', () => {
+    // 1280 + 2 × 200 = 1680; 1680 − 100 − 30 − 77 − 53 = 1420.
+    const o = order({ day: '2026-12-18', lines: [['p1', 1], ['p3', 2]], promotionDiscount: 100, addonDiscount: 30, discount: 77, pointsUsed: 53, total: 1420 });
+    const back = (qty: number) => netOrder(o, new Map(P.map((p) => [p.id, p])), new Map([['p3', qty]]));
+    // One 芋泥 back refunds floor(1420 × 200 / 1680) = 169 and floor(53 × 200 / 1680) = 6 points.
+    expect(back(1)).toMatchObject({ paid: 1251, points: 47, promotion: 89, addon: 27, coupon: 66 });
+    for (const qty of [0, 1, 2]) {
+      const n = back(qty);
+      expect(n.lines.reduce((s, l) => s + l.value, 0) - n.points - n.promotion - n.addon - n.coupon).toBe(n.paid);
+    }
+    const returns = [{ id: 'r1', orderId: o.id, createdAt: '2026-12-19T01:00:00Z', items: [{ productId: 'p3', qty: 1 }] }];
+    const csv = reportToCsv(computeReport(source({ orders: [o], returns }), 7, NOW), 'summary');
+    for (const row of ['活動折扣,89', '加購折扣,27', '優惠券折抵,66', '點數折抵,47', '營收（實收）,1251']) expect(csv).toContain(row);
   });
 
   it('[補充][US-13.3][AC-2] flags lots expiring within 30 days and slow movers with stock', () => {

@@ -206,6 +206,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-02.3][AC-1]`～`[US-02.3][AC-3]` 購物車數量、小計重新整理後保留；不能超過庫存、0 刪除；清空後顯示空購物車與回菜單連結 | #16 | `tests/e2e/ac-shop.spec.ts` |
 | `[3.3][AC-2]` `[3.3][AC-3]` 沒有訂單的空狀態；訪客要登入、不能看別人的訂單 | #22 | `tests/e2e/ac-shop.spec.ts` |
 | `[US-04.1][AC-2]` `[US-04.1][AC-3]` 手機或驗證碼格式錯誤不能登入；登出後會員頁要重新登入 | #21 | `tests/e2e/ac-shop.spec.ts` |
+| `[US-04.1][AC-2]` 六碼錯誤或過期時顯示「驗證碼錯誤或已過期」，停在驗證碼步驟，不建立登入狀態（模擬驗證服務拒絕） | #21 | `tests/unit/otp-verify.test.ts` |
 | `[1.2][AC-1]` 各角色進入自己的後台頁面 | #56 | `tests/e2e/ac-shop.spec.ts` |
 | `[1.2][AC-3]` 只有店員能確認入帳 | #56 | `tests/unit/memory-repo.test.ts`、`supabase/tests/database/stock.test.sql` |
 | `[32.2][AC-1]` `[32.2][AC-2]` 正確取貨碼在正確門市開啟取貨；無效碼、未付款、錯門市被拒絕且不改資料 | #39 | `tests/unit/ac-gaps.test.ts`、`tests/e2e/ac-shop.spec.ts` |

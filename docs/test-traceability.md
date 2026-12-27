@@ -58,7 +58,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[US-14.4][AC-2]` 停用後對方下一次請求即被登出、不能再登入（手機與 LINE），名單顯示「已停用」，變更寫入操作紀錄；可重新啟用 | #138 | `tests/unit/staff-accounts.test.ts`、`supabase/tests/database/staff-accounts.test.sql`、`tests/e2e/staff-accounts.spec.ts` |
 | `[US-14.4][AC-3]` 不能停用自己，也不能降級或停用最後一位管理者；還有其他管理者時才可以 | #138 | `tests/unit/staff-accounts.test.ts`、`supabase/tests/database/staff-accounts.test.sql`、`tests/e2e/staff-accounts.spec.ts` |
 | `[US-14.4][AC-4]` 手機格式錯誤或已是員工時顯示錯誤，不建立重複帳號 | #138 | `tests/unit/staff-accounts.test.ts`、`supabase/tests/database/staff-accounts.test.sql`、`tests/e2e/staff-accounts.spec.ts` |
-| `[US-14.3][AC-1]` 待確認轉帳、低庫存、7 天內到期或已過期批號、客服轉真人、14 天內新評價列進通知，標類型、連到處理頁、新的在上；庫存狀態改變（低 → 無）會再次未讀 | #137 | `tests/unit/admin-inbox.test.ts` |
+| `[US-14.3][AC-1]` 待確認轉帳、低庫存、7 天內到期或已過期批號、客服轉真人、14 天內新評價列進通知，標類型、連到處理頁、新的在上；庫存狀態改變（低 → 無）會再次未讀；待入帳訂單之後又有 100 筆以上新訂單時仍列得出來 | #137 | `tests/unit/admin-inbox.test.ts`、`tests/unit/pending-orders.test.ts` |
 | `[US-14.3][AC-2]` 未讀為 0 時鈴鐺不顯示數字 | #137 | `tests/unit/admin-inbox.test.ts`、`tests/e2e/admin-inbox.spec.ts` |
 | `[US-14.3][AC-3]` 未讀超過 99 顯示「99+」 | #137 | `tests/unit/admin-inbox.test.ts` |
 | `[US-14.3][AC-4]` 點開某則或「全部標為已讀」後未讀數減少，只影響這位員工自己；別人不能替他標已讀、看不到他的已讀 | #137 | `tests/unit/admin-inbox.test.ts`、`supabase/tests/database/admin-inbox-reads.test.sql`、`tests/e2e/admin-inbox.spec.ts` |

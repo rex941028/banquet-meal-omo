@@ -1524,7 +1524,12 @@ export const supabaseRepo: Repo = {
 
   async listAllOrders(): Promise<AdminOrderRow[]> {
     const sb = await createServerSupabase();
-    const rows = must(await sb.from('orders').select(`${ORDER_SELECT}, members(display_name)`).order('created_at', { ascending: false }).limit(100)) as Row[];
+    // The latest 100 orders, plus every order still waiting for its transfer: staff must be able to
+    // find and confirm those (back-office list and notifications) however many orders came after.
+    const query = () => sb.from('orders').select(`${ORDER_SELECT}, members(display_name)`).order('created_at', { ascending: false });
+    const [pending, latest] = await Promise.all([query().eq('status', 'pending_payment'), query().limit(100)]);
+    const byId = new Map([...(must(latest) as Row[]), ...(must(pending) as Row[])].map((r) => [r.id as string, r]));
+    const rows = [...byId.values()].sort((a, b) => new Date(b.created_at as string).getTime() - new Date(a.created_at as string).getTime());
     return rows.map((r) => ({ order: toOrder(r), customerName: ((r.members as Row | null)?.display_name as string) || '會員' }));
   },
 

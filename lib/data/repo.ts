@@ -339,6 +339,7 @@ export interface Repo {
   adjustStock(lotId: string, delta: number, reason: string, actorId: string): Promise<{ ok: boolean; message?: string }>;
   updateProduct(slug: string, update: LabelUpdate, actorId?: string): Promise<Product>;
   setProductActive(slug: string, active: boolean): Promise<{ ok: boolean; message?: string }>;
+  /** Newest first. May leave out older orders, but never one that is still waiting for its transfer. */
   listAllOrders(): Promise<AdminOrderRow[]>;
 
   // AI customer service (spec 22.1, 22.3, 22.10)

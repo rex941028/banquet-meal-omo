@@ -83,7 +83,7 @@ export default async function AnalyticsReports({ searchParams }: { searchParams:
         </dl>
         <RevenueTrend data={r.revenue.daily} />
         <p className="text-[13px] text-muted">
-          商品金額 {money(r.revenue.itemsValue)} − 點數折抵 {money(r.revenue.pointsDeducted)} ＝ 實收 {money(r.revenue.total)}。滑過圖表看每日金額。
+          商品金額 {money(r.revenue.itemsValue)} − 活動折扣 {money(r.revenue.promotionDeducted)} − 加購折扣 {money(r.revenue.addonDeducted)} − 優惠券折抵 {money(r.revenue.couponDeducted)} − 點數折抵 {money(r.revenue.pointsDeducted)} ＝ 實收 {money(r.revenue.total)}。滑過圖表看每日金額。
         </p>
       </Block>
 

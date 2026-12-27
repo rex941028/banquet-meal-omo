@@ -84,11 +84,17 @@ export interface AnalyticsReport {
   to: string;
   sample: boolean;
   revenue: {
-    /** Paid amount after returns, refunds and points (= itemsValue − pointsDeducted). */
+    /** Paid amount after returns and refunds (= itemsValue minus the four deductions below). */
     total: number;
     /** Product lines at the price paid, after returns and refunds. */
     itemsValue: number;
     pointsDeducted: number;
+    /** Automatic promotion (spec 6.3). */
+    promotionDeducted: number;
+    /** Add-on prices (US-12.2). */
+    addonDeducted: number;
+    /** Coupons (spec 21.15). */
+    couponDeducted: number;
     orders: number;
     aov: number;
     /** Same-length period just before, for the change arrow. */

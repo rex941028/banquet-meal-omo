@@ -40,6 +40,9 @@ export function reportToCsv(r: AnalyticsReport, section: CsvSection): string {
         [
           ['期間', `${r.from}～${r.to}`],
           ['商品金額（扣退貨退款）', r.revenue.itemsValue],
+          ['活動折扣', r.revenue.promotionDeducted],
+          ['加購折扣', r.revenue.addonDeducted],
+          ['優惠券折抵', r.revenue.couponDeducted],
           ['點數折抵', r.revenue.pointsDeducted],
           ['營收（實收）', r.revenue.total],
           ['前一期營收', r.revenue.previousTotal],

@@ -81,14 +81,25 @@ export interface NetLine {
   value: number;
 }
 
+export interface NetOrder {
+  lines: NetLine[];
+  paid: number;
+  /** The four deductions below are what separates the line values from `paid`. */
+  points: number;
+  promotion: number;
+  addon: number;
+  coupon: number;
+}
+
 /**
  * 補充 US-13.1 AC-3: what an order is still worth after returns and refunds.
  * Returned units come off their line; an overdue order loses its refunded (non-frozen) lines;
- * a refunded order counts for nothing. Points used are taken off pro rata, the same share
- * rule the refunds use, so line values minus points add up to the paid amount exactly.
+ * a refunded order counts for nothing. Points, promotion, add-on and coupon are taken off pro rata,
+ * each on its own, with the share rule the refunds use. A rounding remainder of a few NT$ goes to
+ * the later ones, so line values minus the four deductions add up to the paid amount exactly.
  */
-export function netOrder(o: Order, products: Map<string, Pick<Product, 'category' | 'storageType'>>, returned: Map<string, number>): { lines: NetLine[]; paid: number; points: number } {
-  if (o.status === 'refunded') return { lines: [], paid: 0, points: 0 };
+export function netOrder(o: Order, products: Map<string, Pick<Product, 'category' | 'storageType'>>, returned: Map<string, number>): NetOrder {
+  if (o.status === 'refunded') return { lines: [], paid: 0, points: 0, promotion: 0, addon: 0, coupon: 0 };
   const lines: NetLine[] = [];
   for (const i of o.items) {
     const p = products.get(i.productId);
@@ -99,7 +110,17 @@ export function netOrder(o: Order, products: Map<string, Pick<Product, 'category
   const kept = lines.reduce((s, l) => s + l.value, 0);
   const deducted = o.subtotal - kept;
   const paid = o.total - moneyShare(o.total, o.subtotal, deducted);
-  return { lines: lines.filter((l) => l.qty > 0), paid, points: kept - paid };
+  let rest = kept - paid;
+  const take = (amount: number): number => {
+    const share = Math.min(rest, amount - moneyShare(amount, o.subtotal, deducted));
+    rest -= share;
+    return share;
+  };
+  const points = take(o.pointsUsed);
+  const promotion = take(o.promotionDiscount);
+  const addon = take(o.addonDiscount);
+  const coupon = take(o.discount);
+  return { lines: lines.filter((l) => l.qty > 0), paid, points, promotion, addon, coupon };
 }
 
 function returnedByOrder(returns: AnalyticsReturn[]): Map<string, Map<string, number>> {
@@ -135,7 +156,7 @@ export function computeReport(src: AnalyticsSource, period: AnalyticsDays | Repo
   const netPaid = paid.map((o) => ({ o, n: net(o) }));
   const prevPaid = src.orders.filter((o) => isPaid(o) && inRange(o.createdAt, prevFrom, prevTo));
 
-  // Revenue (net of returns, refunds and points) and its daily trend; every day present, zeros included.
+  // Revenue (net of returns, refunds, discounts and points) and its daily trend; every day present, zeros included.
   const total = netPaid.reduce((s, x) => s + x.n.paid, 0);
   const previousTotal = prevPaid.reduce((s, o) => s + net(o).paid, 0);
   const counted = netPaid.filter((x) => x.o.status !== 'refunded');
@@ -180,7 +201,7 @@ export function computeReport(src: AnalyticsSource, period: AnalyticsDays | Repo
   const categories = [...catMap.entries()]
     .map(([category, c]) => ({ category, revenue: c.revenue, qty: c.qty, orders: c.orders.size, share: ratio(c.revenue, lineRevenue) }))
     .sort((a, b) => b.revenue - a.revenue);
-  const pointsDeducted = netPaid.reduce((s, x) => s + x.n.points, 0);
+  const deducted = (key: 'points' | 'promotion' | 'addon' | 'coupon') => netPaid.reduce((s, x) => s + x.n[key], 0);
 
   // Customers: "new" means their first paid order ever falls inside the period.
   const firstPaid = new Map<string, string>();
@@ -236,7 +257,10 @@ export function computeReport(src: AnalyticsSource, period: AnalyticsDays | Repo
     revenue: {
       total,
       itemsValue: lineRevenue,
-      pointsDeducted,
+      pointsDeducted: deducted('points'),
+      promotionDeducted: deducted('promotion'),
+      addonDeducted: deducted('addon'),
+      couponDeducted: deducted('coupon'),
       orders: counted.length,
       aov: counted.length ? Math.round(total / counted.length) : 0,
       previousTotal,

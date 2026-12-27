@@ -49,6 +49,12 @@ describe('[補充][US-08.3] advanced search, filters and sort', () => {
       '/products?q=%E5%B9%B2%E8%B2%9D&cat=%E7%94%9C%E9%BB%9E&scope=all&min=300&max=1000&stock=1&veg=1&storage=ambient&avoid=%E5%B0%8F%E9%BA%A5&avoid=%E8%9B%8B&sort=price_desc',
     );
     expect(parseCatalogState({ min: '-5', max: 'abc', sort: 'cheap', storage: 'cold', cat: '不存在' }, menu)).toEqual(EMPTY_STATE);
+    // Names every JavaScript object has are not sort orders or storage types either.
+    for (const name of ['__proto__', 'constructor', 'toString']) {
+      const odd = parseCatalogState({ sort: name, storage: name }, menu);
+      expect(odd).toEqual(EMPTY_STATE);
+      expect(applyCatalog(menu, odd).results).toHaveLength(menu.length);
+    }
     expect(catalogUrl(EMPTY_STATE)).toBe('/products');
     // The wider scope means nothing without search text, so it is not kept.
     expect(catalogUrl({ ...EMPTY_STATE, scope: 'all' })).toBe('/products');

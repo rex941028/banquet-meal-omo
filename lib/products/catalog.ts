@@ -64,13 +64,13 @@ export function parseCatalogState(raw: Raw, menu: Pick<ProductWithStock, 'catego
   return {
     q: normalizeQuery(raw.q),
     cat: cat && cats.has(cat) ? cat : null,
-    sort: sort && sort in SORT_LABEL ? (sort as SortKey) : 'default',
+    sort: sort && Object.hasOwn(SORT_LABEL, sort) ? (sort as SortKey) : 'default',
     scope: one(raw.scope) === 'all' ? 'all' : 'name',
     min,
     max,
     inStock: one(raw.stock) === '1',
     veg: one(raw.veg) === '1',
-    storage: storage && storage in STORAGE_LABEL ? (storage as StorageType) : null,
+    storage: storage && Object.hasOwn(STORAGE_LABEL, storage) ? (storage as StorageType) : null,
     avoid: [...new Set(many(raw.avoid))].filter((a) => allergens.has(a)).sort(),
   };
 }

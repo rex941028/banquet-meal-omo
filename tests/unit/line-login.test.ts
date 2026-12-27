@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { demoUpsertMember, memoryRepo, resetMemoryStore } from '@/lib/data/memory';
 import { DEMO_MEMBERS } from '@/lib/data/seed';
-import { LINE_FAILURE_TEXT, LINE_PENDING_SECONDS, lineAuthorizeUrl, lineFailureFor, readPendingLine, safeNext, signPendingLine } from '@/lib/auth/line-rules';
+import { isLineFailure, LINE_FAILURE_TEXT, LINE_PENDING_SECONDS, lineAuthorizeUrl, lineFailureFor, readPendingLine, safeNext, signPendingLine } from '@/lib/auth/line-rules';
 
 beforeEach(() => resetMemoryStore());
 
@@ -60,6 +60,7 @@ describe('[1.5] LINE Login', () => {
     expect(lineFailureFor('server_error')).toBe('failed');
     expect(LINE_FAILURE_TEXT.cancelled).toContain('手機號碼登入');
     expect(LINE_FAILURE_TEXT.failed).toContain('手機號碼登入');
+    expect(['cancelled', 'taken', 'nope', '__proto__', 'constructor'].filter(isLineFailure)).toEqual(['cancelled', 'taken']);
 
     const other = demoUpsertMember('0955300002');
     expect(await memoryRepo.bindLine(other.id, 'U-demo-xiaomei')).toEqual({ ok: false, code: 'LINE_TAKEN' });

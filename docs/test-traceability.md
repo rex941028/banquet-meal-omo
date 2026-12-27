@@ -29,7 +29,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[32.3][AC-2]` 重複確認入帳不重複發券 | #40 | `tests/unit/memory-repo.test.ts` |
 | `[US-02.2][AC-1]` Verbum 25 個食品商品標示完整、有營養標示與門市庫存；菜單 28 道菜，上架的都有照片，而且照片都放在本專案，不連到別的專案 | #15 | `tests/unit/catalog-seed.test.ts` |
 | `[11.9][AC-1]` `[11.9][AC-2]` 後台訂單依關鍵字、狀態、台北日期篩選；不合法條件忽略 | #55 | `tests/unit/admin-orders.test.ts` |
-| `[11.9][AC-3]` 匯出 CSV 只含篩選結果、BOM、整數金額、防公式 | #55 | `tests/unit/admin-orders.test.ts`、`tests/e2e/admin-orders.spec.ts` |
+| `[11.9][AC-3]` 匯出 CSV 只含篩選結果、BOM、整數金額、防公式；小計減折扣（活動、加購、優惠券）再減點數等於應付金額 | #55 | `tests/unit/admin-orders.test.ts`、`tests/e2e/admin-orders.spec.ts` |
 | `[11.9][AC-4]` 訪客不能下載訂單匯出 | #55 | `tests/e2e/admin-orders.spec.ts` |
 | `[11.10][AC-1]` 結帳選會員載具、手機條碼、自然人憑證、統編或捐贈，格式正確就和訂單一起保存 | #43 | `tests/unit/invoice.test.ts`、`supabase/tests/database/invoice.test.sql` |
 | `[11.10][AC-2]` 號碼缺漏或格式錯誤（含統編檢查碼）即時提示，後端也拒絕 | #43 | `tests/unit/invoice.test.ts`、`supabase/tests/database/invoice.test.sql` |

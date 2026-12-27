@@ -14,4 +14,4 @@ export const LINE_FAILURE_TEXT: Record<LineFailure, string> = {
 /** LINE sends `error=access_denied` when the customer taps 取消; anything else is a failure. */
 export const lineFailureFor = (error: string | null): LineFailure => (error === 'access_denied' ? 'cancelled' : 'failed');
 
-export const isLineFailure = (v: string | undefined): v is LineFailure => Boolean(v && v in LINE_FAILURE_TEXT);
+export const isLineFailure = (v: string | undefined): v is LineFailure => Boolean(v && Object.hasOwn(LINE_FAILURE_TEXT, v));

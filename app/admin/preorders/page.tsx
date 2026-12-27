@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { getRepo } from '@/lib/data';
 import { requireRole } from '@/lib/auth/session';
 import { formatDate } from '@/lib/utils';
@@ -26,6 +27,13 @@ export default async function AdminPreordersPage({ searchParams }: { searchParam
           {PREORDER_RULES.map((r) => (
             <li key={r}>{r}</li>
           ))}
+          <li>
+            商品到貨後，請先到
+            <Link href="/admin/inventory" className="font-bold underline">
+              庫存與批號
+            </Link>
+            登記數量，門市才能核銷預購訂單；核銷時會扣庫存並記錄批號，召回時才找得到顧客。
+          </li>
         </ul>
       </div>
       {saved ? <Notice tone="success">已儲存。</Notice> : null}

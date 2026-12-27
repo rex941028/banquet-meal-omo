@@ -90,6 +90,22 @@ export default async function StorePickupPage({ searchParams }: { searchParams: 
         </Link>
       </section>
     );
+  } else if (lookup?.status === 'no_stock') {
+    panel = (
+      <section role="alert" className="flex min-h-80 flex-col gap-4 rounded-2xl border-2 border-[#c98a00] bg-warning-soft p-7">
+        <p className="flex items-center gap-4 text-4xl font-bold text-warning">
+          <IconAlert size={52} />
+          庫存還沒登記
+        </p>
+        <p className="text-xl">
+          預購訂單 {lookup.order.number} 還缺：{lookup.missing}
+        </p>
+        <p>請先不要交貨。請管理者到「庫存與批號」把到貨數量登記到對應的批號，再重新掃描，這樣日後召回才找得到這位顧客。</p>
+        <Link href="/store" className={buttonClass('primary', 'lg', 'mt-auto self-start')}>
+          重新掃描
+        </Link>
+      </section>
+    );
   } else if (code || invalid) {
     const notReady = lookup?.status === 'not_ready';
     const overdue = lookup?.status === 'overdue';

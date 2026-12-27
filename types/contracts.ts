@@ -58,6 +58,8 @@ export type RedeemResult =
   | { status: 'already'; order: Order }
   | { status: 'not_ready'; order: Order }
   | { status: 'overdue'; order: Order }
+  /** A preorder whose goods are not in the store's stock yet (US-12.1); `missing` says what and how many. */
+  | { status: 'no_stock'; order: Order; missing: string }
   | { status: 'not_found' };
 
 /** A member cancels their own order while the transfer is pending (spec US-04.4 AC-3). */

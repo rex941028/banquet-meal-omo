@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN_PHONE, signIn, signInTo } from './helpers';
+import { ADMIN_PHONE, confirmTransferAsAdmin, readPickupCode, signIn, signInTo, switchAccount } from './helpers';
 
 // US-12.1: a member preorders for a pickup date at the early price.
 test('[補充][US-12.1][AC-1] the menu marks preorders, and a preorder records the pickup date at the early price', async ({ page }) => {
@@ -44,6 +44,54 @@ test('[補充][US-12.1][AC-1] an admin cannot save an early price above the norm
   await page.getByRole('button', { name: '新增檔期' }).click();
   await expect(page.getByText(/早鳥價要低於原價：.+的原價是 NT\$680/)).toBeVisible();
   await expect(page.getByText('早鳥價填錯的檔期')).toHaveCount(0);
+});
+
+// The seed store lot holds 5, fewer once earlier tests have ordered some. A preorder of 7 waits until
+// the delivery of 7 is registered, and pickup brings the lot back to what it held before.
+test('[補充][US-12.1][AC-2] [US-13.2][AC-1] a preorder is handed over once its goods are on record, and a recall lookup finds it', async ({ page }, info) => {
+  const buyer = `091155508${2 + info.retry}`; // a retry starts with an empty wallet
+  await signInTo(page, ADMIN_PHONE, '/admin/inventory');
+  const lot = page.getByRole('row').filter({ hasText: 'EC-HOTPOT-001-S01' });
+  const before = Number(await lot.locator('strong').textContent());
+
+  await switchAccount(page, buyer, '/preorder/55555555-0000-4000-8000-000000000001');
+  await page.locator('select[name="qty_ec-hotpot-001"]').selectOption('7');
+  await page.getByLabel('到門市取貨的日期').selectOption({ index: 1 });
+  await page.getByRole('checkbox', { name: /我已閱讀並同意/ }).check();
+  await page.getByRole('button', { name: '確認預購並取得轉帳資訊' }).click();
+  await expect(page.getByRole('heading', { name: '訂單已建立，請轉帳' })).toBeVisible();
+  const id = new URL(page.url()).searchParams.get('order')!;
+  const number = (await page.locator('dd.font-mono').textContent())!.trim();
+  await confirmTransferAsAdmin(page, number);
+  await switchAccount(page, buyer, `/account/orders/${id}`);
+  const code = await readPickupCode(page);
+
+  const scan = async () => {
+    await switchAccount(page, '0922000111', '/store');
+    await page.getByLabel(/掃描取貨 QR/).fill(code);
+    await page.getByRole('button', { name: '查詢' }).click();
+  };
+  await scan();
+  await expect(page.getByRole('alert').filter({ hasText: '庫存還沒登記' })).toContainText(/圍爐守歲・御膳漢方薑母鴨 [1-7] 份/);
+  await expect(page.getByRole('button', { name: '已交給顧客，完成核銷' })).toHaveCount(0);
+
+  await switchAccount(page, ADMIN_PHONE, '/admin/inventory');
+  await lot.getByText('調整', { exact: true }).click();
+  await lot.getByLabel('增減數量').fill('7');
+  await lot.getByLabel('原因（必填）').selectOption('新批次入庫');
+  await lot.getByRole('button', { name: '儲存' }).click();
+  await expect(lot.locator('strong')).toHaveText(String(before + 7));
+
+  await scan();
+  await page.getByRole('button', { name: '已交給顧客，完成核銷' }).click();
+  await expect(page.getByText('核銷完成')).toBeVisible();
+
+  await switchAccount(page, ADMIN_PHONE, '/admin/inventory');
+  await expect(lot.locator('strong')).toHaveText(String(before));
+  await page.goto('/admin/recalls');
+  await page.getByLabel('批號').fill('EC-HOTPOT-001-S01');
+  await page.getByRole('button', { name: '查詢' }).click();
+  await expect(page.getByRole('list', { name: '已取貨訂單' }).getByRole('listitem').filter({ hasText: number })).toContainText('7 份');
 });
 
 test('[補充][US-12.1][AC-2] a closed campaign cannot be ordered', async ({ page }) => {

@@ -41,6 +41,82 @@ begin
 end;
 $$;
 
+create function checkout_private._checkout_options(
+  p_options jsonb, v_location text,
+  out invoice_type text, out carrier text, out tax_id text, out donation_code text,
+  out slot_id uuid, out member_coupon_id uuid, out coupon public.coupons, out error jsonb
+)
+language plpgsql
+security invoker
+set search_path = public, pg_temp
+as $$
+declare
+  v_invoice record;
+  v_slot public.pickup_slots%rowtype;
+  v_slot_id uuid;
+  v_mc public.member_coupons%rowtype;
+  v_coupon public.coupons%rowtype;
+  v_mc_id uuid;
+begin
+  select * into v_invoice from public._order_invoice(coalesce(p_options, '{}'::jsonb) -> 'invoice');
+  if v_invoice.error is not null then
+    error := jsonb_build_object('ok', false, 'code', 'INVALID_INVOICE', 'message', v_invoice.error);
+    return;
+  end if;
+
+  -- Spec 31.7: an optional pickup slot, booked in the same transaction.
+  if nullif(coalesce(p_options, '{}'::jsonb) ->> 'slot_id', '') is not null then
+    begin
+      v_slot_id := (p_options ->> 'slot_id')::uuid;
+    exception when invalid_text_representation then
+      error := jsonb_build_object('ok', false, 'code', 'SLOT_INVALID', 'message', '請重新選擇取貨時段');
+      return;
+    end;
+    select * into v_slot from public.pickup_slots where id = v_slot_id for update;
+    if not found or v_slot.location_id <> v_location or not public._slot_bookable(v_slot.starts_at, now()) then
+      error := jsonb_build_object('ok', false, 'code', 'SLOT_INVALID', 'message', '這個取貨時段已無法選擇，請重新選擇');
+      return;
+    end if;
+    if v_slot.booked >= v_slot.capacity then
+      error := jsonb_build_object('ok', false, 'code', 'SLOT_FULL', 'message', '這個取貨時段已額滿，請改選其他時段');
+      return;
+    end if;
+  end if;
+
+  -- Spec 21.15: an optional coupon from the member's own wallet, locked so two
+  -- orders cannot use it at the same time.
+  if nullif(coalesce(p_options, '{}'::jsonb) ->> 'member_coupon_id', '') is not null then
+    begin
+      v_mc_id := (p_options ->> 'member_coupon_id')::uuid;
+    exception when invalid_text_representation then
+      error := jsonb_build_object('ok', false, 'code', 'COUPON_INVALID', 'message', '找不到這張優惠券');
+      return;
+    end;
+    select * into v_mc from public.member_coupons where id = v_mc_id and member_id = auth.uid() for update;
+    if not found then
+      error := jsonb_build_object('ok', false, 'code', 'COUPON_INVALID', 'message', '找不到這張優惠券');
+      return;
+    end if;
+    select * into v_coupon from public.coupons where id = v_mc.coupon_id;
+    if v_mc.status <> 'available' then
+      error := jsonb_build_object('ok', false, 'code', 'COUPON_INVALID', 'message', '這張優惠券已經使用過了');
+      return;
+    end if;
+    if not v_coupon.is_active or now() < v_coupon.starts_at or now() >= v_coupon.ends_at then
+      error := jsonb_build_object('ok', false, 'code', 'COUPON_INVALID', 'message', '這張優惠券不在使用期間內');
+      return;
+    end if;
+  end if;
+  invoice_type := v_invoice.invoice_type;
+  carrier := v_invoice.carrier;
+  tax_id := v_invoice.tax_id;
+  donation_code := v_invoice.donation_code;
+  slot_id := v_slot.id;
+  member_coupon_id := v_mc.id;
+  coupon := v_coupon;
+end;
+$$;
+
 revoke execute on all functions in schema checkout_private from public, anon, authenticated, service_role;
 
 create or replace function public.place_order(p_lines jsonb, p_use_points boolean, p_options jsonb default '{}'::jsonb)
@@ -57,12 +133,7 @@ declare
   v_qty integer;
   v_available integer;
   v_subtotal integer := 0;
-  v_invoice record;
-  v_slot public.pickup_slots%rowtype;
-  v_slot_id uuid;
-  v_mc public.member_coupons%rowtype;
-  v_coupon public.coupons%rowtype;
-  v_mc_id uuid;
+  v_options record;
   v_eligible integer := 0;
   v_quote record;
   v_order_id uuid := gen_random_uuid();
@@ -86,47 +157,8 @@ begin
   if jsonb_array_length(coalesce(p_lines, '[]'::jsonb)) = 0 then
     return jsonb_build_object('ok', false, 'code', 'EMPTY_CART', 'message', '購物車是空的');
   end if;
-  select * into v_invoice from public._order_invoice(coalesce(p_options, '{}'::jsonb) -> 'invoice');
-  if v_invoice.error is not null then
-    return jsonb_build_object('ok', false, 'code', 'INVALID_INVOICE', 'message', v_invoice.error);
-  end if;
-
-  -- Spec 31.7: an optional pickup slot, booked in the same transaction.
-  if nullif(coalesce(p_options, '{}'::jsonb) ->> 'slot_id', '') is not null then
-    begin
-      v_slot_id := (p_options ->> 'slot_id')::uuid;
-    exception when invalid_text_representation then
-      return jsonb_build_object('ok', false, 'code', 'SLOT_INVALID', 'message', '請重新選擇取貨時段');
-    end;
-    select * into v_slot from public.pickup_slots where id = v_slot_id for update;
-    if not found or v_slot.location_id <> v_location or not public._slot_bookable(v_slot.starts_at, now()) then
-      return jsonb_build_object('ok', false, 'code', 'SLOT_INVALID', 'message', '這個取貨時段已無法選擇，請重新選擇');
-    end if;
-    if v_slot.booked >= v_slot.capacity then
-      return jsonb_build_object('ok', false, 'code', 'SLOT_FULL', 'message', '這個取貨時段已額滿，請改選其他時段');
-    end if;
-  end if;
-
-  -- Spec 21.15: an optional coupon from the member's own wallet, locked so two
-  -- orders cannot use it at the same time.
-  if nullif(coalesce(p_options, '{}'::jsonb) ->> 'member_coupon_id', '') is not null then
-    begin
-      v_mc_id := (p_options ->> 'member_coupon_id')::uuid;
-    exception when invalid_text_representation then
-      return jsonb_build_object('ok', false, 'code', 'COUPON_INVALID', 'message', '找不到這張優惠券');
-    end;
-    select * into v_mc from public.member_coupons where id = v_mc_id and member_id = auth.uid() for update;
-    if not found then
-      return jsonb_build_object('ok', false, 'code', 'COUPON_INVALID', 'message', '找不到這張優惠券');
-    end if;
-    select * into v_coupon from public.coupons where id = v_mc.coupon_id;
-    if v_mc.status <> 'available' then
-      return jsonb_build_object('ok', false, 'code', 'COUPON_INVALID', 'message', '這張優惠券已經使用過了');
-    end if;
-    if not v_coupon.is_active or now() < v_coupon.starts_at or now() >= v_coupon.ends_at then
-      return jsonb_build_object('ok', false, 'code', 'COUPON_INVALID', 'message', '這張優惠券不在使用期間內');
-    end if;
-  end if;
+  select * into v_options from checkout_private._checkout_options(p_options, v_location);
+  if v_options.error is not null then return v_options.error; end if;
 
   perform public._expire_member_points(auth.uid());
   select * into v_member from public.members where id = auth.uid() for update;
@@ -189,7 +221,7 @@ begin
     v_subtotal := v_subtotal + v_product.price * v_qty;
     v_items := v_items || jsonb_build_object('product_id', v_product.id, 'category', v_product.category,
       'amount', v_product.price * v_qty, 'qty', v_qty);
-    if v_coupon.id is not null and (v_coupon.category is null or v_coupon.category = v_product.category) then
+    if (v_options.coupon).id is not null and ((v_options.coupon).category is null or (v_options.coupon).category = v_product.category) then
       v_eligible := v_eligible + v_product.price * v_qty;
     end if;
   end loop;
@@ -248,7 +280,7 @@ begin
     select * into v_promo from public._best_promotion(v_items, v_need, now(), v_location);
   end if;
   select * into v_quote from checkout_private._compute_order_quote(
-    v_subtotal, v_main_subtotal, v_eligible, v_coupon, v_promo.discount,
+    v_subtotal, v_main_subtotal, v_eligible, v_options.coupon, v_promo.discount,
     v_addon_discount, v_member.points, p_use_points);
   if v_quote.error is not null then return v_quote.error; end if;
 
@@ -260,12 +292,12 @@ begin
   values (v_order_id, v_number, v_member.id, 'pending_payment', 'transfer',
     v_subtotal, v_promo.promotion_id, v_promo.title, v_quote.promotion_discount, v_quote.addon_discount, v_quote.discount, v_quote.points_used,
     v_quote.total, v_location, now() + interval '24 hours',
-    v_invoice.invoice_type, v_invoice.carrier, v_invoice.tax_id, v_invoice.donation_code, v_slot.id);
-  if v_slot.id is not null then
-    update public.pickup_slots set booked = booked + 1 where id = v_slot.id;
+    v_options.invoice_type, v_options.carrier, v_options.tax_id, v_options.donation_code, v_options.slot_id);
+  if v_options.slot_id is not null then
+    update public.pickup_slots set booked = booked + 1 where id = v_options.slot_id;
   end if;
-  if v_mc.id is not null then
-    update public.member_coupons set status = 'used', order_id = v_order_id, used_at = now() where id = v_mc.id;
+  if v_options.member_coupon_id is not null then
+    update public.member_coupons set status = 'used', order_id = v_order_id, used_at = now() where id = v_options.member_coupon_id;
   end if;
 
   for v_line in select * from jsonb_array_elements(p_lines) loop

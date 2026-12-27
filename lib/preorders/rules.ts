@@ -18,9 +18,14 @@ export function earlyBird(c: Pick<PreorderCampaign, 'earlyUntil'>, now: Date): b
   return Boolean(c.earlyUntil) && now < new Date(c.earlyUntil!);
 }
 
-/** The price charged now: the early price until early_until, then the normal price. */
+/** The price charged now: the early price until early_until, then the normal price. Never above the normal price. */
 export function preorderPrice(item: Pick<PreorderItem, 'price' | 'earlyPrice'>, c: Pick<PreorderCampaign, 'earlyUntil'>, now: Date): number {
-  return item.earlyPrice !== null && earlyBird(c, now) ? item.earlyPrice : item.price;
+  return item.earlyPrice !== null && earlyBird(c, now) ? Math.min(item.earlyPrice, item.price) : item.price;
+}
+
+/** Mirrors save_preorder_campaign: why this early price cannot be saved; null when it can. */
+export function earlyPriceError(product: { name: string; price: number }, earlyPrice: number | null): string | null {
+  return earlyPrice !== null && earlyPrice >= product.price ? `早鳥價要低於原價：${product.name}的原價是 NT$${product.price}` : null;
 }
 
 export function remaining(item: Pick<PreorderItem, 'quota' | 'sold'>): number {

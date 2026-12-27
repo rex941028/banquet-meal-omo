@@ -1,6 +1,6 @@
 -- US-12.1: preorder campaigns with a period, early price, quota and pickup date.
 begin;
-select plan(18);
+select plan(23);
 
 create temp table t (k text primary key, v jsonb) on commit drop;
 grant all on t to authenticated, anon;
@@ -83,7 +83,29 @@ select is(public.save_preorder_campaign(jsonb_build_object('title', 'x', 'opens_
   'pickup_from', ((now() at time zone 'Asia/Taipei')::date + 2)::text, 'pickup_to', ((now() at time zone 'Asia/Taipei')::date + 3)::text,
   'items', jsonb_build_array(jsonb_build_object('slug', 'ec-rc-001', 'quota', 1)))) ->> 'ok', 'false',
   '[補充][US-12.1][AC-3] pickup dates before the close are refused');
+
+-- An early price is a discount: it must be lower than the normal price (ec-hotpot-002 costs 680).
+insert into t select 'early ' || v, public.save_preorder_campaign(jsonb_build_object('title', '早鳥檢查 ' || v, 'opens_at', now() - interval '1 day',
+  'closes_at', now() + interval '10 days', 'early_until', now() + interval '5 days',
+  'pickup_from', ((now() at time zone 'Asia/Taipei')::date + 12)::text, 'pickup_to', ((now() at time zone 'Asia/Taipei')::date + 14)::text,
+  'items', jsonb_build_array(jsonb_build_object('slug', 'ec-rc-001', 'early_price', '', 'quota', 5), jsonb_build_object('slug', 'ec-hotpot-002', 'early_price', v, 'quota', 5))))
+  from unnest(array['1200', '680', '679']) v;
+select is((select v ->> 'message' from t where k = 'early 1200'), '早鳥價要低於原價：' || (select name from public.products where slug = 'ec-hotpot-002') || '的原價是 NT$680',
+  '[補充][US-12.1][AC-1] an early price above the normal price is refused with the reason');
+select is((select v ->> 'ok' from t where k = 'early 680'), 'false', '[補充][US-12.1][AC-1] an early price equal to the normal price is refused');
+select is((select v ->> 'ok' from t where k = 'early 679'), 'true', '[補充][US-12.1][AC-1] a lower early price is saved');
+select is((select count(*)::int from public.preorder_campaigns where title like '早鳥檢查%'), 1, '[補充][US-12.1][AC-1] a refused campaign is not created');
 reset role;
+
+-- When the normal price is cut below the early price later, the buyer pays the lower one.
+update public.products set price = 500 where slug = 'ec-hotpot-002';
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000001';
+insert into t values ('cut', public.place_preorder((select (v ->> 'id')::uuid from t where k = 'early 679'), '[{"slug":"ec-hotpot-002","qty":2}]',
+  (now() at time zone 'Asia/Taipei')::date + 13));
+reset role;
+select is((select total from public.orders where id = (select (v ->> 'order_id')::uuid from t where k = 'cut')), 1000,
+  '[補充][US-12.1][AC-1] a price cut below the early price wins during the early period');
 set local role authenticated;
 set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000002';
 select throws_ok($$ select public.save_preorder_campaign('{"id":"55555555-0000-4000-8000-000000000001","is_active":false}') $$, '42501', null,

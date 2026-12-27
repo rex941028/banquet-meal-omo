@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from './helpers';
+import { ADMIN_PHONE, signIn, signInTo } from './helpers';
 
 // US-12.1: a member preorders for a pickup date at the early price.
 test('[補充][US-12.1][AC-1] the menu marks preorders, and a preorder records the pickup date at the early price', async ({ page }) => {
@@ -28,6 +28,22 @@ test('[補充][US-12.1][AC-1] the menu marks preorders, and a preorder records t
   const box = page.getByLabel('預購取貨日');
   await expect(box).toContainText('2027 春節年菜預購');
   await expect(box).toContainText(pickupOn.replaceAll('-', '/'));
+});
+
+test('[補充][US-12.1][AC-1] an admin cannot save an early price above the normal price', async ({ page }) => {
+  const day = (days: number) => new Date(Date.now() + 8 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
+  await signInTo(page, ADMIN_PHONE, '/admin/preorders');
+  await page.getByLabel('檔期名稱').fill('早鳥價填錯的檔期');
+  await page.getByLabel('開放日').fill(day(1));
+  await page.getByLabel('截止日（當天 23:59）').fill(day(10));
+  await page.getByLabel('早鳥價到（可空白）').fill(day(5));
+  await page.getByLabel('可取貨日起').fill(day(12));
+  await page.getByLabel('可取貨日迄').fill(day(14));
+  await page.locator('#slug0').selectOption('ec-hotpot-002');
+  await page.locator('#early0').fill('1200');
+  await page.getByRole('button', { name: '新增檔期' }).click();
+  await expect(page.getByText(/早鳥價要低於原價：.+的原價是 NT\$680/)).toBeVisible();
+  await expect(page.getByText('早鳥價填錯的檔期')).toHaveCount(0);
 });
 
 test('[補充][US-12.1][AC-2] a closed campaign cannot be ordered', async ({ page }) => {

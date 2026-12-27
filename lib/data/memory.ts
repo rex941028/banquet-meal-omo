@@ -63,7 +63,7 @@ import { checkInvoice } from '@/lib/orders/invoice';
 import { checkTraceDocument, normalizeLot, taipeiToday, type TraceDocType } from '@/lib/trace/rules';
 import { bestPromotion, type PromoLine } from '@/lib/promotions/rules';
 import { addonSplit, bundleAvailable, mergeAddonLines } from '@/lib/bundles/rules';
-import { campaignState, preorderPrice, remaining as preorderLeft, validPickupDate } from '@/lib/preorders/rules';
+import { campaignState, earlyPriceError, preorderPrice, remaining as preorderLeft, validPickupDate } from '@/lib/preorders/rules';
 import { DEFAULT_SAFETY_STOCK, daysUntil, lotExpired, lotLevel, stockLevel, type StockAlert } from '@/lib/inventory/alerts';
 import { afterFailure, CLAIM_LEASE_MIN, NOT_LINKED } from '@/lib/notifications/delivery';
 import { SLOT_CAPACITY, slotBookable, slotDayEnd, slotTimes } from '@/lib/orders/pickup-slots';
@@ -2005,6 +2005,8 @@ export const memoryRepo: Repo = {
     for (const i of input.items) {
       const p = s.products.find((x) => x.slug === i.slug && x.isActive && x.status === 'ready');
       if (!p) return { ok: false as const, message: '請選擇上架中的商品' };
+      const priceError = earlyPriceError(p, i.earlyPrice);
+      if (priceError) return { ok: false as const, message: priceError };
       items.push({ productId: p.id, earlyPrice: i.earlyPrice, quota: i.quota, sold: 0 });
     }
     const id = randomUUID();

@@ -117,7 +117,7 @@ export default async function AdminPreordersPage({ searchParams }: { searchParam
                 </Select>
               </div>
               <div>
-                <Label htmlFor={`early${n}`}>早鳥價（可空白）</Label>
+                <Label htmlFor={`early${n}`}>早鳥價（可空白，要低於原價）</Label>
                 <Input id={`early${n}`} name={`early${n}`} type="number" min={1} />
               </div>
               <div>

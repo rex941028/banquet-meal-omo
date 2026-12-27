@@ -55,4 +55,11 @@ describe('[11.9] order CSV export', () => {
     expect(lines[2]).toContain('紅燒蹄膀×2');
     expect(lines[2]).toContain(',已取貨,');
   });
+  it('[11.9][AC-3] the amounts of a discounted order add up: subtotal - discount - points = amount due', () => {
+    const paid = order({ subtotal: 2000, promotionDiscount: 150, addonDiscount: 121, discount: 100, pointsUsed: 29, total: 1600 });
+    const [header, line] = ordersToCsv([{ order: paid, customerName: '陳小美' }]).slice(1).trim().split('\r\n').map((l) => l.split(','));
+    const amount = (name: string) => Number(line![header!.indexOf(name)]);
+    expect(amount('折扣')).toBe(371);
+    expect(amount('小計') - amount('折扣') - amount('點數折抵')).toBe(amount('應付金額'));
+  });
 });

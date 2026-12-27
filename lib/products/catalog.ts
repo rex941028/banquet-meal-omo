@@ -64,14 +64,14 @@ export function parseCatalogState(raw: Raw, menu: Pick<ProductWithStock, 'catego
   return {
     q: normalizeQuery(raw.q),
     cat: cat && cats.has(cat) ? cat : null,
-    sort: sort && sort in SORT_LABEL ? (sort as SortKey) : 'default',
+    sort: sort && Object.hasOwn(SORT_LABEL, sort) ? (sort as SortKey) : 'default',
     scope: one(raw.scope) === 'all' ? 'all' : 'name',
     min,
     max,
     inStock: one(raw.stock) === '1',
     veg: one(raw.veg) === '1',
-    storage: storage && storage in STORAGE_LABEL ? (storage as StorageType) : null,
-    avoid: [...new Set(many(raw.avoid))].filter((a) => allergens.has(a)).sort(),
+    storage: storage && Object.hasOwn(STORAGE_LABEL, storage) ? (storage as StorageType) : null,
+    avoid: [...new Set(many(raw.avoid).flatMap(sameAllergen))].filter((a) => allergens.has(a)).sort(),
   };
 }
 
@@ -92,9 +92,21 @@ export function catalogUrl(s: CatalogState): string {
   return str ? `/products?${str}` : '/products';
 }
 
-/** Allergens that appear on the menu, in a stable order (「無」 is not an allergen). */
+/**
+ * Labels that mean the same allergen for someone who avoids it, the legal name first. Dishes are
+ * labelled by hand, so both turn up; missing one would show a dish the customer cannot eat.
+ */
+const SAME_ALLERGEN = [
+  ['含麩質之穀物', '小麥'],
+  ['牛奶及乳製品', '乳製品'],
+];
+const sameAllergen = (a: string) => SAME_ALLERGEN.find((names) => names.includes(a)) ?? [a];
+
+/** Allergens that appear on the menu, one name each, in a stable order (「無」 is not an allergen). */
 export function allergenOptions(menu: Pick<ProductWithStock, 'allergens'>[]): string[] {
-  return [...new Set(menu.flatMap((p) => p.allergens))].filter((a) => a && a !== '無').sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+  const used = new Set(menu.flatMap((p) => p.allergens).filter((a) => a && a !== '無'));
+  const shown = [...used].map((a) => sameAllergen(a).find((name) => used.has(name)) ?? a);
+  return [...new Set(shown)].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
 }
 
 /** How many advanced conditions are on (search text and category not counted). */
@@ -112,7 +124,7 @@ function matches(p: CatalogProduct, s: CatalogState): boolean {
   if (s.inStock && p.available <= 0) return false;
   if (s.veg && (p.dietType === 'meat' || p.dietType === '')) return false;
   if (s.storage && p.storageType !== s.storage) return false;
-  if (s.avoid.some((a) => p.allergens.includes(a))) return false;
+  if (s.avoid.flatMap(sameAllergen).some((a) => p.allergens.includes(a))) return false;
   return true;
 }
 

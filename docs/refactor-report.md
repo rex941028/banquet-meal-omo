@@ -118,6 +118,21 @@
 
 後台導覽（`admin-tour.spec.ts:12`）等待切換到模擬頁、禮盒訂購（`gift-boxes.spec.ts:4`）等待「內容與標示」出現時曾逾時。兩項自動重試通過後，另開 demo 伺服器並停用重試再跑，2/2 通過。逾時原因尚未確認。
 
+### 整合最新版 main 後的複驗
+
+[整合版本 51b50be](https://github.com/rex941028/banquet-meal-omo/commit/51b50be) 包含 main 的 `6bb190e` 和上述四步重構。以下結果來自本機隔離的 PostgreSQL 17.12，載入 47 個 migration 與種子資料。Auth 和 Storage 使用模擬結構，測試腳本以 Node pg 連線。
+
+| 檢查 | 結果 |
+| :--- | :--- |
+| pgTAP（含 5 項結帳合約檢查） | 36 檔，543/543 |
+| 最後一份庫存與其他併發情境 | 1/1、19/19 |
+| 購物車與下單金額對照 | 13/13 |
+
+此輪只重跑資料庫、併發與計價測試。前表的應用程式測試屬於原重構版本。檢核表第 3 至 5 頁記錄 main 的測試，第 10 至 11 頁記錄重構當時的本機比較，均保留原始版本標示。
+
+- [檢視結帳重構程式](../supabase/migrations/20261227132549_refactor_order_checkout.sql) · [結帳回歸測試](../supabase/tests/database/checkout-contract.test.sql)
+- [期末檢核表與前後截圖（PDF）](final-checklist.pdf) · [可填寫版（HTML，下載後用瀏覽器開啟）](final-checklist.html)
+
 ## 觀摩組檢核表
 
 | 檢核項目 | 第一輪觀摩組 | 第二輪觀摩組 |

@@ -230,7 +230,7 @@ LINE 登入（1.5）：登入頁的「使用 LINE 登入」連到 `/auth/line`�
 
 貨到通知（US-12.3）：`restock_requests` 主鍵 `(member_id, product_id)`，RLS 只能讀、加、刪自己的列，只能登記上架商品。`notify_restocked()`（只給 service role）找出取貨門市可售量大於 0 的登記，在同一個語句裡刪除登記並新增 `back_in_stock` 通知（`notifications.product_id`），所以重跑或很快又售完都不會重發。`inventory_lots` 數量增加時由觸發器馬上執行，每 5 分鐘的 `expire-orders` 排程也會跑一次，接住訂單取消釋出的庫存。LINE 副本由 `claim_notification_deliveries` 多回傳 `product_slug` 組連結。訪客登記用 10 分鐘的 `pending_restock` cookie，登入成功時存入。
 
-批號召回（US-13.2）：`inventory_lots.recalled_at` 有值的批號不算進 `_inventory_lot_availability`，不再販售或保留。`lot_recall_preview(lot_no)` 與 `recall_lot(lot_no, reason)` 只有管理者能執行（否則 42501），批號比對不分大小寫。已取貨訂單由 `order_lot_allocations` 加上訂單狀態 `picked_up`／`returned` 找出，手機遮成 `0912-***-678`。召回時把未取貨訂單的保留改到同門市其他批號，不夠的留在原批號並計為缺貨；每位會員新增一則 `lot_recall` 通知（`notifications.recall_id`，部分唯一索引保證一人一則），連到最近一筆訂單。`lot_recalls` 一個批號一列（`lot_key` 唯一），用 advisory lock 防止同時召回，觸發器禁止修改與刪除；只有管理者能讀。後台頁 `/admin/recalls`。
+批號召回（US-13.2）：`inventory_lots.recalled_at` 有值的批號不算進 `_inventory_lot_availability`，不再販售或保留。`lot_recall_preview(lot_no)` 與 `recall_lot(lot_no, reason)` 只有管理者能執行（否則 42501），批號比對不分大小寫。已取貨訂單由 `order_lot_allocations` 加上訂單狀態 `picked_up`／`returned` 找出，手機遮成 `0912-***-678`。召回時把未取貨訂單的保留改到同門市其他批號，不夠的留在原批號並計為缺貨；每位會員新增一則 `lot_recall` 通知（`notifications.recall_id`，部分唯一索引保證一人一則），連到最近一筆訂單。`lot_recalls` 一個批號一列（`lot_key` 唯一），用 advisory lock 防止同時召回，觸發器禁止修改與刪除；召回前依序鎖住未取貨訂單、要通知的會員、相關商品的所有批號（各依 id），和下單、取貨的鎖定順序一致，不會互相死結；只有管理者能讀。後台頁 `/admin/recalls`。
 
 通知與 LINE（4.1）：站內通知 `notifications` 仍是唯一來源（每個事件一則，靠既有唯一索引）。觸發器替每則通知排一筆 `notification_deliveries`：會員沒連結 LINE 就記「未發送」與原因。每 5 分鐘的排程用 `claim_notification_deliveries`（skip locked、每次算一次嘗試、租約 10 分鐘）取出、`lib/notifications/line.ts` 呼叫 LINE Messaging API、再用 `record_notification_delivery` 回報；失敗在 5／30／120 分鐘後重試，第 4 次失敗停下，後台 `/admin/notifications` 可按重試。沒設 `LINE_CHANNEL_ACCESS_TOKEN` 時一律記為未發送，不會堆積重試。會員在 `/account/notifications` 看全部通知。
 
@@ -238,7 +238,7 @@ LINE 登入（1.5）：登入頁的「使用 LINE 登入」連到 `/auth/line`�
 
 新人禮盒（US-07）：禮盒就是既有的常溫商品（`storage_type = 'ambient'`），另在 `gift_box_settings` 設最低訂購量與備貨天數，不在 products 加旗標。`/gifts` 列禮盒、`/gifts/[slug]` 填數量、交貨日期（門市自取，PR #50 後沒有宅配）與聯絡資料，`submit_gift_request` 檢查標示完整、整數數量介於最低量與全館可供應量、日期在備貨期後 120 天內、聯絡資料，並以 `request_key` 防重複送出。需求不付款，後台 `/admin/gifts` 由門市確認承接後再請對方轉帳。規則在 `lib/gifts/rules.ts` 與 SQL 同步。
 
-庫存與效期警示（30.3）：每項商品在 `product_stock_settings` 設門市安全庫存（預設 3，0 表示不提醒）。門市可售量低於安全庫存為「低庫存」、0 為「已售完」；有剩量的批號 30 天內到期列為 d30、7 天內為 d7，到期日（台北）隔天起為「已過期」。`_inventory_lot_availability` 一律排除過期批號，所以下單、可售量與禮盒供應量都不會算到過期品。後台 `/admin/alerts` 用 `stock_alert_snapshot` 依急迫度列出並設定安全庫存；每日排程 `raise_stock_alerts` 把新警示寫進 `stock_alerts`（kind＋商品＋批號＋級別唯一），重跑不重複。規則在 `lib/inventory/alerts.ts` 與 SQL 同步；數據分析的今日總覽讀 `repo.listStockAlerts()`，不另算一套。
+庫存與效期警示（30.3）：每項商品在 `product_stock_settings` 設門市安全庫存（預設 3，0 表示不提醒）。門市可售量低於安全庫存為「低庫存」、0 為「已售完」；有剩量的批號 30 天內到期列為 d30、7 天內為 d7，到期日（台北）隔天起為「已過期」。`_inventory_lot_availability` 一律排除過期批號，所以下單、可售量與禮盒供應量都不會算到過期品。已召回的批號（US-13.2）同樣不算進警示的可售量，也不列為快到期；過了到期日才以「已過期」列出，提醒報廢。後台 `/admin/alerts` 用 `stock_alert_snapshot` 依急迫度列出並設定安全庫存；每日排程 `raise_stock_alerts` 把新警示寫進 `stock_alerts`（kind＋商品＋批號＋級別唯一），重跑不重複。規則在 `lib/inventory/alerts.ts` 與 SQL 同步；數據分析的今日總覽讀 `repo.listStockAlerts()`，不另算一套。
 
 點數到期提醒：每日排程 `remind_expiring_points` 對 30 天內到期、還有餘額的入點各發一次通知。
 

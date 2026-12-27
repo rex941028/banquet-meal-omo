@@ -1,6 +1,6 @@
 -- US-13.2 (#96): admins recall a lot number once; members who picked it up hear about it once.
 begin;
-select plan(14);
+select plan(18);
 
 -- 陳小美 picked up two orders of 紅蟳米糕 from lot HXM-S01, 王姐 one; a third order is paid but not picked up.
 insert into public.orders (id, number, member_id, status, payment_method, subtotal, total, pickup_location_id, picked_up_at) values
@@ -42,6 +42,23 @@ select is((select lot_id from public.stock_reservations where order_id = 'aaaaaa
   '[US-13.2][AC-1] the open order now ships from another lot');
 select is((select coalesce(sum(free), 0)::int from public._inventory_lot_availability('11111111-0000-4000-8000-000000000002', 'st-hall') where lot_id = 'lot-5'), 0,
   '[US-13.2][AC-1] the recalled lot is no longer sellable');
+
+-- 30.3: the stock alerts count what can still be sold. 2 of HXM-S02 are free; HXM-S01 still has units on the shelf.
+update public.inventory_lots set qty = 3 where id = 'lot-test-s02';
+update public.inventory_lots set expires_on = (now() at time zone 'Asia/Taipei')::date + 5 where id = 'lot-5';
+select ok((select qty > 0 from public.inventory_lots where id = 'lot-5'), '[30.3][AC-1] the recalled lot still has units on record');
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000003';
+select is((select array[level, qty::text] from public.stock_alert_snapshot() where kind = 'low_stock' and product_id = '11111111-0000-4000-8000-000000000002'),
+  array['low', '2'], '[30.3][AC-1] units of a recalled lot do not hide a low stock alert');
+select is((select count(*)::int from public.stock_alert_snapshot() where lot_no = 'HXM-S01'), 0,
+  '[30.3][AC-1] a recalled lot is not listed as expiring, which suggests selling it on promotion');
+reset role;
+update public.inventory_lots set expires_on = (now() at time zone 'Asia/Taipei')::date - 1 where id = 'lot-5';
+set local role authenticated;
+set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000003';
+select is((select kind from public.stock_alert_snapshot() where lot_no = 'HXM-S01'), 'expired', '[30.3][AC-2] a recalled lot past its date is still listed for disposal');
+reset role;
 
 set local role authenticated;
 set local request.jwt.claim.sub = '22222222-0000-4000-8000-000000000003';

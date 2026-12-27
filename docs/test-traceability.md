@@ -130,9 +130,9 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[31.3][AC-1]` `[補充][US-12.1][AC-1]` `[補充][US-12.1][AC-2]` `[31.6][AC-2]` `[US-13.2][AC-1]` 預購取貨時依先到期先出扣庫存並記錄批號，召回查得到；庫存不足時不核銷並顯示缺少的商品；取貨日前 3 天起庫存先留給已付款預購；逾期的冷凍預購連同批號報廢 | #82、#96 | `tests/unit/preorder-lots.test.ts`、`supabase/tests/database/preorder-lots.test.sql`、`tests/e2e/preorders.spec.ts` |
 | `[US-13.2][AC-1]` 管理者輸入批號，列出已取貨（含已退貨）訂單、遮罩手機與數量；確認召回後該批號停售，未取貨訂單改用其他批號，每位會員收到一則召回通知 | #96 | `tests/unit/lot-recall.test.ts`、`supabase/tests/database/lot-recalls.test.sql`、`tests/e2e/lot-recall.spec.ts` |
 | `[US-13.2][AC-2]` 查無此批號，或批號沒有已取貨訂單，顯示「查無資料」，不能召回、不建立紀錄 | #96 | `tests/unit/lot-recall.test.ts`、`supabase/tests/database/lot-recalls.test.sql`、`tests/e2e/lot-recall.spec.ts` |
-| `[US-13.2][AC-3]` 同一批號只召回一次：再按回傳第一次的紀錄、不重發通知；同一會員多筆訂單只收一則；只有管理者能查詢與召回 | #96 | `tests/unit/lot-recall.test.ts`、`supabase/tests/database/lot-recalls.test.sql`、`tests/e2e/lot-recall.spec.ts` |
-| `[30.3][AC-1]` 門市可售量低於安全庫存（預設 3、0 為不提醒）或批號 30 天內到期時，後台列出商品、批號、剩餘量與到期日；只有管理者能改安全庫存 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql`、`tests/e2e/stock-alerts.spec.ts` |
-| `[30.3][AC-2]` 過期批號（台北日期隔天起）不計入可售量，標為已過期並建議報廢 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |
+| `[US-13.2][AC-3]` 同一批號只召回一次：再按回傳第一次的紀錄、不重發通知；同一會員多筆訂單只收一則；只有管理者能查詢與召回；和下單、取貨同時發生時不會死結 | #96 | `tests/unit/lot-recall.test.ts`、`supabase/tests/database/lot-recalls.test.sql`、`supabase/tests/race-conditions.mjs`、`tests/e2e/lot-recall.spec.ts` |
+| `[30.3][AC-1]` 門市可售量低於安全庫存（預設 3、0 為不提醒）或批號 30 天內到期時，後台列出商品、批號、剩餘量與到期日；只有管理者能改安全庫存；已召回的批號不算進可售量，也不列為快到期 | 30.3 | `tests/unit/stock-alerts.test.ts`、`tests/unit/lot-recall.test.ts`、`supabase/tests/database/stock-alerts.test.sql`、`supabase/tests/database/lot-recalls.test.sql`、`tests/e2e/stock-alerts.spec.ts` |
+| `[30.3][AC-2]` 過期批號（台北日期隔天起）不計入可售量，標為已過期並建議報廢；已召回的批號過期後也會列出 | 30.3 | `tests/unit/stock-alerts.test.ts`、`tests/unit/lot-recall.test.ts`、`supabase/tests/database/stock-alerts.test.sql`、`supabase/tests/database/lot-recalls.test.sql` |
 | `[30.3][AC-3]` 每日排程重跑不重複通知，同一品項同一級別只記一次；沒有警示時顯示一切正常 | 30.3 | `tests/unit/stock-alerts.test.ts`、`supabase/tests/database/stock-alerts.test.sql` |
 | `[US-07.3][AC-3]` 聯絡資料缺漏要求補齊；重複送出不新增第二筆 | #33 | `tests/unit/gift-boxes.test.ts`、`supabase/tests/database/gift-boxes.test.sql` |
 | `[31.4][AC-1]` 依商品類型退貨：報廢池、合格品回補、記錄處理人與原因、點數依比例調整 | #36 | `tests/unit/returns.test.ts`、`supabase/tests/database/returns.test.sql`、`tests/e2e/store-returns.spec.ts` |

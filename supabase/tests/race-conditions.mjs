@@ -85,6 +85,39 @@ const buy = (items, options = {}) => `select public.place_order('${cart(...items
 /** Locks LAST, then waits for the gate, then needs FIRST. */
 const opposite = { member: OTHER, call: buy([LAST, GATE, FIRST]) };
 
+/**
+ * A second lot of FIRST that has to be recalled: SHOPPER picked up one order from it and has another
+ * one waiting. Runs `other(waiting order)` against the recall and returns both answers.
+ */
+async function crossingRecall(other) {
+  const lot = `${FIRST.lot}-recalled`;
+  await sql(`
+    insert into public.inventory_lots (id, product_id, location_id, lot_no, expires_on, qty)
+      values ('${lot}', '${FIRST.id}', 'st-hall', '${lot}', current_date + 10, 50);
+    update public.members set role = 'admin' where id = '${STAFF}';`);
+  try {
+    const orders = [];
+    for (let i = 0; i < 2; i += 1) {
+      const { order_id: orderId } = JSON.parse(await sql(`${as(SHOPPER)}${buy([FIRST])};\ncommit;`));
+      await confirm(orderId);
+      orders.push({ id: orderId, token: await sql(`select pickup_token from public.orders where id = '${orderId}';`) });
+    }
+    await sql(`${as(STAFF)}select public.redeem_pickup('${orders[0].token}', 'st-hall');\ncommit;`);
+    const answers = await crossing(lot, { member: STAFF, call: `select public.recall_lot('${lot}', 'Race fixture')` }, other(orders[1]));
+    // Nothing is left on the recalled lot, whichever of the two came first.
+    assert.equal(await sql(`select count(*) from public.stock_reservations where lot_id = '${lot}';`), '0');
+    return answers;
+  } finally {
+    await cleanOrders();
+    await sql(`
+      alter table public.lot_recalls disable trigger lot_recalls_immutable;
+      delete from public.lot_recalls where lot_no = '${lot}';
+      alter table public.lot_recalls enable trigger lot_recalls_immutable;
+      delete from public.inventory_lots where id = '${lot}';
+      update public.members set role = 'staff' where id = '${STAFF}';`);
+  }
+}
+
 const tests = {
   '[21.15][AC-3] one coupon used by two orders at once is spent on one of them': async () => {
     const mc = await sql(`
@@ -293,6 +326,21 @@ const tests = {
     const token = await sql(`select pickup_token from public.orders where id = '${orderId}';`);
     const [a, b] = await crossing(GATE.lot, { member: STAFF, call: `select public.redeem_pickup('${token}', 'st-hall')` }, opposite);
     assert.deepEqual([a.status, b.ok], ['ok', true]);
+  },
+
+  '[US-13.2][AC-3] a recall and a new order for the same dish do not deadlock': async () => {
+    const [a, b] = await crossingRecall(() => ({ member: OTHER, call: buy([FIRST]) }));
+    assert.deepEqual([a.ok, b.ok], [true, true]);
+  },
+
+  '[US-13.2][AC-3] a recall and a new order by a customer it notifies do not deadlock': async () => {
+    const [a, b] = await crossingRecall(() => ({ member: SHOPPER, call: buy([FIRST]) }));
+    assert.deepEqual([a.ok, b.ok], [true, true]);
+  },
+
+  '[US-13.2][AC-3] a recall and the pickup of an order it moves do not deadlock': async () => {
+    const [a, b] = await crossingRecall((waiting) => ({ member: STAFF, call: `select public.redeem_pickup('${waiting.token}', 'st-hall')` }));
+    assert.deepEqual([a.ok, b.status], [true, 'ok']);
   },
 };
 

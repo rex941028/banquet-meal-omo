@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SEED_PRODUCTS } from '@/lib/data/seed';
 import { activeFilterCount, allergenOptions, applyCatalog, catalogUrl, EMPTY_STATE, parseCatalogState } from '@/lib/products/catalog';
 
 const base = { description: '', ingredients: [] as string[], dietType: 'meat' as const, storageType: 'frozen' as const, allergens: ['無'], available: 5 };
@@ -40,6 +41,24 @@ describe('[補充][US-08.3] advanced search, filters and sort', () => {
     expect(names({ sort: 'price_desc' })[0]).toBe('佛光普照・頂級佛跳牆');
     expect(names({ sort: 'stock' }).at(-1)).toBe('雪中送炭・溫補花膠雞湯');
     expect(names({ sort: 'default' })).toEqual(menu.map((p) => p.name));
+  });
+
+  it('[補充][US-08.3][AC-2] an allergen written two ways on the labels is one option, and avoiding it leaves out both', () => {
+    const real = SEED_PRODUCTS.map((p) => ({ ...p, available: 5 }));
+    for (const [legal, other] of [['含麩質之穀物', '小麥'], ['牛奶及乳製品', '乳製品']] as const) {
+      const labelled = (name: string) => real.filter((p) => p.allergens.includes(name)).length;
+      expect(labelled(legal) * labelled(other)).toBeGreaterThan(0);
+      expect(allergenOptions(real)).toContain(legal);
+      expect(allergenOptions(real)).not.toContain(other);
+      // An old link with the other name keeps working.
+      for (const asked of [legal, other]) {
+        const s = parseCatalogState({ avoid: asked }, real);
+        expect(s.avoid).toEqual([legal]);
+        const left = applyCatalog(real, s).results;
+        expect(left.filter((p) => p.allergens.includes(legal) || p.allergens.includes(other))).toEqual([]);
+        expect(left).toHaveLength(real.length - labelled(legal) - labelled(other));
+      }
+    }
   });
 
   it('[補充][US-08.3][AC-4] the URL keeps every condition; bad values are dropped and a reversed range is swapped', () => {

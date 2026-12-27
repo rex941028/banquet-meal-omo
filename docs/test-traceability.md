@@ -109,7 +109,7 @@ PR 審查第二關要求每個測試都能對應一條驗收條件（AC）。測
 | `[補充][US-08.2][AC-2]` 指定分類沒有符合時說明其他分類有幾項，提供「看全部分類」與「清除搜尋」；不存在的分類忽略 | #34 | `tests/unit/product-search.test.ts`、`tests/e2e/product-search.spec.ts` |
 | `[補充][US-08.2][AC-3]` 網址保存搜尋字與分類，重新整理結果一致；清除搜尋回到該分類的完整列表 | #34 | `tests/unit/product-search.test.ts`、`tests/e2e/product-search.spec.ts` |
 | `[補充][US-08.3][AC-1]` 進階搜尋可選「菜名、介紹與食材都搜」，例如打「干貝」也找到食材有干貝的菜 | #10 | `tests/unit/catalog-filters.test.ts`、`tests/e2e/product-search.spec.ts` |
-| `[補充][US-08.3][AC-2]` 篩選價格區間、只看有現貨、只看素食、保存方式、不要含有的過敏原，可以同時套用並和分類疊加；沒有符合時說明並提供清除篩選 | #34 | `tests/unit/catalog-filters.test.ts`、`tests/e2e/product-search.spec.ts` |
+| `[補充][US-08.3][AC-2]` 篩選價格區間、只看有現貨、只看素食、保存方式、不要含有的過敏原，可以同時套用並和分類疊加；同一種過敏原的不同寫法（含麩質之穀物／小麥、牛奶及乳製品／乳製品）合成一個選項、一起排除；沒有符合時說明並提供清除篩選 | #34 | `tests/unit/catalog-filters.test.ts`、`tests/e2e/product-search.spec.ts` |
 | `[補充][US-08.3][AC-3]` 排序：推薦、價格低到高、價格高到低、有現貨優先；同價依菜單順序；切換分類保留排序 | #34 | `tests/unit/catalog-filters.test.ts`、`tests/e2e/product-search.spec.ts` |
 | `[補充][US-08.3][AC-4]` 網址保存全部條件，重新整理一致；每個條件顯示成可個別取消的標籤；網址亂填的值會被忽略、價格顛倒會對調 | #34 | `tests/unit/catalog-filters.test.ts`、`tests/e2e/product-search.spec.ts` |
 | `[32.1][AC-1]` 票夾從會員中心進入，分憑證／兌換券／優惠券三頁（分頁上用實心圓圈白字標可使用張數），第二列再分可使用／已使用（憑證叫已取貨、兌換券叫已兌換）／已失效並顯示各類張數，預設可使用；依即將到期（48 小時內）→可使用→已使用→已失效排序；憑證詳情顯示該訂單唯一的取貨 QR、有效期限、可用地點與使用規則 | #19 | `tests/unit/wallet.test.ts`、`tests/e2e/wallet.spec.ts` |
